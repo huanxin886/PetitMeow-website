@@ -1,0 +1,22 @@
+{
+  "name": "petitmeow-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Official website, download guide, interactive onboarding, and bilingual documentation for PetitMeow (星布喵).",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/verify.mjs",
+    "preview": "node scripts/preview.mjs",
+    "deploy": "npm run build && npx cf deploy --prebuilt --mode production"
+  },
+  "dependencies": {
+    "@fontsource/geist": "5.3.0",
+    "@fontsource/geist-mono": "5.3.1",
+    "marked": "17.0.1",
+    "reicon": "1.2.6"
+  },
+  "devDependencies": {
+    "cf": "1.0.0-rc.8"
+  }
+}

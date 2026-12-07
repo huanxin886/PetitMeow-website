@@ -1,0 +1,747 @@
+/**
+ * PetitMeow 官网前端核心交互模块（一）：
+ * - 统一模态栈（独占 Tab 焦点陷阱 / Esc / 滚动锁，防止多模态冲突与 `/` 叠加搜索）；
+ * - 同步 targetTheme View Transitions 圆心扩散换肤（防快速双击丢失切换）；
+ * - 桌面安全三角形双栏文档菜单（兼顾 >768px 粗指针触控点击展开）；
+ * - 全屏高清真机截图灯箱（支持键盘左右键、触摸滑切与 Esc 恢复聚焦）；
+ * - 全局搜索弹窗（第一时间 preventDefault 彻底杜绝 `/` 渗入搜索框）。
+ */
+
+(() => {
+  "use strict";
+
+  const root = document.documentElement;
+  const lang = root.dataset.lang === "en" ? "en" : "zh";
+  const isEn = lang === "en";
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
+  const FOCUSABLE_SEL =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  let lastInputKey = false;
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) lastInputKey = true;
+    },
+    true,
+  );
+  document.addEventListener(
+    "pointerdown",
+    () => {
+      lastInputKey = false;
+    },
+    true,
+  );
+
+  /* ------------------------------------------------------------------------
+     1. 统一最顶层模态栈（Tab 焦点陷阱 + Esc + 滚动锁）
+     ------------------------------------------------------------------------ */
+  const modalStack = [];
+
+  function syncBodyScrollLock() {
+    document.body.style.overflow = modalStack.length > 0 ? "hidden" : "";
+  }
+
+  function pushModal(entry) {
+    const idx = modalStack.findIndex((m) => m.id === entry.id);
+    if (idx >= 0) modalStack.splice(idx, 1);
+    modalStack.push(entry);
+    syncBodyScrollLock();
+  }
+
+  function popModal(id) {
+    const idx = modalStack.findIndex((m) => m.id === id);
+    if (idx >= 0) modalStack.splice(idx, 1);
+    syncBodyScrollLock();
+  }
+
+  function trapTabKey(container, e) {
+    if (!container || e.key !== "Tab") return;
+    const focusables = Array.from(container.querySelectorAll(FOCUSABLE_SEL)).filter(
+      (el) => !el.hidden && el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden",
+    );
+    if (focusables.length === 0) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !container.contains(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !container.contains(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    const top = modalStack[modalStack.length - 1];
+    if (!top) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      top.close(true);
+    } else if (e.key === "Tab") {
+      trapTabKey(top.container, e);
+    } else if (typeof top.onKey === "function") {
+      top.onKey(e);
+    }
+  });
+
+  /* ------------------------------------------------------------------------
+     2. 轻提示 Toast
+     ------------------------------------------------------------------------ */
+  const toastEl = document.querySelector("[data-toast]");
+  let toastTimer = 0;
+  function showToast(msg) {
+    if (!toastEl || !msg) return;
+    toastEl.textContent = msg;
+    toastEl.classList.add("is-open");
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toastEl.classList.remove("is-open"), 2000);
+  }
+
+  /* ------------------------------------------------------------------------
+     3. 同步 targetTheme View Transitions 圆心扩散换肤（默认浅色暖纸 #FDFBF7）
+     ------------------------------------------------------------------------ */
+  let fallbackTimer = 0;
+  function runFallback(mutate) {
+    root.classList.add("theme-transitioning");
+    mutate();
+    clearTimeout(fallbackTimer);
+    fallbackTimer = window.setTimeout(() => root.classList.remove("theme-transitioning"), 240);
+  }
+
+  function withCircleTransition(originEl, mutate, duration = 400) {
+    if (reducedMotion.matches || typeof document.startViewTransition !== "function") {
+      if (reducedMotion.matches) mutate();
+      else runFallback(mutate);
+      return;
+    }
+    const rect = originEl?.getBoundingClientRect?.();
+    const hasRect = rect && (rect.width > 0 || rect.height > 0);
+    const x = hasRect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    const y = hasRect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+    const maxR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    try {
+      const vt = document.startViewTransition(() => mutate());
+      vt.ready
+        .then(() => {
+          root.animate(
+            { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${maxR}px at ${x}px ${y}px)`] },
+            {
+              duration,
+              easing: "cubic-bezier(0.23, 1, 0.32, 1)",
+              pseudoElement: "::view-transition-new(root)",
+            },
+          );
+        })
+        .catch(() => {});
+    } catch {
+      runFallback(mutate);
+    }
+  }
+
+  function initThemeToggle() {
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    const themeBtns = Array.from(document.querySelectorAll("[data-theme-toggle]"));
+    // 同步跟踪目标主题，防止 View Transitions 动画进行中快速双击丢失切换
+    let targetTheme = root.dataset.theme === "dark" ? "dark" : "light";
+
+    function syncThemeUI(mode) {
+      const dark = mode === "dark";
+      themeMeta?.setAttribute("content", dark ? "#11141E" : "#FDFBF7");
+      themeBtns.forEach((btn) => {
+        btn.setAttribute("aria-pressed", String(dark));
+      });
+    }
+
+    syncThemeUI(targetTheme);
+
+    themeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        targetTheme = targetTheme === "dark" ? "light" : "dark";
+        const next = targetTheme;
+        withCircleTransition(btn, () => {
+          root.dataset.theme = next;
+          try {
+            localStorage.setItem("pm_theme", next);
+          } catch {}
+          syncThemeUI(next);
+        });
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     4. 桌面双栏多级菜单（安全三角形 + 键盘导航 + >768px 触控点击展开 + 视口钳制）
+     ------------------------------------------------------------------------ */
+  function pointInTriangle(p, a, b, c) {
+    const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+    const d1 = sign(p, a, b);
+    const d2 = sign(p, b, c);
+    const d3 = sign(p, c, a);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  }
+
+  function initMegaMenu() {
+    const rootEl = document.querySelector("[data-mega-root]");
+    if (!rootEl) return;
+    const trigger = rootEl.querySelector("[data-mega-trigger]");
+    const panel = rootEl.querySelector("[data-mega-panel]");
+    const leftCol = rootEl.querySelector("[data-mega-left]");
+    const rightCol = rootEl.querySelector("[data-mega-right]");
+    if (!trigger || !panel || !leftCol || !rightCol) return;
+
+    const cats = Array.from(leftCol.querySelectorAll("[data-mega-cat]"));
+    const panes = Array.from(rightCol.querySelectorAll("[data-mega-pane]"));
+
+    const OPEN_DELAY = 120;
+    const CLOSE_DELAY = 240;
+    const TRIANGLE_HOLD_MS = 220;
+
+    let openTimer = 0;
+    let closeTimer = 0;
+    let switchTimer = 0;
+    let isOpen = false;
+    let hoveredCat = null;
+    const pointerTrail = [];
+
+    function resetPending() {
+      clearTimeout(openTimer);
+      clearTimeout(closeTimer);
+      clearTimeout(switchTimer);
+      pointerTrail.length = 0;
+      hoveredCat = null;
+    }
+
+    function clampPanelPosition() {
+      panel.style.left = "-120px";
+      const rect = panel.getBoundingClientRect();
+      const margin = 16;
+      let shift = 0;
+      if (rect.right > window.innerWidth - margin) shift = window.innerWidth - margin - rect.right;
+      if (rect.left + shift < margin) shift += margin - (rect.left + shift);
+      if (shift !== 0) panel.style.left = `${Math.round(-120 + shift)}px`;
+    }
+
+    function openMenu() {
+      clearTimeout(closeTimer);
+      if (isOpen) return;
+      pointerTrail.length = 0;
+      clearTimeout(switchTimer);
+      isOpen = true;
+      rootEl.classList.add("is-open");
+      panel.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+      clampPanelPosition();
+    }
+
+    function closeMenu(restoreTrigger = false) {
+      resetPending();
+      if (!isOpen) return;
+      isOpen = false;
+      rootEl.classList.remove("is-open");
+      panel.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (restoreTrigger) trigger.focus({ preventScroll: true });
+    }
+
+    function activateCategory(catId) {
+      clearTimeout(switchTimer);
+      cats.forEach((btn) => {
+        const active = btn.dataset.megaCat === catId;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-expanded", active ? "true" : "false");
+      });
+      panes.forEach((pane) => {
+        pane.classList.toggle("is-active", pane.dataset.megaPane === catId);
+      });
+    }
+
+    // >768px 粗指针触控设备（如平板横屏）首次点击展开双栏菜单，再次点击直达文档页
+    trigger.addEventListener("click", (e) => {
+      if (!finePointer.matches && window.innerWidth > 768 && !isOpen) {
+        e.preventDefault();
+        openMenu();
+      }
+    });
+
+    rootEl.addEventListener("pointermove", (e) => {
+      if (!isOpen || !finePointer.matches) return;
+      pointerTrail.push({ x: e.clientX, y: e.clientY });
+      if (pointerTrail.length > 4) pointerTrail.shift();
+    });
+
+    rootEl.addEventListener("pointerenter", () => {
+      if (!finePointer.matches) return;
+      clearTimeout(closeTimer);
+      if (isOpen) return;
+      clearTimeout(openTimer);
+      openTimer = window.setTimeout(openMenu, OPEN_DELAY);
+    });
+
+    rootEl.addEventListener("pointerleave", () => {
+      if (!finePointer.matches) return;
+      clearTimeout(openTimer);
+      clearTimeout(switchTimer);
+      hoveredCat = null;
+      pointerTrail.length = 0;
+      clearTimeout(closeTimer);
+      closeTimer = window.setTimeout(() => closeMenu(false), CLOSE_DELAY);
+    });
+
+    cats.forEach((catBtn, idx) => {
+      catBtn.addEventListener("pointerenter", (e) => {
+        if (!finePointer.matches) return;
+        const targetId = catBtn.dataset.megaCat;
+        hoveredCat = targetId;
+        clearTimeout(switchTimer);
+
+        const prev = pointerTrail.length >= 2 ? pointerTrail[0] : null;
+        const curr = { x: e.clientX, y: e.clientY };
+        const rect = rightCol.getBoundingClientRect();
+
+        if (prev && curr.x >= prev.x && rect.width > 0) {
+          const topV = { x: rect.left, y: rect.top - 12 };
+          const botV = { x: rect.left, y: rect.bottom + 12 };
+          if (pointInTriangle(curr, prev, topV, botV)) {
+            switchTimer = window.setTimeout(() => {
+              if (isOpen && hoveredCat === targetId) activateCategory(targetId);
+            }, TRIANGLE_HOLD_MS);
+            return;
+          }
+        }
+        activateCategory(targetId);
+      });
+
+      catBtn.addEventListener("pointerleave", () => {
+        if (hoveredCat === catBtn.dataset.megaCat) hoveredCat = null;
+      });
+      catBtn.addEventListener("focus", () => {
+        openMenu();
+        activateCategory(catBtn.dataset.megaCat);
+      });
+      catBtn.addEventListener("click", () => activateCategory(catBtn.dataset.megaCat));
+
+      catBtn.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          const next = cats[(idx + 1) % cats.length];
+          activateCategory(next.dataset.megaCat);
+          next.focus();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          const prev = cats[(idx - 1 + cats.length) % cats.length];
+          activateCategory(prev.dataset.megaCat);
+          prev.focus();
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          activateCategory(catBtn.dataset.megaCat);
+          rightCol.querySelector(".mega-pane.is-active a, .mega-pane.is-active button")?.focus();
+        }
+      });
+    });
+
+    rightCol.addEventListener("pointerenter", () => {
+      clearTimeout(switchTimer);
+      clearTimeout(closeTimer);
+      hoveredCat = null;
+    });
+    rightCol.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        leftCol.querySelector(".mega-cat.is-active")?.focus();
+      }
+    });
+
+    trigger.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        openMenu();
+        cats[0]?.focus();
+      }
+    });
+
+    document.addEventListener("click", (e) => {
+      if (isOpen && !rootEl.contains(e.target)) closeMenu(false);
+    });
+    rootEl.addEventListener("focusout", (e) => {
+      if (!rootEl.contains(e.relatedTarget)) closeMenu(false);
+    });
+    window.addEventListener("resize", () => {
+      if (isOpen) clampPanelPosition();
+    }, { passive: true });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen && modalStack.length === 0) closeMenu(true);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     5. Hero Dock 锚点浮卡（友情链接）
+     ------------------------------------------------------------------------ */
+  function initDockPopovers() {
+    const triggers = Array.from(document.querySelectorAll("[data-pop-trigger]"));
+    if (triggers.length === 0) return;
+
+    function closeAll(restoreTrigger = null) {
+      triggers.forEach((btn) => {
+        const panel = document.querySelector(`[data-pop-panel="${btn.dataset.popTrigger}"]`);
+        btn.setAttribute("aria-expanded", "false");
+        if (panel) panel.hidden = true;
+      });
+      if (restoreTrigger && lastInputKey) restoreTrigger.focus({ preventScroll: true });
+    }
+
+    triggers.forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const panel = document.querySelector(`[data-pop-panel="${btn.dataset.popTrigger}"]`);
+        if (!panel) return;
+        const willOpen = panel.hidden;
+        closeAll();
+        if (willOpen) {
+          panel.hidden = false;
+          btn.setAttribute("aria-expanded", "true");
+        }
+      });
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest(".dock-pop-wrap")) closeAll();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape" || modalStack.length > 0) return;
+      const openTrigger = triggers.find((b) => b.getAttribute("aria-expanded") === "true");
+      if (openTrigger) closeAll(openTrigger);
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     6. 移动端抽屉与文档底部目录抽屉（接入统一模态栈）
+     ------------------------------------------------------------------------ */
+  function initDrawerPair(id, openSel, closeSel, modalSel, panelSel) {
+    const modal = document.querySelector(modalSel);
+    const openBtn = document.querySelector(openSel);
+    if (!modal || !openBtn) return;
+
+    const panel = modal.querySelector(panelSel) || modal;
+    const closeBtns = modal.querySelectorAll(closeSel);
+    let restoreOnClose = false;
+
+    function close(shouldRestore = true) {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      openBtn.setAttribute("aria-expanded", "false");
+      popModal(id);
+      if (shouldRestore && restoreOnClose) openBtn.focus({ preventScroll: true });
+    }
+
+    function open() {
+      restoreOnClose = true;
+      modal.hidden = false;
+      openBtn.setAttribute("aria-expanded", "true");
+      pushModal({ id, container: panel, close });
+      modal.querySelector(`button${closeSel}`)?.focus({ preventScroll: true });
+    }
+
+    openBtn.addEventListener("click", open);
+    closeBtns.forEach((btn) => btn.addEventListener("click", () => close(true)));
+    modal.querySelectorAll("a").forEach((a) => a.addEventListener("click", () => close(false)));
+  }
+
+  /* ------------------------------------------------------------------------
+     7. 全屏高清截图灯箱（支持键盘左右键、触摸滑切与恢复聚焦）
+     ------------------------------------------------------------------------ */
+  function initLightbox() {
+    const modal = document.querySelector("[data-lightbox]");
+    const dialog = modal?.querySelector(".lightbox__dialog");
+    const imgEl = modal?.querySelector("[data-lb-img]");
+    const titleEl = modal?.querySelector("[data-lb-title]");
+    const countEl = modal?.querySelector("[data-lb-count]");
+    const capEl = modal?.querySelector("[data-lb-caption]");
+    const prevBtn = modal?.querySelector("[data-lb-prev]");
+    const nextBtn = modal?.querySelector("[data-lb-next]");
+    const stageEl = modal?.querySelector("[data-lb-stage]");
+    if (!modal || !dialog || !imgEl) return () => {};
+
+    let items = [];
+    let idx = 0;
+    let triggerEl = null;
+
+    function render() {
+      const cur = items[idx];
+      if (!cur) return;
+      imgEl.src = cur.src;
+      imgEl.alt = cur.title;
+      if (titleEl) titleEl.textContent = cur.title;
+      if (countEl) countEl.textContent = `${idx + 1} / ${items.length}`;
+      if (capEl) capEl.textContent = cur.caption || "";
+    }
+
+    function step(delta) {
+      if (items.length < 2) return;
+      idx = (idx + delta + items.length) % items.length;
+      render();
+    }
+
+    function close(restore = true) {
+      if (modal.hidden) return;
+      swipeId = null;
+      modal.hidden = true;
+      popModal("lightbox");
+      if (restore && triggerEl && typeof triggerEl.focus === "function") {
+        triggerEl.focus({ preventScroll: true });
+      }
+    }
+
+    function open(nextItems, startIdx, origin) {
+      if (!Array.isArray(nextItems) || nextItems.length === 0) return;
+      items = nextItems;
+      idx = ((startIdx % items.length) + items.length) % items.length;
+      triggerEl = origin || document.activeElement;
+      render();
+      modal.hidden = false;
+      pushModal({
+        id: "lightbox",
+        container: dialog,
+        close,
+        onKey: (e) => {
+          if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            step(-1);
+          } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            step(1);
+          }
+        },
+      });
+      modal.querySelector("button[data-lb-close]")?.focus({ preventScroll: true });
+    }
+
+    modal.querySelectorAll("[data-lb-close]").forEach((b) => b.addEventListener("click", () => close(true)));
+    prevBtn?.addEventListener("click", () => step(-1));
+    nextBtn?.addEventListener("click", () => step(1));
+
+    let swipeId = null;
+    let swipeX = 0;
+    const clearSwipe = (e) => {
+      if (swipeId !== null && (!e || e.pointerId === swipeId)) {
+        try {
+          stageEl?.releasePointerCapture?.(swipeId);
+        } catch {}
+        swipeId = null;
+      }
+    };
+    stageEl?.addEventListener("pointerdown", (e) => {
+      if (swipeId !== null) return;
+      swipeId = e.pointerId;
+      swipeX = e.clientX;
+      try {
+        stageEl.setPointerCapture?.(e.pointerId);
+      } catch {}
+    });
+    stageEl?.addEventListener("pointerup", (e) => {
+      if (e.pointerId !== swipeId) return;
+      const dx = e.clientX - swipeX;
+      clearSwipe(e);
+      if (Math.abs(dx) > 48) step(dx < 0 ? 1 : -1);
+    });
+    stageEl?.addEventListener("pointercancel", clearSwipe);
+    stageEl?.addEventListener("lostpointercapture", clearSwipe);
+
+    return open;
+  }
+
+  /* ------------------------------------------------------------------------
+     8. 全局搜索弹窗（第一时间 preventDefault 防 `/` 渗入，且仅栈空时响应 `/`）
+     ------------------------------------------------------------------------ */
+  function initSearchModal() {
+    const modal = document.querySelector("[data-search-modal]");
+    const dialog = modal?.querySelector(".search-modal__dialog");
+    const input = document.querySelector("[data-search-input]");
+    const resultsEl = document.querySelector("[data-search-results]");
+    if (!modal || !dialog || !input || !resultsEl) return;
+
+    const openBtns = document.querySelectorAll("[data-search-open]");
+    const closeBtns = modal.querySelectorAll("[data-search-close]");
+    const emptyText = resultsEl.dataset.emptyText || "";
+    const noResultText = resultsEl.dataset.noresultText || "";
+
+    let indexData = null;
+    let selectedIndex = -1;
+    let lastTrigger = null;
+
+    async function ensureIndex() {
+      if (indexData) return indexData;
+      try {
+        const res = await fetch(isEn ? "/search-en.json" : "/search-zh.json");
+        if (res.ok) indexData = await res.json();
+      } catch {
+        indexData = [];
+      }
+      return indexData || [];
+    }
+
+    function clearResults(message) {
+      resultsEl.textContent = "";
+      const p = document.createElement("p");
+      p.className = "search-modal__empty";
+      p.textContent = message;
+      resultsEl.appendChild(p);
+      selectedIndex = -1;
+    }
+
+    function updateSelection(nextIdx) {
+      const items = resultsEl.querySelectorAll(".search-result");
+      if (items.length === 0) return;
+      selectedIndex = (nextIdx + items.length) % items.length;
+      items.forEach((el, idx) => {
+        el.classList.toggle("is-selected", idx === selectedIndex);
+        if (idx === selectedIndex) el.scrollIntoView({ block: "nearest" });
+      });
+    }
+
+    function renderMatches(query) {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        clearResults(emptyText);
+        return;
+      }
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const scored = [];
+      for (const item of indexData || []) {
+        const titleL = (item.title || "").toLowerCase();
+        const pageL = (item.pageTitle || "").toLowerCase();
+        const excL = (item.excerpt || "").toLowerCase();
+        const combined = `${titleL} ${pageL} ${excL}`;
+        if (!tokens.every((tk) => combined.includes(tk))) continue;
+        let score = 0;
+        for (const tk of tokens) {
+          if (titleL.includes(tk)) score += 6;
+          if (pageL.includes(tk)) score += 3;
+          if (excL.includes(tk)) score += 1;
+        }
+        scored.push({ item, score });
+      }
+      scored.sort((a, b) => b.score - a.score);
+      const top = scored.slice(0, 14);
+      if (top.length === 0) {
+        clearResults(noResultText);
+        return;
+      }
+
+      resultsEl.textContent = "";
+      top.forEach(({ item }, idx) => {
+        const a = document.createElement("a");
+        a.className = idx === 0 ? "search-result is-selected" : "search-result";
+        a.href = item.url;
+        a.setAttribute("role", "option");
+
+        const head = document.createElement("div");
+        head.className = "search-result__head";
+        const titleSpan = document.createElement("span");
+        titleSpan.className = "search-result__title";
+        titleSpan.textContent = item.title;
+        const pageSpan = document.createElement("span");
+        pageSpan.className = "search-result__page";
+        pageSpan.textContent = item.pageTitle;
+        head.append(titleSpan, pageSpan);
+
+        const exc = document.createElement("p");
+        exc.className = "search-result__excerpt";
+        exc.textContent = item.excerpt;
+
+        a.append(head, exc);
+        a.addEventListener("click", () => closeSearch(false));
+        resultsEl.appendChild(a);
+      });
+      selectedIndex = 0;
+    }
+
+    function closeSearch(restoreFocus = true) {
+      if (modal.hidden) return;
+      modal.hidden = true;
+      popModal("search");
+      if (restoreFocus && lastTrigger && typeof lastTrigger.focus === "function") {
+        lastTrigger.focus({ preventScroll: true });
+      }
+    }
+
+    async function openSearch(triggerEl, openedBySlash = false) {
+      if (!modal.hidden) return;
+      lastTrigger = triggerEl || document.activeElement;
+      modal.hidden = false;
+      pushModal({ id: "search", container: dialog, close: closeSearch });
+      // 在下一帧聚焦输入框，并在 `/` 唤起时清掉任何偶发渗入的前导 `/`
+      requestAnimationFrame(() => {
+        if (openedBySlash && input.value === "/") {
+          input.value = "";
+          clearResults(emptyText);
+        }
+        input.focus();
+        if (!openedBySlash) input.select();
+      });
+      await ensureIndex();
+      if (input.value.trim()) renderMatches(input.value);
+    }
+
+    openBtns.forEach((btn) => btn.addEventListener("click", () => openSearch(btn)));
+    closeBtns.forEach((btn) => btn.addEventListener("click", () => closeSearch(true)));
+
+    input.addEventListener("input", () => renderMatches(input.value));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        updateSelection(selectedIndex + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        updateSelection(selectedIndex - 1);
+      } else if (e.key === "Enter") {
+        const selected = resultsEl.querySelector(".search-result.is-selected");
+        if (selected) {
+          e.preventDefault();
+          window.location.href = selected.getAttribute("href");
+        }
+      }
+    });
+
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (modalStack.length > 0 && modal.hidden) return;
+        const tag = (e.target && e.target.tagName) || "";
+        const editable = tag === "INPUT" || tag === "TEXTAREA" || (e.target && e.target.isContentEditable);
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+          e.preventDefault();
+          if (modal.hidden) openSearch(document.activeElement, false);
+          else closeSearch(true);
+          return;
+        }
+        if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !editable && modal.hidden) {
+          e.preventDefault();
+          e.stopPropagation();
+          openSearch(document.activeElement, true);
+        }
+      },
+      { capture: true },
+    );
+  }
+
+  const openLightbox = initLightbox();
+  window.__PM__ = {
+    root,
+    lang,
+    isEn,
+    reducedMotion,
+    finePointer,
+    showToast,
+    openLightbox,
+  };
+
+  initThemeToggle();
+  initMegaMenu();
+  initDockPopovers();
+  initDrawerPair("nav-drawer", "[data-drawer-open]", "[data-drawer-close]", "[data-drawer]", ".mobile-drawer__panel");
+  initDrawerPair("toc-sheet", "[data-mobile-toc-open]", "[data-mobile-toc-close]", "[data-mobile-toc]", ".mobile-toc-sheet__panel");
+  initSearchModal();
+})();

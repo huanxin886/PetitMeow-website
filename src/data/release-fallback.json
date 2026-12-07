@@ -1,0 +1,102 @@
+{
+  "source": "fallback",
+  "fetchedAt": "2026-12-08T00:00:00.000Z",
+  "repo": "huanxin886/PetitMeow",
+  "releasesUrl": "https://github.com/huanxin886/PetitMeow/releases",
+  "signingFingerprint": "38:87:D9:63:02:D8:7B:F1:8D:48:71:39:CD:4B:4B:33:7B:51:86:01:41:D1:31:B1:65:AB:8F:AD:14:5D:46:67",
+  "stars": null,
+  "forks": null,
+  "openIssues": null,
+  "latest": {
+    "tag": "v0.2.3-preview.20261208.567",
+    "name": "v0.2.3-preview.20261208.567",
+    "prerelease": true,
+    "publishedAt": "2026-12-07T16:19:11Z",
+    "htmlUrl": "https://github.com/huanxin886/PetitMeow/releases/tag/v0.2.3-preview.20261208.567",
+    "apk": {
+      "name": "PetitMeow-0.2.3-preview.20261208.567-arm64-v8a.apk",
+      "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/PetitMeow-0.2.3-preview.20261208.567-arm64-v8a.apk",
+      "size": 66902707,
+      "sha256": "a6d6912b529de8601d399ba180539c5ae35a72eb570b2e68f1eb5377d3f80c51"
+    },
+    "resourceFull": {
+      "name": "petitmeow-resource-v0.2.0.zip",
+      "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/petitmeow-resource-v0.2.0.zip",
+      "size": 32092703,
+      "sha256": "f4ca66c6807ff203e0b7d7bdf8bc54643341d84d782798fe42eaa2757a4da490"
+    },
+    "resourceLite": {
+      "name": "petitmeow-resource-v0.2.0-lite.zip",
+      "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/petitmeow-resource-v0.2.0-lite.zip",
+      "size": 1128149,
+      "sha256": "4fad2d5a08e5189ab5542962b0dc3185c083d9d92a4dd4844c7798bfe5dda2f1"
+    },
+    "shaSumsUrl": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/SHA256SUMS.txt"
+  },
+  "history": [
+    {
+      "tag": "v0.2.3-preview.20261208.567",
+      "name": "v0.2.3-preview.20261208.567",
+      "prerelease": true,
+      "publishedAt": "2026-12-07T16:19:11Z",
+      "htmlUrl": "https://github.com/huanxin886/PetitMeow/releases/tag/v0.2.3-preview.20261208.567",
+      "apk": {
+        "name": "PetitMeow-0.2.3-preview.20261208.567-arm64-v8a.apk",
+        "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/PetitMeow-0.2.3-preview.20261208.567-arm64-v8a.apk",
+        "size": 66902707
+      },
+      "resourceFull": {
+        "name": "petitmeow-resource-v0.2.0.zip",
+        "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/petitmeow-resource-v0.2.0.zip",
+        "size": 32092703
+      },
+      "resourceLite": {
+        "name": "petitmeow-resource-v0.2.0-lite.zip",
+        "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261208.567/petitmeow-resource-v0.2.0-lite.zip",
+        "size": 1128149
+      }
+    },
+    {
+      "tag": "v0.2.3-preview.20261207.565",
+      "name": "v0.2.3-preview.20261207.565",
+      "prerelease": true,
+      "publishedAt": "2026-12-07T15:03:28Z",
+      "htmlUrl": "https://github.com/huanxin886/PetitMeow/releases/tag/v0.2.3-preview.20261207.565",
+      "apk": {
+        "name": "PetitMeow-0.2.3-preview.20261207.565-arm64-v8a.apk",
+        "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261207.565/PetitMeow-0.2.3-preview.20261207.565-arm64-v8a.apk",
+        "size": 70804659
+      },
+      "resourceFull": null,
+      "resourceLite": null
+    },
+    {
+      "tag": "v0.2.3-preview.20261207.564",
+      "name": "v0.2.3-preview.20261207.564",
+      "prerelease": true,
+      "publishedAt": "2026-12-07T14:20:30Z",
+      "htmlUrl": "https://github.com/huanxin886/PetitMeow/releases/tag/v0.2.3-preview.20261207.564",
+      "apk": {
+        "name": "PetitMeow-0.2.3-preview.20261207.564-arm64-v8a.apk",
+        "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261207.564/PetitMeow-0.2.3-preview.20261207.564-arm64-v8a.apk",
+        "size": 70792107
+      },
+      "resourceFull": null,
+      "resourceLite": null
+    },
+    {
+      "tag": "v0.2.3-preview.20261207.563",
+      "name": "v0.2.3-preview.20261207.563",
+      "prerelease": true,
+      "publishedAt": "2026-12-07T11:31:07Z",
+      "htmlUrl": "https://github.com/huanxin886/PetitMeow/releases/tag/v0.2.3-preview.20261207.563",
+      "apk": {
+        "name": "PetitMeow-0.2.3-preview.20261207.563-arm64-v8a.apk",
+        "url": "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3-preview.20261207.563/PetitMeow-0.2.3-preview.20261207.563-arm64-v8a.apk",
+        "size": 70758155
+      },
+      "resourceFull": null,
+      "resourceLite": null
+    }
+  ]
+}

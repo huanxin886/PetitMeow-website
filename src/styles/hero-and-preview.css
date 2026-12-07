@@ -1,0 +1,466 @@
+/* ==========================================================================
+   PetitMeow v3 — Cozy Hero, 5 Real Android Portrait Phone Stage & Mascot
+   纯白底粗蜡笔鹊可自然融纸、真机 5 屏轻 3D 三台竖屏扇面、4 键圆润胶囊 Dock
+   ========================================================================== */
+
+/* ---- Pure-White Pastel Character Art Integration ---- */
+.art-figure {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  mix-blend-mode: multiply;
+}
+.art-figure img {
+  width: 100%;
+  height: auto;
+}
+:root[data-theme="dark"] .art-figure {
+  mix-blend-mode: normal;
+  background: var(--paper-frame);
+  border-radius: var(--radius-xl);
+  padding: 16px;
+}
+:root[data-theme="dark"] .art-figure img {
+  border-radius: var(--radius-md);
+}
+
+.art-figure--page { width: 224px; justify-self: end; }
+.art-figure--aside { width: 184px; flex-shrink: 0; }
+.art-figure--tall { width: 296px; max-width: 100%; }
+
+.art-figure--hero-cozy {
+  width: 264px;
+  max-width: 100%;
+  animation: cozyFloat 4.5s ease-in-out infinite alternate;
+}
+@keyframes cozyFloat {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -8px, 0); }
+}
+
+/* ---- Centered Cozy Hero Stage ---- */
+.hero-stage {
+  max-width: 100%;
+  overflow-x: clip;
+  padding-top: 32px;
+  padding-bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  text-align: center;
+}
+
+.hero-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 760px;
+}
+
+.hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  background: var(--pastel-sky);
+  color: var(--pastel-sky-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.hero-kicker__star { color: var(--accent); }
+
+.hero-title {
+  margin: 0;
+  font-size: clamp(36px, 4.8vw, 52px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  color: var(--text);
+}
+
+.hero-sub {
+  margin: 0;
+  font-size: clamp(14px, 1.35vw, 16px);
+  line-height: 1.65;
+  color: var(--text-muted);
+  max-width: 640px;
+}
+
+/* ---- Hero Showcase: Real 5-Screen Portrait Phone Stage + Cozy Quece Mascot ---- */
+.hero-showcase {
+  width: 100%;
+  max-width: 1040px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: 32px;
+  align-items: center;
+}
+
+.stage-column {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.hero-mascot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+/* 轻巧克制微 3D 竖屏三台手机扇面（零重型负荷、零横向溢出） */
+.triptych {
+  position: relative;
+  width: 100%;
+  max-width: 680px;
+  height: clamp(360px, 46vh, 456px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.triptych__world {
+  width: 100%;
+  height: 100%;
+  perspective: 1800px;
+  perspective-origin: 50% 48%;
+  touch-action: pan-y;
+  user-select: none;
+  overflow: hidden;
+}
+
+.triptych__rig {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-style: preserve-3d;
+  transition: transform 240ms var(--ease-out);
+  pointer-events: none;
+}
+
+.phone-card {
+  position: absolute;
+  height: 92%;
+  aspect-ratio: 540 / 1102;
+  transform-style: preserve-3d;
+  transition: transform 340ms var(--ease-out), opacity 280ms var(--ease-out);
+}
+
+.phone-card[data-slot="center"] {
+  transform: translate3d(0%, 0%, 16px) rotateY(0deg) scale(1);
+  z-index: 5;
+  opacity: 1;
+  pointer-events: auto;
+  cursor: zoom-in;
+}
+.phone-card[data-slot="left"] {
+  transform: translate3d(-108%, 2%, -48px) rotateY(5deg) scale(0.88);
+  z-index: 2;
+  opacity: 0.78;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.phone-card[data-slot="right"] {
+  transform: translate3d(108%, 2%, -48px) rotateY(-5deg) scale(0.88);
+  z-index: 2;
+  opacity: 0.78;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.phone-card[data-slot="far-left"] {
+  transform: translate3d(-152%, 4%, -96px) rotateY(8deg) scale(0.76);
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.phone-card[data-slot="far-right"] {
+  transform: translate3d(152%, 4%, -96px) rotateY(-8deg) scale(0.76);
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.phone-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 28px;
+  border: 4px solid var(--phone-bezel);
+  background: var(--bg-elev);
+  overflow: hidden;
+  box-shadow: var(--shadow-phone-wing);
+  transition: box-shadow 300ms var(--ease-out);
+}
+.phone-card[data-slot="center"] .phone-frame {
+  box-shadow: var(--shadow-phone);
+}
+
+.phone-frame__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.phone-zoom-btn {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: var(--glass-strong);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+.phone-card[data-slot="center"] .phone-zoom-btn {
+  pointer-events: auto;
+}
+.phone-card[data-slot="center"] .phone-zoom-btn:focus-visible {
+  opacity: 1;
+}
+
+/* 桌面端舞台两侧箭头（移动端 <= 768px 隐藏，改用底部圆点栏两侧按钮零遮挡） */
+.triptych__arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 8;
+  transform: translateY(-50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 9999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  color: var(--text-body);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 120ms var(--ease-out), color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.triptych__arrow--prev { left: 4px; }
+.triptych__arrow--next { right: 4px; }
+.triptych__arrow:active { transform: translateY(-50%) scale(0.95); }
+
+.trip-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.trip-bar__nav {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  color: var(--text-body);
+  align-items: center;
+  justify-content: center;
+}
+
+.trip-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 9999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+.trip-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: 9999px;
+  background: var(--border-strong);
+  transition: width 220ms var(--ease-out), background-color 180ms var(--ease-out);
+}
+.trip-dot.is-active { width: 24px; background: var(--accent); }
+
+.trip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.trip-meta strong { font-weight: 600; color: var(--text); }
+.trip-meta__count {
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: var(--pastel-butter);
+  color: var(--pastel-butter-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.trip-meta__cap { width: 100%; font-size: 13px; color: var(--text-muted); }
+
+/* ---- 居中温暖大厂主下载按钮 + 双次级引导钮 ---- */
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.btn-hero-primary {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  max-width: 100%;
+  padding: 8px 24px 8px 20px;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--accent-on);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 26%, transparent);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out), transform 160ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+.btn-hero-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.22) 50%, transparent 72%);
+  transform: translateX(-110%);
+  transition: transform 520ms var(--ease-out);
+}
+.btn-hero-primary:active { transform: scale(0.97); }
+.btn-hero-primary__text { display: flex; flex-direction: column; line-height: 1.25; }
+.btn-hero-primary__text strong { font-size: 15px; font-weight: 700; color: var(--accent-on); }
+.btn-hero-primary__text span { font-size: 12px; color: color-mix(in srgb, var(--accent-on) 88%, transparent); }
+
+.cta-soft {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  max-width: 100%;
+  padding: 8px 20px;
+  border-radius: 16px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform 160ms var(--ease-out);
+}
+.cta-soft:active { transform: scale(0.97); }
+.cta-soft .ico { color: var(--accent); }
+.cta-soft__text { display: flex; flex-direction: column; line-height: 1.25; }
+.cta-soft__text strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.cta-soft__text span { font-size: 12px; color: var(--text-muted); }
+
+/* ---- 居中 4 键圆润胶囊 Dock + 友情链接浮卡 ---- */
+.dock {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.dock-pill {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  color: var(--text-body);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+.dock-pill--accent {
+  background: var(--pastel-sky);
+  border-color: color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--pastel-sky-ink);
+  font-weight: 600;
+}
+
+.dock-pop-wrap { position: relative; }
+.dock-popover {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 224px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  text-align: left;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dock-popover[hidden] { display: none; }
+
+.pop-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-body);
+}
+
+/* ---- 底部温柔一行 ---- */
+.hero-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.hero-scroll-link { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 500; }
+
+@media (hover: hover) and (pointer: fine) {
+  .phone-card[data-slot="center"]:hover .phone-zoom-btn { opacity: 1; }
+  .triptych__arrow:hover { color: var(--accent); border-color: var(--accent); }
+  .btn-hero-primary:hover { background: var(--accent-hover); transform: translateY(-2px); }
+  .btn-hero-primary:hover::after { transform: translateX(110%); }
+  .cta-soft:hover { background: var(--bg-subtle); border-color: var(--accent); transform: translateY(-1px); }
+  .dock-pill:hover { color: var(--text); border-color: var(--accent); }
+  .pop-link:hover { background: var(--bg-subtle); color: var(--accent); }
+  .hero-scroll-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+}
