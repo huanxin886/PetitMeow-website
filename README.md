@@ -4,7 +4,7 @@ Official website, download guide, interactive onboarding, and bilingual document
 
 - **Live Site**: <https://petitmeow.cn>
 - **Main Android Repository**: <https://github.com/huanxin886/PetitMeow>
-- **Official QQ Groups**: Community `152598498` (open) · Developer `1139544355` (GitHub verification required)
+- **Official QQ Groups**: Community `152598498` (open) · Developer `1139544355` (GitHub verification required — newcomers receive a one-click verification link from the bot after joining)
 - **Hosting**: Cloudflare Workers Static Assets (`petitmeow-website`)
 - **CI/CD**: GitHub Actions (`.github/workflows/deploy.yml`) — automatically syncs upstream docs & releases on `push` to `main`, manual dispatch, and every 6 hours (`cron: "0 */6 * * *"`).
 
