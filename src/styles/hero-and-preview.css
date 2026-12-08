@@ -358,6 +358,39 @@
 .btn-hero-primary__text strong { font-size: 15px; font-weight: 700; color: var(--accent-on); }
 .btn-hero-primary__text span { font-size: 12px; color: color-mix(in srgb, var(--accent-on) 88%, transparent); }
 
+/* Mirror酱高速下载主按钮：与晴空钴蓝主按钮形成双核心下载通道呼应 */
+.btn-hero-mirror {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 56px;
+  max-width: 100%;
+  padding: 8px 20px;
+  border-radius: 16px;
+  background: var(--mirror-bg);
+  color: var(--mirror-on);
+  box-shadow: var(--mirror-shadow);
+  text-align: left;
+  transition: transform 160ms var(--ease-out), box-shadow 200ms var(--ease-out);
+}
+.btn-hero-mirror::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.22) 50%, transparent 72%);
+  transform: translateX(-110%);
+  transition: transform 520ms var(--ease-out);
+}
+.btn-hero-mirror:active { transform: scale(0.97); }
+.btn-hero-mirror__text { display: flex; flex-direction: column; line-height: 1.25; }
+.btn-hero-mirror__text strong { font-size: 15px; font-weight: 700; color: var(--mirror-on); }
+.btn-hero-mirror__text span { font-size: 12px; color: color-mix(in srgb, var(--mirror-on) 88%, transparent); }
+.btn-hero-mirror__ext { opacity: 0.85; }
+
 .cta-soft {
   display: inline-flex;
   align-items: center;
@@ -508,6 +541,8 @@
   .triptych__arrow:hover { color: var(--accent); border-color: var(--accent); }
   .btn-hero-primary:hover { background: var(--accent-hover); transform: translateY(-2px); }
   .btn-hero-primary:hover::after { transform: translateX(110%); }
+  .btn-hero-mirror:hover { background: var(--mirror-bg-hover); transform: translateY(-2px); }
+  .btn-hero-mirror:hover::after { transform: translateX(110%); }
   .cta-soft:hover { background: var(--bg-subtle); border-color: var(--accent); transform: translateY(-1px); }
   .dock-pill:hover { color: var(--text); border-color: var(--accent); }
   .pop-link:hover { background: var(--bg-subtle); color: var(--accent); }

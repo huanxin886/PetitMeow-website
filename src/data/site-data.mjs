@@ -9,6 +9,8 @@ export const REPO_URL = `https://github.com/${REPO_SLUG}`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const ISSUES_URL = `${REPO_URL}/issues`;
 export const SHIZUKU_URL = "https://shizuku.rikka.app/";
+export const MIRRORCHYAN_ZH_URL = "https://mirrorchyan.com/zh/projects?rid=PetitMeow";
+export const MIRRORCHYAN_EN_URL = "https://mirrorchyan.com/en/projects?rid=PetitMeow";
 export const QQ_COMMUNITY_GROUP = "152598498";
 export const QQ_DEV_GROUP = "1139544355";
 
@@ -33,8 +35,8 @@ export const APP_SCREENS = [
     file: "app-tasks.webp",
     zhTitle: "任务编排与实时指标",
     enTitle: "Task Queue & Live Metrics",
-    zhCaption: "日常领奖一条龙、温控状态与 28 项任务快捷编排",
-    enCaption: "Daily claims pipeline, live thermal telemetry & 28-task queue",
+    zhCaption: "日常领奖一条龙、离线运行与 28 项任务快捷编排",
+    enCaption: "Daily claims pipeline, offline execution & 28-task queue",
   },
   {
     key: "home",
@@ -55,10 +57,10 @@ export const APP_SCREENS = [
   {
     key: "settings",
     file: "app-settings.webp",
-    zhTitle: "温控护机 · MCP · AI 与三后端",
-    enTitle: "Thermal Guard · MCP · AI & Backends",
-    zhCaption: "电池温控守卫、默认关闭的本地 MCP（51 工具）与独立 BYOK AI",
-    enCaption: "Battery thermal guardrails, opt-in local MCP (51 tools) & decoupled BYOK AI",
+    zhTitle: "硬件急停 · MCP · AI 与三后端",
+    enTitle: "Emergency Stop · MCP · AI & Backends",
+    zhCaption: "双音量硬件急停、Mirror酱高速更新、本地 MCP（51 工具）与独立 BYOK AI",
+    enCaption: "Hardware emergency stop, Mirror酱 fast updates, opt-in local MCP (51 tools) & BYOK AI",
   },
   {
     key: "diagnostics",
@@ -83,7 +85,7 @@ export const DOC_CATALOG = [
     enFile: "docs/en/user/manual.md",
     zhTitle: "用户手册",
     enTitle: "User Manual",
-    zhDesc: "28 项任务、6 套一键预设、实时指标、岛屿小地图与温控安全完整参考。",
+    zhDesc: "28 项任务、6 套一键预设、实时指标、岛屿小地图与硬件急停完整参考。",
     enDesc: "Complete guide to all 28 tasks, 6 presets, live metrics, minimap editor, and safety guardrails.",
     icon: "book",
   },
@@ -138,8 +140,8 @@ export const DOC_CATALOG = [
     enFile: "docs/en/dev/mobile-asset-and-nav-index.md",
     zhTitle: "视觉资产与寻路索引",
     enTitle: "Vision Assets & Navigation",
-    zhDesc: "37 张触屏模板、fp16 鱼影 ONNX 与 H_rect 岛屿全景寻路架构说明。",
-    enDesc: "37 touch templates, fp16 fishing ONNX model, and H_rect island panorama navigation.",
+    zhDesc: "37 张触屏模板、ONNX 海岸/鱼影/抛竿圈识别与 H_rect 岛屿全景寻路架构说明。",
+    enDesc: "37 touch templates, ONNX coastal/fish/cast-ring detection, and H_rect island panorama navigation.",
     icon: "map",
   },
   {
@@ -313,8 +315,8 @@ export const PRESETS = [
     zhSummary: "面向水面持竿自动瞄准、抛竿、咬钩识别与温和控线收鱼，挂完自动收尾。",
     enSummary: "Auto-aims water, casts, detects bites via fp16 ONNX, feeds hunger, and reels smoothly.",
     tasks: ["PetitFixedFishing", "PetitStopApp"],
-    zhParams: "默认 20 竿 · fp16 fish_n_640.onnx 鱼影融合 · 零饥饿补食 · 渔获 OCR",
-    enParams: "20 casts default · fp16 fish_n_640.onnx fusion · auto-eat · catch OCR",
+    zhParams: "默认 20 竿 · ONNX 鱼影与抛竿圈识别 · 零饥饿补食 · 渔获 OCR",
+    enParams: "20 casts default · ONNX fish-shadow & cast-ring detection · auto-eat · catch OCR",
     zhGuardrail: "WaitBite 18 FPS（<2,000 px 守门快筛）与 Reel 26 FPS 动态窗，自动按后端切换 45/115ms 或 85/195ms 脉冲。",
     enGuardrail: "18 FPS WaitBite gatekeeper & 26 FPS dynamic Reel window; auto-tunes 45/115ms vs 85/195ms pulse.",
   },
@@ -322,11 +324,11 @@ export const PRESETS = [
     id: "CoastalFishing",
     zhName: "海岸巡逻海钓",
     enName: "Coastal Patrol Fishing",
-    zhSummary: "接入 NavSession 沿海岸沙滩往返寻鱼抛竿，遇礁石或栈桥自动转向掉头。",
-    enSummary: "Patrols coastline via NavSession for fish shadows and turns around at reefs or piers.",
+    zhSummary: "接入 NavSession 沿海岸沙滩往返巡逻，结合 ONNX 海岸/鱼影/抛竿圈识别与闭环转屏追鱼预判精准抛竿。",
+    enSummary: "Patrols coastline via NavSession with ONNX shore/fish/cast-ring detection and closed-loop camera tracking.",
     tasks: ["PetitCoastalFishing", "PetitStopApp"],
-    zhParams: "默认 20 条或 15 分钟上限 · 支持白名单 / 黑名单区域热重载",
-    enParams: "20 fish or 15 min cap · live hot-reload for include/exclude map zones",
+    zhParams: "默认 20 条或 15 分钟上限 · 闭环转屏追鱼预判 · 地图白/黑名单热重载",
+    enParams: "20 fish or 15 min cap · closed-loop fish tracking · live include/exclude map zones",
     zhGuardrail: "无缓存岛屿时 100% 静默回退经典沙滩巡逻逻辑，无需强制先建图。",
     enGuardrail: "Silently falls back to classic beach patrol if no island panorama cache exists.",
   },
@@ -490,8 +492,8 @@ export const CHECKLIST_ITEMS = [
     id: "notify",
     zhTitle: "授予通知权限（Android 13+）",
     enTitle: "Grant notification permission (Android 13+)",
-    zhDetail: "用于前台保活服务状态显示、温控降频提醒与异常通知。",
-    enDetail: "Required for foreground service status, thermal alerts, and run notifications.",
+    zhDetail: "用于前台保活服务状态显示、任务进度提示与异常通知。",
+    enDetail: "Required for foreground service status, task progress alerts, and run notifications.",
   },
   {
     id: "battery",
@@ -546,16 +548,16 @@ export const FAQ_ITEMS = [
     enA: "No. Prefer the 720P background virtual display (native 16:9, zero calibration). On foreground physical screens, MatchHeight 9-slice anchoring handles most ratios; if notches shift HUD edges, capture 1 frame in Calibration Mode and run 1-frame AutoCornerCalibrator — results save to overrides/ and survive upgrades.",
   },
   {
-    zhQ: "挂机发热或失控时有什么安全保护机制？会上传截图或账号信息吗？",
-    enQ: "What thermal and emergency-stop safeguards exist? Is any screenshot uploaded?",
-    zhA: "全程纯视觉本地运行，零内存注入；内置 RAII TouchGuard 防卡键、同时按住双音量键 300ms 硬件急停，以及电池温控守卫（≥44.0°C 自动半速降频，≥47.0°C 自动暂停，≤41.5°C 恢复）。遥测与失败截图上报采用双重默认关闭（opt-in），默认零数据零截图出站，即便手动开启也会遮黑右下角 UID。",
-    enA: "PetitMeow is strictly local vision with zero memory injection. It enforces RAII TouchGuard, 300ms dual-volume emergency stop, and battery thermal guardrails (0.5× FPS at ≥44.0°C, pause at ≥47.0°C, resume at ≤41.5°C). Telemetry and error snapshots are dual opt-in (both off by default) and mask the bottom-right UID even if enabled.",
+    zhQ: "挂机遇到异常或需要紧急停止时有什么安全保护机制？会上传截图或账号信息吗？",
+    enQ: "What emergency-stop and safety guardrails exist? Is any screenshot uploaded?",
+    zhA: "全程纯视觉本地运行，零内存注入、不修改游戏包体；内置 RAII TouchGuard 退出必抬手防卡键，以及同时按住双音量键 300ms 硬件急停。遥测与失败截图上报采用双重默认关闭（opt-in），默认零数据零截图出站，即便手动开启也会遮黑右下角 UID。",
+    enA: "PetitMeow is strictly local vision with zero memory injection or game file modification. It enforces RAII TouchGuard to prevent stuck touches and a 300ms dual-volume hardware emergency stop. Telemetry and error snapshots are dual opt-in (both off by default) and mask the bottom-right UID even if enabled.",
   },
   {
-    zhQ: "有官方 QQ 群或 Mirror酱 付费加速源吗？",
-    enQ: "Are there official QQ groups or a Mirror酱 paid download mirror?",
-    zhA: "官方设有两个免费 QQ 群：交流群 152598498（日常使用交流与答疑，免费开放）、开发群 1139544355（参与开发与技术协作，入群需通过 GitHub 验证）。PetitMeow 永久开源免费（AGPL-3.0-only），无 Mirror酱、无任何付费群与授权码，所有版本仅通过 GitHub Releases（huanxin886/PetitMeow）发布，问题反馈也可提交 GitHub Issues，谨防倒卖。",
-    enA: "Yes — there are two free official QQ groups: Community Group 152598498 (open for general discussion and Q&A) and Developer Group 1139544355 (GitHub verification required to join). PetitMeow is permanently free and open source under AGPL-3.0-only, with no Mirror酱 channel, no paid groups, and no license keys — official builds are released exclusively via GitHub Releases (huanxin886/PetitMeow).",
+    zhQ: "有官方 QQ 群或 Mirror酱高速下载源吗？",
+    enQ: "Are there official QQ groups or a Mirror酱 fast download source?",
+    zhA: "PetitMeow 软件本体永久开源免费（AGPL-3.0-only），所有官方版本均在 GitHub Releases（huanxin886/PetitMeow）免费提供下载。同时项目已接入官方认证的第三方 Mirror酱高速下载源（rid=PetitMeow），适合访问 GitHub 较慢的用户按需选用，应用内「设置 → 更新检查」亦可填入 CDK 实现高速更新。官方仅设两个免费 QQ 群：交流群 152598498（日常交流与答疑，免费开放）、开发群 1139544355（技术协作，入群需通过 GitHub 验证），无任何付费群，谨防倒卖。",
+    enA: "PetitMeow is permanently free and open source under AGPL-3.0-only, with every official build published for free on GitHub Releases (huanxin886/PetitMeow). We also support the officially certified third-party Mirror酱 fast download source (rid=PetitMeow) for users who want CN CDN acceleration — you can also enter your CDK in Settings → Check for Updates for fast in-app updates. There are only two free official QQ groups: Community Group 152598498 (open) and Developer Group 1139544355 (GitHub verification required) — no paid groups ever.",
   },
 ];
 
@@ -593,11 +595,11 @@ export const UI_TEXT = {
     quickLinks: [
       { href: "/download/", title: "下载引导与校验", desc: "APK 直链、选包指南与离线资源包", icon: "download" },
       { href: "/guide/", title: "3 分钟使用引导", desc: "三后端配置向导与首次启动核对清单", icon: "compass" },
-      { href: "/docs/changelog/", title: "更新日志", desc: "v0.3 岛屿建图、fp16 瘦身与 5 套 UI 主题", icon: "clock" },
+      { href: "/docs/changelog/", title: "更新日志", desc: "v0.3.1 ONNX 海岸/鱼影/抛竿圈识别、闭环追鱼与 Mirror酱加速", icon: "clock" },
       { href: ISSUES_URL, title: "GitHub Issues", desc: "提交 Bug 反馈、功能建议与机型校准样本", icon: "bug", external: true },
     ],
     footerNotice:
-      "独立开源项目（AGPL-3.0-only）· 永久免费 · 官方交流群 152598498 · 开发群 1139544355（需 GitHub 验证）· 无 Mirror酱与付费群，仅通过 GitHub Releases 发布，谨防倒卖。",
+      "独立开源项目（AGPL-3.0-only）· 软件本体永久免费 · 官方免费通过 GitHub Releases 发布 · 支持 Mirror酱高速下载 · 官方交流群 152598498 · 开发群 1139544355（需 GitHub 验证），无任何付费群，谨防倒卖。",
     footerDisclaimer:
       "PetitMeow 与《星布谷地》（Petit Planet）官方、米哈游及上游参考项目作者无任何隶属或授权关系。",
     footerThanksLabel: "上游致谢",
@@ -636,11 +638,11 @@ export const UI_TEXT = {
     quickLinks: [
       { href: "/en/download/", title: "Download & Verify", desc: "APK direct link, checksums & offline resource packs", icon: "download" },
       { href: "/en/guide/", title: "3-Min Setup Guide", desc: "Interactive backend wizard & first-launch checklist", icon: "compass" },
-      { href: "/en/docs/changelog/", title: "Changelog", desc: "v0.3 island mapping, fp16 model & 5 flagship UI themes", icon: "clock" },
+      { href: "/en/docs/changelog/", title: "Changelog", desc: "v0.3.1 ONNX coastal/fish/cast-ring detection, closed-loop tracking & Mirror酱", icon: "clock" },
       { href: ISSUES_URL, title: "GitHub Issues", desc: "Official bug reports & device calibration submissions", icon: "bug", external: true },
     ],
     footerNotice:
-      "Independent open-source project (AGPL-3.0-only) · Free forever · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No Mirror酱 or paid groups · Official GitHub Releases only.",
+      "Independent open-source project (AGPL-3.0-only) · Free forever via GitHub Releases · Optional Mirror酱 fast CDN download · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No paid groups.",
     footerDisclaimer:
       "PetitMeow is not affiliated with, endorsed by, or connected to Petit Planet, miHoYo/HoYoverse, or upstream reference authors.",
     footerThanksLabel: "Acknowledgements",

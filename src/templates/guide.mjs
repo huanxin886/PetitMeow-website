@@ -1,7 +1,7 @@
 /**
  * 专属交互式使用引导页模板（`/guide/` & `/en/guide/`）。
  * 包含：交互式三后端配置向导、localStorage 持久化首次启动核对清单（带进度条）、
- * 6 套预设场景选择指南、进阶指南（四角校准 / 岛屿小地图 / 急停温控）与平滑折叠 FAQ 手风琴。
+ * 6 套预设场景选择指南、进阶指南（四角校准 / 岛屿小地图 / 硬件急停）与平滑折叠 FAQ 手风琴。
  */
 
 import {
@@ -102,8 +102,8 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
         },
         {
           icon: "volume-high",
-          title: "Dual-Volume 300ms Emergency Stop & Thermal Guard",
-          desc: "Hold Volume Up + Volume Down together for 300ms to halt any task immediately with RAII TouchGuard finger release. Battery ≥44.0°C halves FPS; ≥47.0°C pauses until ≤41.5°C.",
+          title: "Dual-Volume 300ms Emergency Stop & RAII TouchGuard",
+          desc: "Hold Volume Up + Volume Down together for 300ms to halt any task immediately, while RAII TouchGuard automatically releases all touch pointers to prevent stuck inputs.",
           href: `${prefix}/docs/manual/`,
           link: "Read Safety Section in Manual",
         },
@@ -125,8 +125,8 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
         },
         {
           icon: "volume-high",
-          title: "双音量 300ms 硬件急停与温控护机",
-          desc: "运行期间同时按住音量加 + 音量减 300ms 可立即安全中断并由 RAII TouchGuard 释放全部触点；电池 ≥44.0°C 自动半速降频，≥47.0°C 自动暂停挂机，降温至 ≤41.5°C 恢复。",
+          title: "双音量 300ms 硬件急停与 RAII 防卡键",
+          desc: "运行期间同时按住音量加 + 音量减 300ms 可立即安全中断，并由 RAII TouchGuard 自动释放全部触点，彻底杜绝异常退出导致的卡键。",
           href: `${prefix}/docs/manual/`,
           link: "阅读用户手册安全章节",
         },
@@ -229,7 +229,7 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
     <section class="section section--tinted" id="advanced-guide" data-reveal>
       <div class="wrap">
         <div class="section-head">
-          <h2 class="section-title">${isEn ? "4. Advanced Capabilities & Safeguards" : "4 · 进阶引导：校准、岛屿小地图与护机急停"}</h2>
+          <h2 class="section-title">${isEn ? "4. Advanced Capabilities & Safeguards" : "4 · 进阶引导：校准、岛屿小地图与硬件急停"}</h2>
         </div>
         <div class="adv-grid">${advancedHtml}</div>
       </div>

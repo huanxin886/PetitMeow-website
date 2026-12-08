@@ -10,6 +10,8 @@ import {
   DOC_CATALOG,
   DOC_GROUPS,
   ISSUES_URL,
+  MIRRORCHYAN_EN_URL,
+  MIRRORCHYAN_ZH_URL,
   QQ_COMMUNITY_GROUP,
   QQ_DEV_GROUP,
   RELEASES_URL,
@@ -276,6 +278,7 @@ export function renderPage({
           <ul>
             <li><a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub · <span class="tnum" data-gh-stars-prefix="★ ">★ ${starsDisplay}</span></a></li>
             <li><a href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a></li>
+            <li><a href="${isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL}" target="_blank" rel="noopener noreferrer">${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</a></li>
             <li><a href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">GitHub Issues</a></li>
             <li>
               <button

@@ -7,6 +7,8 @@
  */
 
 import {
+  MIRRORCHYAN_EN_URL,
+  MIRRORCHYAN_ZH_URL,
   QQ_COMMUNITY_GROUP,
   QQ_DEV_GROUP,
   RELEASES_URL,
@@ -32,6 +34,7 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
   const tag = latest?.tag || "v0.2.3-preview";
   const apkName = apk?.name || "PetitMeow-arm64-v8a.apk";
   const apkUrl = apk?.url || RELEASES_URL;
+  const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
   const apkSha = apk?.sha256 || "";
 
@@ -57,12 +60,17 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
       <div class="page-hero__grid">
         <div class="page-hero__copy">
           <h1 class="page-title">${isEn ? "Download & Verify PetitMeow" : "下载引导与校验"}</h1>
-          <p class="page-lead">${isEn ? `Official Android arm64-v8a builds are published exclusively on GitHub Releases — free forever, with no paid groups or Mirror酱 (Community QQ ${QQ_COMMUNITY_GROUP} · Dev QQ ${QQ_DEV_GROUP}, GitHub verification required).` : `PetitMeow 官方安装包仅通过 GitHub Releases 分发，永久开源免费、无 Mirror酱与任何付费群（官方交流群 ${QQ_COMMUNITY_GROUP} · 开发群 ${QQ_DEV_GROUP}，入群需 GitHub 验证）。按以下 4 步完成下载、选包与可选安全校验。`}</p>
+          <p class="page-lead">${isEn ? `Official Android arm64-v8a builds are permanently free and open source on GitHub Releases, with optional Mirror酱 fast CDN download for mainland China (Community QQ ${QQ_COMMUNITY_GROUP} · Dev QQ ${QQ_DEV_GROUP}, GitHub verification required; no paid groups).` : `PetitMeow 官方安装包永久开源免费发布于 GitHub Releases，同时支持官方认证的 Mirror酱高速下载源，无任何付费群（官方交流群 ${QQ_COMMUNITY_GROUP} · 开发群 ${QQ_DEV_GROUP}，入群需 GitHub 验证）。按以下 4 步完成下载、选包与可选安全校验。`}</p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>
               ${icon("download")}
               <span>${isEn ? "Download APK" : "下载主程序 APK"}</span>
               <span class="btn-primary__meta tnum" data-release-apk-meta>${escapeHtml(tag)}${apkSize ? ` · ${escapeHtml(apkSize)}` : ""}</span>
+            </a>
+            <a class="btn-mirror" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
+              ${icon("flash")}
+              <span>${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</span>
+              ${icon("arrow-up-right")}
             </a>
             <a class="btn-secondary" href="${prefix}/guide/">${icon("compass")}<span>${isEn ? "Next: 3-Min Setup Guide" : "下一步：3 分钟使用引导"}</span></a>
           </div>
@@ -118,8 +126,12 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
               <div class="dl-primary-row__name tnum" data-release-apk-name>${escapeHtml(apkName)}</div>
               <div class="dl-primary-row__meta tnum" data-release-apk-sub>${escapeHtml([tag, apkSize, formatDate(latest?.publishedAt)].filter(Boolean).join(" · "))}</div>
             </div>
-            <a class="btn-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>${icon("download")}<span>${isEn ? "Direct Download" : "直接下载"}</span></a>
+            <div class="dl-primary-row__actions">
+              <a class="btn-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>${icon("download")}<span>${isEn ? "Direct Download" : "直接下载"}</span></a>
+              <a class="btn-mirror" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">${icon("flash")}<span>${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</span>${icon("arrow-up-right")}</a>
+            </div>
           </div>
+          <p class="dl-mirror-note">${isEn ? "Free users can download directly from GitHub Releases. If you have a Mirror酱 CDK, use Mirror酱 Fast Download above or enter your CDK in App Settings → Check for Updates for one-tap CDN acceleration." : "免费用户直接从 GitHub Releases 下载即可；已有 Mirror酱 CDK 的用户可前往「Mirror酱高速下载」，或在 App「设置 → 更新检查」填入 CDK 一键高速更新。"}</p>
 
           <aside class="callout callout--important">
             <div class="callout__title">${icon("flash")}<span>${isEn ? "Migrating from Early Test-Signed Builds" : "早期临时签名包迁移说明"}</span></div>

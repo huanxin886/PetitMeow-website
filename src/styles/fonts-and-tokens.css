@@ -154,6 +154,11 @@
   --accent-soft: #EAF3FF;
   --accent-on: #FFFFFF;
 
+  --mirror-bg: linear-gradient(135deg, #B45309 0%, #C2410C 100%);
+  --mirror-bg-hover: linear-gradient(135deg, #92400E 0%, #9A3412 100%);
+  --mirror-on: #FFFFFF;
+  --mirror-shadow: 0 8px 20px rgba(180, 83, 9, 0.24);
+
   --pastel-sky: #EAF3FF;
   --pastel-sky-ink: #1D68E0;
   --pastel-butter: #FFF6DF;
@@ -202,6 +207,11 @@
   --accent-hover: #93C5FD;
   --accent-soft: rgba(96, 165, 250, 0.16);
   --accent-on: #11141E;
+
+  --mirror-bg: linear-gradient(135deg, #FBBF24 0%, #F59E0B 100%);
+  --mirror-bg-hover: linear-gradient(135deg, #FCD34D 0%, #FBBF24 100%);
+  --mirror-on: #11141E;
+  --mirror-shadow: 0 8px 24px rgba(245, 158, 11, 0.26);
 
   --pastel-sky: rgba(96, 165, 250, 0.16);
   --pastel-sky-ink: #93C5FD;
@@ -370,7 +380,8 @@ code, pre, kbd { font-family: var(--font-mono); }
 
 /* ---- Buttons & Links ---- */
 .btn-primary,
-.btn-secondary {
+.btn-secondary,
+.btn-mirror {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -383,7 +394,7 @@ code, pre, kbd { font-family: var(--font-mono); }
   font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
 .btn-primary {
   background: var(--accent);
@@ -394,8 +405,25 @@ code, pre, kbd { font-family: var(--font-mono); }
   color: var(--text);
   border: 1px solid var(--border-strong);
 }
+.btn-mirror {
+  position: relative;
+  overflow: hidden;
+  background: var(--mirror-bg);
+  color: var(--mirror-on);
+  box-shadow: var(--mirror-shadow);
+}
+.btn-mirror::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(110deg, transparent 28%, rgba(255, 255, 255, 0.22) 50%, transparent 72%);
+  transform: translateX(-110%);
+  transition: transform 520ms var(--ease-out);
+}
 .btn-primary:active,
 .btn-secondary:active,
+.btn-mirror:active,
 .icon-btn:active,
 .mini-copy:active,
 .code-copy:active,
@@ -438,6 +466,8 @@ code, pre, kbd { font-family: var(--font-mono); }
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover { background: var(--accent-hover); }
   .btn-secondary:hover { background: var(--bg-hover); }
+  .btn-mirror:hover { background: var(--mirror-bg-hover); transform: translateY(-1px); }
+  .btn-mirror:hover::after { transform: translateX(110%); }
   .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
   .text-btn:hover { color: var(--text); background: var(--bg-hover); }
   .icon-btn:hover { background: var(--bg-hover); color: var(--text); }

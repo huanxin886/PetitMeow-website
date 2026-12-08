@@ -457,7 +457,7 @@
   .art-figure--hero-cozy { width: 160px; }
 
   .cta-row { flex-direction: column; width: 100%; }
-  .btn-hero-primary, .cta-soft { width: 100%; justify-content: center; }
+  .btn-hero-primary, .btn-hero-mirror, .cta-soft { width: 100%; justify-content: center; }
 
   .page-title { font-size: 28px; }
   .section-title { font-size: 24px; }
@@ -468,6 +468,10 @@
   .preset-detail__cols, .doc-pager { grid-template-columns: 1fr; }
   .release-row { flex-direction: column; align-items: flex-start; }
   .dl-primary-row { padding: 16px; }
+  .page-download .hero-cta-row > a,
+  .dl-primary-row__actions { width: 100%; }
+  .dl-primary-row__actions .btn-primary,
+  .dl-primary-row__actions .btn-mirror { width: 100%; }
 }
 
 /* ---- Reduced Motion ---- */

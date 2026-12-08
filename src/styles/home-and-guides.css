@@ -352,6 +352,18 @@
   word-break: break-all;
 }
 .dl-primary-row__meta { margin-top: 4px; font-size: 13px; color: var(--text-muted); }
+.dl-primary-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dl-mirror-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
 
 /* 可选证书与哈希核验折叠区 (<details>) */
 .verify-details {

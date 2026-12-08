@@ -10,6 +10,8 @@ import {
   APP_SCREENS,
   BACKENDS,
   ISSUES_URL,
+  MIRRORCHYAN_EN_URL,
+  MIRRORCHYAN_ZH_URL,
   PRESETS,
   QQ_COMMUNITY_GROUP,
   QQ_DEV_GROUP,
@@ -92,6 +94,7 @@ export function renderHomePage({ lang, release, spriteSvg }) {
   const apk = latest?.apk;
   const tag = latest?.tag || "v0.2.3-preview";
   const apkUrl = apk?.url || RELEASES_URL;
+  const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
   const pubDate = formatDate(latest?.publishedAt);
   const starsDisplay =
@@ -176,14 +179,14 @@ export function renderHomePage({ lang, release, spriteSvg }) {
   const safetyItems = isEn
     ? [
         { icon: "sliders", tint: "sky", title: "1-Frame 4-Corner Auto Calibration", desc: "18 anchor points + 33 ROIs with MatchHeight 9-slice anchoring. Custom tweaks persist in overrides/ across every APK upgrade." },
-        { icon: "temperature", tint: "butter", title: "Thermal & Hardware Emergency Stop", desc: "RAII TouchGuard prevents stuck inputs; press both volume keys for 300ms to halt immediately; throttles at ≥44.0°C and pauses at ≥47.0°C." },
-        { icon: "shield-lock", tint: "blush", title: "Dual Opt-In Zero-Default Privacy", desc: "Both crash telemetry and error snapshots default to OFF. Even when explicitly enabled, bottom-right game UID is masked before JPEG ≤250 KiB." },
+        { icon: "volume-high", tint: "butter", title: "RAII TouchGuard, 300ms Emergency Stop & Pure Vision", desc: "Pure local vision with zero memory injection; RAII TouchGuard prevents stuck inputs on exit, and holding both volume keys for 300ms halts immediately." },
+        { icon: "shield-lock", tint: "blush", title: "Dual Opt-In Zero-Default Privacy", desc: "Both crash telemetry and error snapshots default to OFF with zero outbound data. Even when explicitly enabled, bottom-right game UID is masked before JPEG ≤250 KiB." },
         { icon: "terminal-square", tint: "sky", title: "Local MCP (51 Tools) & BYOK AI", desc: "Both disabled by default and fully decoupled. Streamable HTTP MCP runs locally on 127.0.0.1:18421; BYOK keys encrypt in AndroidKeyStore AES-GCM." },
       ]
     : [
         { icon: "sliders", tint: "sky", title: "单帧 4 角自校准 + overrides/ 独立层", desc: "18 点位 + 33 ROI 槽位配合 MatchHeight 九宫格安全区；非 16:9 机型拍 1 帧即可自动推导坐标，升级 APK 零丢失。" },
-        { icon: "temperature", tint: "butter", title: "RAII 防卡键、双音量急停与温控护机", desc: "RAII TouchGuard 退出必抬手；双音量键按住 300ms 硬件急停；电池 ≥44.0°C 半速降频，≥47.0°C 自动暂停，≤41.5°C 恢复。" },
-        { icon: "shield-lock", tint: "blush", title: "双重 Opt-in 零默认遥测与纯视觉零注入", desc: "不读内存、不改包体；崩溃上报与失败截图均默认关闭，即便手动开启也会遮黑右下角游戏 UID 并限制 ≤250 KiB。" },
+        { icon: "volume-high", tint: "butter", title: "RAII 防卡键、双音量硬件急停与纯视觉零注入", desc: "全程纯视觉本地运行、不读内存不改包体；RAII TouchGuard 退出必抬手防卡键；双音量键按住 300ms 立即硬件急停。" },
+        { icon: "shield-lock", tint: "blush", title: "双重 Opt-in 零默认遥测与隐私保护", desc: "崩溃上报与失败截图均默认关闭、零数据出站；即便手动开启也会遮黑右下角游戏 UID 并限制 JPEG ≤250 KiB。" },
         { icon: "terminal-square", tint: "sky", title: "本地 MCP（51 工具）与独立 BYOK AI", desc: "两项均默认关闭且零互相耦合：纯 JDK 本地 Streamable HTTP MCP 供外部 Agent 控屏；BYOK 密钥存 AndroidKeyStore AES-GCM。" },
       ];
 
@@ -196,12 +199,12 @@ export function renderHomePage({ lang, release, spriteSvg }) {
 
   const steps = isEn
     ? [
-        { num: "01", tint: "sky", title: "Install Official APK", desc: "Download the arm64-v8a APK from GitHub Releases. Every APK already bundles full baseline OCR and fp16 fishing models.", href: `${prefix}/download/`, link: "Download Guide" },
+        { num: "01", tint: "sky", title: "Install Official APK", desc: "Download the arm64-v8a APK free from GitHub Releases or via Mirror酱 fast CDN. Every APK already bundles full baseline OCR and ONNX fishing models.", href: `${prefix}/download/`, link: "Download Guide" },
         { num: "02", tint: "butter", title: "Pick Control Backend", desc: "Enable Shizuku wireless debugging (no PC needed) for 720P background virtual display, or use Root / Accessibility.", href: `${prefix}/guide/`, link: "Backend Wizard" },
         { num: "03", tint: "blush", title: "Set UI Indent 0.0 & Run", desc: "Set in-game UI Indent to 0.0, select one of the 6 built-in presets, and enjoy cozy hands-free daily routines.", href: `${prefix}/docs/manual/`, link: "User Manual" },
       ]
     : [
-        { num: "01", tint: "sky", title: "安装官方 APK", desc: "从 GitHub Releases 下载 arm64-v8a 安装包；APK 已内置完整 OCR 与 fp16 钓鱼模型基线，开箱即用。", href: `${prefix}/download/`, link: "查看下载引导" },
+        { num: "01", tint: "sky", title: "安装官方 APK", desc: "从 GitHub Releases 免费下载 arm64-v8a 安装包，或通过 Mirror酱高速下载；APK 已内置完整 OCR 与 ONNX 钓鱼模型基线，开箱即用。", href: `${prefix}/download/`, link: "查看下载引导" },
         { num: "02", tint: "butter", title: "配置运行后端", desc: "推荐使用 Shizuku 本机无线调试开启 720P 息屏后台虚拟屏，或按需选择 Root / 免提权无障碍模式。", href: `${prefix}/guide/`, link: "打开配置向导" },
         { num: "03", tint: "blush", title: "设 UI 缩进 0.0 并启动", desc: "在游戏画面设置中将「UI缩进」调为 0.0，勾选 6 套内置预设之一，点击开始即可托管运行。", href: `${prefix}/docs/manual/`, link: "阅读用户手册" },
       ];
@@ -251,6 +254,15 @@ export function renderHomePage({ lang, release, spriteSvg }) {
             <strong>${isEn ? "Download Android APK" : "Android APK 下载"}</strong>
             <span class="tnum" data-release-apk-meta>${escapeHtml(tag)}${apkSize ? ` · ${escapeHtml(apkSize)}` : ""}</span>
           </span>
+        </a>
+
+        <a class="btn-hero-mirror" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
+          ${icon("flash", "btn-hero-mirror__ico")}
+          <span class="btn-hero-mirror__text">
+            <strong>${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</strong>
+            <span>${isEn ? "CN CDN Mirror · CDK" : "国内 CDN 加速 · 需 CDK"}</span>
+          </span>
+          ${icon("arrow-up-right", "btn-hero-mirror__ext")}
         </a>
 
         <a class="cta-soft" href="${prefix}/download/">
@@ -373,7 +385,7 @@ export function renderHomePage({ lang, release, spriteSvg }) {
         <div class="split-head">
           <div class="section-head">
             <h2 class="section-title">${isEn ? "28 Tasks × 6 Presets & Island Panorama Mapping" : "28 项任务 × 6 套预设与岛屿全景建图"}</h2>
-            <p class="section-desc">${isEn ? "From daily claims and fp16 ONNX fishing to H_rect stitched island panoramas with FloatingX include_zones — pick a preset to inspect its real task pipeline." : "覆盖每日领奖、fp16 鱼影钓鱼、双道赶海、11 级探索辅助与 H_rect 正射岛屿建图。切换下方 6 套真实内置预设查看任务链与护栏。"}</p>
+            <p class="section-desc">${isEn ? "From daily claims and ONNX coastal/fish/cast-ring detection with closed-loop tracking to H_rect stitched island panoramas — pick a preset to inspect its real task pipeline." : "覆盖每日领奖、ONNX 海岸/鱼影/抛竿圈识别与闭环追鱼、双道赶海、11 级探索辅助与 H_rect 正射岛屿建图。切换下方 6 套真实内置预设查看任务链与护栏。"}</p>
           </div>
           ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手特写插画", "art-figure--aside")}
         </div>
@@ -392,8 +404,8 @@ export function renderHomePage({ lang, release, spriteSvg }) {
       <div class="split-feature">
         <div class="split-feature__copy">
           <div class="section-head">
-            <h2 class="section-title">${isEn ? "Self-Calibration, Thermal Guardrails & Open Ecosystem" : "实机自校准、护机温控与开放生态"}</h2>
-            <p class="section-desc">${isEn ? "Engineered for unattended reliability on real phones without modifying game memory or leaking private telemetry." : "面向真实手机长时间挂机的工程级护栏：单帧推导坐标、硬件急停与温控降频、零默认出站遥测，并开放本地 MCP 接口。"}</p>
+            <h2 class="section-title">${isEn ? "Self-Calibration, Hardware Safeguards & Open Ecosystem" : "实机自校准、硬件急停与开放生态"}</h2>
+            <p class="section-desc">${isEn ? "Engineered for unattended reliability on real phones with 1-frame calibration, hardware emergency stop, and zero default telemetry." : "面向真实手机长时间挂机的工程级护栏：单帧推导坐标、RAII 防卡键与双音量硬件急停、零默认出站遥测，并开放本地 MCP 接口。"}</p>
           </div>
           <div class="feature-list">${safetyHtml}</div>
         </div>

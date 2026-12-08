@@ -238,8 +238,8 @@ async function build() {
         url: downloadRoute,
         excerpt:
           lang === "en"
-            ? "arm64-v8a APK direct link, official release signing fingerprint, offline resource packs, Shizuku, SHA-256 verification."
-            : "arm64-v8a 主程序 APK、持久化签名公钥 SHA-256 指纹、离线资源包选型、Shizuku 与本地哈希校验命令。",
+            ? "arm64-v8a APK direct link, Mirror酱 fast CDN download & CDK, official release signing fingerprint, offline resource packs, Shizuku, SHA-256 verification."
+            : "arm64-v8a 主程序 APK、Mirror酱高速下载与 CDK 加速、持久化签名公钥 SHA-256 指纹、离线资源包选型、Shizuku 与本地哈希校验命令。",
       },
       {
         title: lang === "en" ? "3-Minute Interactive Setup Guide & Checklist" : "3 分钟交互式使用引导与核对清单",
