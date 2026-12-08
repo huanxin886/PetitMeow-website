@@ -452,7 +452,7 @@
     btn.classList.add("is-copied");
     if (labelEl) labelEl.textContent = isEn ? "Copied" : "已复制";
     if (useEl) useEl.setAttribute("href", "#icon-check");
-    showToast(isEn ? "Copied to clipboard" : "已复制到剪贴板");
+    showToast(btn.dataset.copyToast || (isEn ? "Copied to clipboard" : "已复制到剪贴板"));
 
     clearTimeout(btn._copyTimer);
     btn._copyTimer = window.setTimeout(() => {
@@ -471,6 +471,15 @@
         try {
           await writeClipboard(val);
           flashCopied(textBtn);
+          const popPanel = textBtn.closest(".dock-popover");
+          if (popPanel) {
+            const popKey = popPanel.dataset.popPanel;
+            const popTrigger = popKey ? document.querySelector(`[data-pop-trigger="${popKey}"]`) : null;
+            window.setTimeout(() => {
+              popPanel.hidden = true;
+              if (popTrigger) popTrigger.setAttribute("aria-expanded", "false");
+            }, 280);
+          }
         } catch {}
         return;
       }

@@ -9,6 +9,8 @@ export const REPO_URL = `https://github.com/${REPO_SLUG}`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const ISSUES_URL = `${REPO_URL}/issues`;
 export const SHIZUKU_URL = "https://shizuku.rikka.app/";
+export const QQ_COMMUNITY_GROUP = "152598498";
+export const QQ_DEV_GROUP = "1139544355";
 
 export const SIGNING_FINGERPRINT_COLON =
   "38:87:D9:63:02:D8:7B:F1:8D:48:71:39:CD:4B:4B:33:7B:51:86:01:41:D1:31:B1:65:AB:8F:AD:14:5D:46:67";
@@ -16,10 +18,10 @@ export const SIGNING_FINGERPRINT_COMPACT =
   "3887d96302d87bf18d487139cd4b4b337b51860141d131b165ab8fad145d4667";
 
 export const ART_ASSETS = [
-  "quece-hero.webp",
-  "quece-download.webp",
-  "quece-guide.webp",
-  "quece-mascot.webp",
+  "tika-hero.webp",
+  "tika-download.webp",
+  "tika-guide.webp",
+  "tika-mascot.webp",
 ];
 
 /**
@@ -551,9 +553,9 @@ export const FAQ_ITEMS = [
   },
   {
     zhQ: "有官方 QQ 群或 Mirror酱 付费加速源吗？",
-    enQ: "Is there an official QQ group or Mirror酱 paid download mirror?",
-    zhA: "没有。PetitMeow 永久开源免费（AGPL-3.0-only），官方无任何 QQ 群、无 Mirror酱、无付费群与授权码，所有版本仅通过 GitHub Releases（huanxin886/PetitMeow）发布，问题反馈请提交 GitHub Issues，谨防倒卖。",
-    enA: "No. PetitMeow is permanently free and open source under AGPL-3.0-only. There is no official QQ group, no Mirror酱 channel, and no paid license key — only GitHub Releases and Issues under huanxin886/PetitMeow.",
+    enQ: "Are there official QQ groups or a Mirror酱 paid download mirror?",
+    zhA: "官方设有两个免费 QQ 群：交流群 152598498（日常使用交流与答疑，免费开放）、开发群 1139544355（参与开发与技术协作，入群需通过 GitHub 验证）。PetitMeow 永久开源免费（AGPL-3.0-only），无 Mirror酱、无任何付费群与授权码，所有版本仅通过 GitHub Releases（huanxin886/PetitMeow）发布，问题反馈也可提交 GitHub Issues，谨防倒卖。",
+    enA: "Yes — there are two free official QQ groups: Community Group 152598498 (open for general discussion and Q&A) and Developer Group 1139544355 (GitHub verification required to join). PetitMeow is permanently free and open source under AGPL-3.0-only, with no Mirror酱 channel, no paid groups, and no license keys — official builds are released exclusively via GitHub Releases (huanxin886/PetitMeow).",
   },
 ];
 
@@ -592,10 +594,10 @@ export const UI_TEXT = {
       { href: "/download/", title: "下载引导与校验", desc: "APK 直链、选包指南与离线资源包", icon: "download" },
       { href: "/guide/", title: "3 分钟使用引导", desc: "三后端配置向导与首次启动核对清单", icon: "compass" },
       { href: "/docs/changelog/", title: "更新日志", desc: "v0.3 岛屿建图、fp16 瘦身与 5 套 UI 主题", icon: "clock" },
-      { href: ISSUES_URL, title: "GitHub Issues", desc: "官方唯一问题反馈与机型校准提交渠道", icon: "bug", external: true },
+      { href: ISSUES_URL, title: "GitHub Issues", desc: "提交 Bug 反馈、功能建议与机型校准样本", icon: "bug", external: true },
     ],
     footerNotice:
-      "独立开源项目（AGPL-3.0-only）· 永久免费 · 无 QQ 群、无 Mirror酱 · 仅通过 GitHub Releases 发布，谨防倒卖。",
+      "独立开源项目（AGPL-3.0-only）· 永久免费 · 官方交流群 152598498 · 开发群 1139544355（需 GitHub 验证）· 无 Mirror酱与付费群，仅通过 GitHub Releases 发布，谨防倒卖。",
     footerDisclaimer:
       "PetitMeow 与《星布谷地》（Petit Planet）官方、米哈游及上游参考项目作者无任何隶属或授权关系。",
     footerThanksLabel: "上游致谢",
@@ -638,7 +640,7 @@ export const UI_TEXT = {
       { href: ISSUES_URL, title: "GitHub Issues", desc: "Official bug reports & device calibration submissions", icon: "bug", external: true },
     ],
     footerNotice:
-      "Independent open-source project (AGPL-3.0-only) · Free forever · No QQ group, no Mirror酱 · Official GitHub Releases only.",
+      "Independent open-source project (AGPL-3.0-only) · Free forever · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No Mirror酱 or paid groups · Official GitHub Releases only.",
     footerDisclaimer:
       "PetitMeow is not affiliated with, endorsed by, or connected to Petit Planet, miHoYo/HoYoverse, or upstream reference authors.",
     footerThanksLabel: "Acknowledgements",

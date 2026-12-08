@@ -1,7 +1,7 @@
 /**
  * 首页模板（v3 星布谷地可爱治愈大厂版）：
  * - 5 张真机实拍脱敏竖屏 Android 截图组成轻巧克制三台手机扇面舞台（点击中央手机全屏灯箱放大）；
- * - 纯白底粗蜡笔手绘「鹊可 & 咕咕」大方陪伴在舞台侧旁（浅色融纸轻柔漂浮，绝零遮挡）；
+ * - 纯白底粗蜡笔手绘「缇卡」大方陪伴在舞台侧旁（浅色融纸轻柔漂浮，绝零遮挡）；
  * - 精简 4 键圆润胶囊 Dock（移除「主题与风格」）；底部安静一行（移除「日切倒计时」）；首页零 RSA-4096；
  * - 下屏所有区块与子项均配置明显丝滑的 [data-reveal] + --stagger-i 滚屏舒展开场动效。
  */
@@ -11,6 +11,8 @@ import {
   BACKENDS,
   ISSUES_URL,
   PRESETS,
+  QQ_COMMUNITY_GROUP,
+  QQ_DEV_GROUP,
   RELEASES_URL,
   REPO_URL,
   SHIZUKU_URL,
@@ -22,7 +24,7 @@ import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
 /**
- * 渲染真机实拍 5 屏竖屏手机展示舞台 + 伴随粗蜡笔手绘「鹊可 & 咕咕」。
+ * 渲染真机实拍 5 屏竖屏手机展示舞台 + 伴随粗蜡笔手绘「缇卡」。
  */
 function renderRealPhoneStage(lang) {
   const isEn = lang === "en";
@@ -78,7 +80,7 @@ function renderRealPhoneStage(lang) {
     </div>
 
     <div class="hero-mascot">
-      ${renderArtFigure("quece-hero.webp", isEn ? "Hand-drawn pastel illustration of Quece and Gugu welcoming you to PetitMeow" : "粗蜡笔手绘鹊可与咕咕欢迎插画", "art-figure--hero-cozy")}
+      ${renderArtFigure("tika-hero.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika welcoming you to PetitMeow" : "粗蜡笔手绘缇卡托腮欢迎插画", "art-figure--hero-cozy")}
     </div>
   </div>`;
 }
@@ -274,6 +276,39 @@ export function renderHomePage({ lang, release, spriteSvg }) {
           <span>${isEn ? "Docs" : "使用文档"}</span>
         </a>
 
+        <div class="dock-pop-wrap">
+          <button type="button" class="dock-pill" data-pop-trigger="qq-groups" aria-expanded="false" aria-controls="pop-qq-groups">
+            ${icon("message-circle")}
+            <span>${isEn ? "QQ Groups" : "QQ 群"}</span>
+          </button>
+          <div class="dock-popover dock-popover--qq" id="pop-qq-groups" data-pop-panel="qq-groups" hidden>
+            <button
+              type="button"
+              class="pop-item"
+              data-copy-text="${QQ_COMMUNITY_GROUP}"
+              data-copy-toast="${isEn ? `Copied Community QQ group: ${QQ_COMMUNITY_GROUP}` : `已复制用户交流群号：${QQ_COMMUNITY_GROUP}`}"
+            >
+              <span class="pop-item__body">
+                <strong>${isEn ? "Community Group" : "用户交流群"}</strong>
+                <span class="pop-item__meta tnum">${QQ_COMMUNITY_GROUP} · ${isEn ? "Open" : "免费开放"}</span>
+              </span>
+              ${icon("copy")}
+            </button>
+            <button
+              type="button"
+              class="pop-item"
+              data-copy-text="${QQ_DEV_GROUP}"
+              data-copy-toast="${isEn ? `Copied Developer QQ group: ${QQ_DEV_GROUP} (GitHub verification required)` : `已复制开发群号：${QQ_DEV_GROUP}（入群需 GitHub 验证）`}"
+            >
+              <span class="pop-item__body">
+                <strong>${isEn ? "Developer Group" : "开发者群"}</strong>
+                <span class="pop-item__meta tnum">${QQ_DEV_GROUP} · ${isEn ? "GitHub verify" : "需 GitHub 验证"}</span>
+              </span>
+              ${icon("copy")}
+            </button>
+          </div>
+        </div>
+
         <a class="dock-pill" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">
           ${icon("star")}
           <span class="tnum" data-gh-stars-prefix="GitHub · ★ ">GitHub · ★ ${starsDisplay}</span>
@@ -340,7 +375,7 @@ export function renderHomePage({ lang, release, spriteSvg }) {
             <h2 class="section-title">${isEn ? "28 Tasks × 6 Presets & Island Panorama Mapping" : "28 项任务 × 6 套预设与岛屿全景建图"}</h2>
             <p class="section-desc">${isEn ? "From daily claims and fp16 ONNX fishing to H_rect stitched island panoramas with FloatingX include_zones — pick a preset to inspect its real task pipeline." : "覆盖每日领奖、fp16 鱼影钓鱼、双道赶海、11 级探索辅助与 H_rect 正射岛屿建图。切换下方 6 套真实内置预设查看任务链与护栏。"}</p>
           </div>
-          ${renderArtFigure("quece-mascot.webp", isEn ? "Hand-drawn pastel illustration of Quece waving" : "粗蜡笔手绘鹊可挥手特写插画", "art-figure--aside")}
+          ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手特写插画", "art-figure--aside")}
         </div>
 
         <div class="preset-explorer" data-preset-explorer>
@@ -363,7 +398,7 @@ export function renderHomePage({ lang, release, spriteSvg }) {
           <div class="feature-list">${safetyHtml}</div>
         </div>
         <div class="split-feature__art" data-reveal style="--stagger-i:1">
-          ${renderArtFigure("quece-guide.webp", isEn ? "Hand-drawn pastel illustration of Quece holding a manual" : "粗蜡笔手绘鹊可讲解使用手册插画", "art-figure--tall")}
+          ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika reading a manual" : "粗蜡笔手绘缇卡扶镜翻阅手册插画", "art-figure--tall")}
         </div>
       </div>
     </section>

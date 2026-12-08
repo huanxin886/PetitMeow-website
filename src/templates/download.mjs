@@ -7,6 +7,8 @@
  */
 
 import {
+  QQ_COMMUNITY_GROUP,
+  QQ_DEV_GROUP,
   RELEASES_URL,
   SHIZUKU_URL,
   SIGNING_FINGERPRINT_COLON,
@@ -55,7 +57,7 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
       <div class="page-hero__grid">
         <div class="page-hero__copy">
           <h1 class="page-title">${isEn ? "Download & Verify PetitMeow" : "下载引导与校验"}</h1>
-          <p class="page-lead">${isEn ? "Official Android arm64-v8a builds are published exclusively on GitHub Releases — free forever, with no QQ group or paid download mirror." : "PetitMeow 官方安装包仅通过 GitHub Releases 分发，永久开源免费、无 QQ 群与 Mirror酱。按以下 4 步完成下载、选包与可选安全校验。"}</p>
+          <p class="page-lead">${isEn ? `Official Android arm64-v8a builds are published exclusively on GitHub Releases — free forever, with no paid groups or Mirror酱 (Community QQ ${QQ_COMMUNITY_GROUP} · Dev QQ ${QQ_DEV_GROUP}, GitHub verification required).` : `PetitMeow 官方安装包仅通过 GitHub Releases 分发，永久开源免费、无 Mirror酱与任何付费群（官方交流群 ${QQ_COMMUNITY_GROUP} · 开发群 ${QQ_DEV_GROUP}，入群需 GitHub 验证）。按以下 4 步完成下载、选包与可选安全校验。`}</p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>
               ${icon("download")}
@@ -65,7 +67,7 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
             <a class="btn-secondary" href="${prefix}/guide/">${icon("compass")}<span>${isEn ? "Next: 3-Min Setup Guide" : "下一步：3 分钟使用引导"}</span></a>
           </div>
         </div>
-        ${renderArtFigure("quece-download.webp", isEn ? "Hand-drawn pastel illustration of Quece holding a smartphone" : "手绘蜡笔风鹊可捧手机插画", "art-figure--page")}
+        ${renderArtFigure("tika-download.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding a smartphone" : "手绘粗蜡笔风缇卡举手机欢呼插画", "art-figure--page")}
       </div>
     </section>
 

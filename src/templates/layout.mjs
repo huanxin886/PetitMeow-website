@@ -10,6 +10,8 @@ import {
   DOC_CATALOG,
   DOC_GROUPS,
   ISSUES_URL,
+  QQ_COMMUNITY_GROUP,
+  QQ_DEV_GROUP,
   RELEASES_URL,
   REPO_URL,
   SITE_ORIGIN,
@@ -161,7 +163,7 @@ export function renderPage({
   <meta property="og:title" content="${escapeHtml(title)}">
   <meta property="og:description" content="${escapeHtml(description)}">
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
-  <meta property="og:image" content="${SITE_ORIGIN}/assets/art/quece-hero.webp">
+  <meta property="og:image" content="${SITE_ORIGIN}/assets/art/tika-hero.webp">
   <meta name="twitter:card" content="summary_large_image">
   ${themeInitScript}
   <link rel="stylesheet" href="/styles.css">
@@ -275,6 +277,22 @@ export function renderPage({
             <li><a href="${REPO_URL}" target="_blank" rel="noopener noreferrer">GitHub · <span class="tnum" data-gh-stars-prefix="★ ">★ ${starsDisplay}</span></a></li>
             <li><a href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases</a></li>
             <li><a href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">GitHub Issues</a></li>
+            <li>
+              <button
+                type="button"
+                class="footer-copy-link tnum"
+                data-copy-text="${QQ_COMMUNITY_GROUP}"
+                data-copy-toast="${isEn ? `Copied Community QQ group: ${QQ_COMMUNITY_GROUP}` : `已复制用户交流群号：${QQ_COMMUNITY_GROUP}`}"
+              >${isEn ? `Community QQ: ${QQ_COMMUNITY_GROUP}` : `官方交流群：${QQ_COMMUNITY_GROUP}`}</button>
+            </li>
+            <li>
+              <button
+                type="button"
+                class="footer-copy-link tnum"
+                data-copy-text="${QQ_DEV_GROUP}"
+                data-copy-toast="${isEn ? `Copied Developer QQ group: ${QQ_DEV_GROUP} (GitHub verification required)` : `已复制开发群号：${QQ_DEV_GROUP}（入群需 GitHub 验证）`}"
+              >${isEn ? `Dev QQ: ${QQ_DEV_GROUP} (GitHub verify)` : `官方开发群：${QQ_DEV_GROUP}（需 GitHub 验证）`}</button>
+            </li>
             <li><a href="${REPO_URL}/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0-only License</a></li>
           </ul>
         </div>

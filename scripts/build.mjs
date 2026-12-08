@@ -113,7 +113,7 @@ async function copyStaticMedia(upstreamDir) {
 
   const upstreamIcon = path.join(upstreamDir, "resource", "resource", "icon.png");
   const localIcon = path.join(ROOT, "src", "assets", "icon.png");
-  const iconSrc = (await exists(upstreamIcon)) ? upstreamIcon : localIcon;
+  const iconSrc = (await exists(localIcon)) ? localIcon : upstreamIcon;
   if (!(await exists(iconSrc))) {
     throw new Error(`App icon missing in both ${upstreamIcon} and ${localIcon}`);
   }

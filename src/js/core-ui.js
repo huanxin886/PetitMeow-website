@@ -96,7 +96,7 @@
     toastEl.textContent = msg;
     toastEl.classList.add("is-open");
     clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => toastEl.classList.remove("is-open"), 2000);
+    toastTimer = window.setTimeout(() => toastEl.classList.remove("is-open"), 2600);
   }
 
   /* ------------------------------------------------------------------------

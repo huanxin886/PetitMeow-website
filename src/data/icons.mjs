@@ -43,6 +43,7 @@ export const REICON_MAP = {
   "map": "Map",
   "maximize": "Maximize",
   "menu": "Menu",
+  "message-circle": "MessageCircle",
   "moon": "Moon",
   "play": "Play",
   "search": "Search",

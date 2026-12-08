@@ -196,7 +196,7 @@ export function renderDocsIndexPage({ lang, release = null, spriteSvg }) {
             <button type="button" class="btn-secondary" data-search-open>${icon("search")}<span>${isEn ? "Search Documentation (/)" : "即时检索文档（/）"}</span></button>
           </div>
         </div>
-        ${renderArtFigure("quece-guide.webp", isEn ? "Hand-drawn pastel illustration of Quece holding documentation" : "手绘蜡笔风鹊可手持文档插画", "art-figure--page")}
+        ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding documentation" : "手绘粗蜡笔风缇卡翻阅文档插画", "art-figure--page")}
       </div>
     </section>
 
@@ -236,7 +236,7 @@ export function renderNotFoundPage({ release = null, spriteSvg }) {
             <a class="btn-secondary" href="/docs/">${icon("book")}<span>浏览文档 / Docs</span></a>
           </div>
         </div>
-        ${renderArtFigure("quece-mascot.webp", "手绘蜡笔风鹊可挥手插画", "art-figure--page")}
+        ${renderArtFigure("tika-mascot.webp", "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page")}
       </div>
     </section>
   `;

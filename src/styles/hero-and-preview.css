@@ -1,6 +1,6 @@
 /* ==========================================================================
    PetitMeow v3 — Cozy Hero, 5 Real Android Portrait Phone Stage & Mascot
-   纯白底粗蜡笔鹊可自然融纸、真机 5 屏轻 3D 三台竖屏扇面、4 键圆润胶囊 Dock
+   纯白底粗蜡笔缇卡自然融纸、真机 5 屏轻 3D 三台竖屏扇面、4 键圆润胶囊 Dock
    ========================================================================== */
 
 /* ---- Pure-White Pastel Character Art Integration ---- */
@@ -22,6 +22,7 @@
   padding: 16px;
 }
 :root[data-theme="dark"] .art-figure img {
+  mix-blend-mode: multiply;
   border-radius: var(--radius-md);
 }
 
@@ -90,7 +91,7 @@
   max-width: 640px;
 }
 
-/* ---- Hero Showcase: Real 5-Screen Portrait Phone Stage + Cozy Quece Mascot ---- */
+/* ---- Hero Showcase: Real 5-Screen Portrait Phone Stage + Cozy Tika Mascot ---- */
 .hero-showcase {
   width: 100%;
   max-width: 1040px;
@@ -430,6 +431,7 @@
   gap: 4px;
 }
 .dock-popover[hidden] { display: none; }
+.dock-popover--qq { width: 264px; }
 
 .pop-link {
   display: flex;
@@ -441,6 +443,53 @@
   font-weight: 500;
   color: var(--text-body);
 }
+.pop-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.pop-item__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pop-item__body strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+.pop-item__meta {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.25;
+}
+.pop-item.is-copied {
+  color: var(--accent);
+  background: var(--pastel-sky);
+}
+.footer-copy-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.footer-copy-link:hover { color: var(--accent); }
 
 /* ---- 底部温柔一行 ---- */
 .hero-status {
@@ -462,5 +511,6 @@
   .cta-soft:hover { background: var(--bg-subtle); border-color: var(--accent); transform: translateY(-1px); }
   .dock-pill:hover { color: var(--text); border-color: var(--accent); }
   .pop-link:hover { background: var(--bg-subtle); color: var(--accent); }
+  .pop-item:hover { background: var(--bg-subtle); color: var(--accent); }
   .hero-scroll-link:hover { text-decoration: underline; text-underline-offset: 4px; }
 }
