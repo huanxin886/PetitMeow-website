@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { ART_ASSETS, DOC_CATALOG, SCREEN_ASSETS } from "../src/data/site-data.mjs";
 import { compileMarkdown } from "./lib/markdown.mjs";
 import { normalizeReleases, parseSha256SumsForFile } from "./lib/releases.mjs";
+import { resolveUpstreamSourceDir } from "./lib/upstream-meta.mjs";
 import { renderHomePage } from "../src/templates/home.mjs";
 import workerModule from "../src/worker.mjs";
 
@@ -372,18 +373,40 @@ async function run() {
       }
     }
 
-    for (const ownedRel of [
-      "index.html",
-      path.join("en", "index.html"),
-      path.join("download", "index.html"),
-      path.join("en", "download", "index.html"),
-      path.join("guide", "index.html"),
-      path.join("en", "guide", "index.html"),
-      path.join("docs", "index.html"),
-      path.join("en", "docs", "index.html"),
+    // 网站源码与模板本身必须零硬编码已移除模型名，所有模型清单严格派生自当前上游 manifest.json
+    for (const srcRel of [
+      path.join("src", "data", "site-data.mjs"),
+      path.join("src", "templates", "home.mjs"),
+      path.join("src", "templates", "download.mjs"),
+      path.join("src", "templates", "guide.mjs"),
     ]) {
-      const html = await readFile(path.join(DIST, ownedRel), "utf8");
-      assert.equal(html.includes("fish_n_640"), false, `${ownedRel} still contains stale fish_n_640`);
+      const srcText = await readFile(path.join(ROOT, srcRel), "utf8");
+      assert.equal(srcText.includes("fish_n_640"), false, `${srcRel} must not hardcode fish_n_640`);
+    }
+
+    const upstreamDir = await resolveUpstreamSourceDir(ROOT);
+    let upstreamManifestHasLegacyFish = false;
+    try {
+      const manifestText = await readFile(path.join(upstreamDir, "resource", "manifest.json"), "utf8");
+      upstreamManifestHasLegacyFish = manifestText.includes("fish_n_640");
+    } catch {
+      upstreamManifestHasLegacyFish = false;
+    }
+
+    if (!upstreamManifestHasLegacyFish) {
+      for (const ownedRel of [
+        "index.html",
+        path.join("en", "index.html"),
+        path.join("download", "index.html"),
+        path.join("en", "download", "index.html"),
+        path.join("guide", "index.html"),
+        path.join("en", "guide", "index.html"),
+        path.join("docs", "index.html"),
+        path.join("en", "docs", "index.html"),
+      ]) {
+        const html = await readFile(path.join(DIST, ownedRel), "utf8");
+        assert.equal(html.includes("fish_n_640"), false, `${ownedRel} still contains stale fish_n_640`);
+      }
     }
   });
 

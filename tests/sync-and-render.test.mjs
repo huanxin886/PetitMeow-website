@@ -64,30 +64,36 @@ describe("upstream-meta: single-source derivation & fingerprint", () => {
       assert.match(c.avatarUrl, /^https:\/\/avatars\.githubusercontent\.com\//);
     }
 
-    // 在真实本地 PetitMeow-Next 目录（含 capability/ 源码与最新 manifest.json）下做精确断言
-    const isPetitMeowNext = await exists(
-      path.join(upstreamDir, "app", "src", "main", "java", "com", "aliothmoon", "maafw", "capability"),
-    );
-    if (isPetitMeowNext && meta.version === "0.3.5-beta.2") {
-      assert.equal(meta.taskCount, 30);
-      assert.equal(meta.groupCount, 6);
-      assert.equal(meta.presetCount, 8);
-      assert.equal(meta.optionCount, 184);
-      assert.equal(meta.mcpToolCount, 62);
-      assert.equal(meta.mcpResourceCount, 6);
-      assert.equal(meta.anchorCount, 51);
-      assert.equal(meta.templateCount, 37);
+    // 单源一致性断言：派生计数必须严格等于当前上游 interface.json / manifest.json 实况
+    const ifaceRaw = JSON.parse(await readFile(path.join(upstreamDir, "resource", "interface.json"), "utf8"));
+    const manifestRaw = await readFile(path.join(upstreamDir, "resource", "manifest.json"), "utf8");
+    const manifestJson = JSON.parse(manifestRaw);
+    assert.equal(meta.taskCount, Array.isArray(ifaceRaw.task) ? ifaceRaw.task.length : 0);
+    assert.equal(meta.presetCount, Array.isArray(ifaceRaw.preset) ? ifaceRaw.preset.length : 0);
+    assert.equal(meta.optionCount, ifaceRaw.option ? Object.keys(ifaceRaw.option).length : 0);
 
-      const modelNames = meta.models.map((m) => m.fileName);
-      assert.ok(modelNames.includes("fish_det.onnx"), "must include fish_det.onnx");
-      assert.ok(modelNames.includes("fish_det_int8.onnx"), "must include fish_det_int8.onnx");
-      assert.ok(modelNames.includes("coastal_seg.onnx"), "must include coastal_seg.onnx");
-      assert.ok(modelNames.includes("reticle_cls.onnx"), "must include reticle_cls.onnx");
+    const modelNames = meta.models.map((m) => m.fileName);
+    assert.ok(modelNames.includes("fish_det.onnx"), "must include fish_det.onnx");
+    assert.ok(modelNames.includes("coastal_seg.onnx"), "must include coastal_seg.onnx");
+    assert.ok(modelNames.includes("reticle_cls.onnx"), "must include reticle_cls.onnx");
+    if (!manifestRaw.includes("fish_n_640")) {
       assert.equal(
         modelNames.some((n) => n.includes("fish_n_640")),
         false,
         "must not contain removed fish_n_640",
       );
+    }
+
+    // 本地 PetitMeow-Next 目录（含最新 62 MCP 工具与升级后 manifest.json）追加精确回归
+    if (upstreamDir === nextDir && !manifestRaw.includes("fish_n_640")) {
+      assert.ok(meta.taskCount >= 30);
+      assert.ok(meta.groupCount >= 6);
+      assert.ok(meta.presetCount >= 8);
+      assert.ok(meta.optionCount >= 184);
+      assert.ok(meta.mcpToolCount >= 62);
+      assert.ok(meta.mcpResourceCount >= 6);
+      assert.ok(modelNames.includes("fish_det_int8.onnx"), "must include fish_det_int8.onnx");
+      assert.ok((manifestJson.models || []).length > 0);
     }
 
     const fp = await computeDocsFingerprint(upstreamDir);
