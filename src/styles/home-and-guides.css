@@ -364,6 +364,51 @@
   color: var(--text-muted);
   line-height: 1.65;
 }
+.release-pre-note {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.release-pre-note[hidden] { display: none; }
+.dl-variants {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.dl-variants[hidden] { display: none; }
+.dl-variants__label { font-weight: 500; }
+.dl-pre-row {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dl-pre-row[hidden] { display: none; }
+.dl-pre-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dl-pre-row__head .pastel-tag { margin-left: 0; }
 
 /* 可选证书与哈希核验折叠区 (<details>) */
 .verify-details {

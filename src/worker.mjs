@@ -3,15 +3,18 @@
  * 特性：
  * 1. www.petitmeow.cn -> https://petitmeow.cn 301 永久重定向；
  * 2. /api/github-live.json（兼容别名 /api/latest-release.json）：
- *    - Repo API（Star/Fork/Issues）与 Releases API（per_page=10）独立 try/catch 降级，一方失败不影响另一方；
+ *    - Repo API（Star/Fork/Issues）与 Releases API（per_page=30 + /releases/latest 兜底）独立 try/catch 降级；
+ *    - 双通道输出 latest / latestStable 与 latestPrerelease，并支持 arm64-v8a / universal / x86_64；
  *    - 模块级 in-flight Promise 并发合并，防止冷缓存雪崩；失败设 20s 退避且绝不覆盖有效快照；
  *    - 保留 stars: null 语义，不在 Repo API 失败时伪造 0；绝不缓存 apk: null 的 200 响应；
- * 3. 其余请求转交 env.ASSETS.fetch(request)，附加安全响应头与精确分级缓存控制。
+ * 3. /sync-state.json 强制 Cache-Control: no-store，保证 CI 每日检测即时读取线上最新部署指纹；
+ * 4. 其余请求转交 env.ASSETS.fetch(request)，附加安全响应头与精确分级缓存控制。
  */
 
 const REPO_SLUG = "huanxin886/PetitMeow";
 const REPO_API = `https://api.github.com/repos/${REPO_SLUG}`;
-const RELEASES_API = `https://api.github.com/repos/${REPO_SLUG}/releases?per_page=10`;
+const RELEASES_API = `https://api.github.com/repos/${REPO_SLUG}/releases?per_page=30`;
+const RELEASE_LATEST_API = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
 const RELEASES_URL = `https://github.com/${REPO_SLUG}/releases`;
 const SIGNING_FINGERPRINT =
   "38:87:D9:63:02:D8:7B:F1:8D:48:71:39:CD:4B:4B:33:7B:51:86:01:41:D1:31:B1:65:AB:8F:AD:14:5D:46:67";
@@ -55,10 +58,16 @@ function pickAssets(assets = []) {
       isAllowedUrl(a.browser_download_url),
   );
 
+  const findShaUrl = (asset) => {
+    if (!asset) return null;
+    const target = `${asset.name.toLowerCase()}.sha256`;
+    const match = list.find((a) => a.name.toLowerCase() === target);
+    return match ? match.browser_download_url : null;
+  };
+
   const apk = list.find((a) => /^PetitMeow-.*-arm64-v8a\.apk$/i.test(a.name)) || null;
-  const apkSha = apk
-    ? list.find((a) => a.name.toLowerCase() === `${apk.name.toLowerCase()}.sha256`) || null
-    : null;
+  const apkUniversal = list.find((a) => /^PetitMeow-.*-universal\.apk$/i.test(a.name)) || null;
+  const apkX86_64 = list.find((a) => /^PetitMeow-.*-x86_64\.apk$/i.test(a.name)) || null;
   const resFull =
     list.find(
       (a) => /^petitmeow-resource-v[^/]*\.zip$/i.test(a.name) && !/-lite\.zip$/i.test(a.name),
@@ -78,7 +87,11 @@ function pickAssets(assets = []) {
 
   return {
     apk: pack(apk),
-    apkShaUrl: apkSha ? apkSha.browser_download_url : null,
+    apkShaUrl: findShaUrl(apk),
+    apkUniversal: pack(apkUniversal),
+    apkUniversalShaUrl: findShaUrl(apkUniversal),
+    apkX86_64: pack(apkX86_64),
+    apkX86_64ShaUrl: findShaUrl(apkX86_64),
     resourceFull: pack(resFull),
     resourceLite: pack(resLite),
     shaSumsUrl: shaSums ? shaSums.browser_download_url : null,
@@ -97,6 +110,54 @@ async function fetchText(url) {
   } catch {
     return null;
   }
+}
+
+async function hydrateReleaseRecord(entry) {
+  const { raw, assets: pa } = entry;
+  let apkSha256 = pa.apk.sha256 || null;
+  let universalSha = pa.apkUniversal?.sha256 || null;
+  let x86Sha = pa.apkX86_64?.sha256 || null;
+  let fullSha = pa.resourceFull?.sha256 || null;
+  let liteSha = pa.resourceLite?.sha256 || null;
+
+  if (!apkSha256 && pa.apkShaUrl) {
+    const txt = await fetchText(pa.apkShaUrl);
+    const m = txt && txt.match(/\b([a-f0-9]{64})\b/i);
+    if (m) apkSha256 = m[1].toLowerCase();
+  }
+  const needsSums =
+    !apkSha256 ||
+    (pa.apkUniversal && !universalSha) ||
+    (pa.apkX86_64 && !x86Sha) ||
+    (pa.resourceFull && !fullSha) ||
+    (pa.resourceLite && !liteSha);
+
+  if (pa.shaSumsUrl && needsSums) {
+    const sums = await fetchText(pa.shaSumsUrl);
+    if (sums) {
+      if (!apkSha256) apkSha256 = parseSha256SumsForFile(sums, pa.apk.name);
+      if (!universalSha && pa.apkUniversal) {
+        universalSha = parseSha256SumsForFile(sums, pa.apkUniversal.name);
+      }
+      if (!x86Sha && pa.apkX86_64) x86Sha = parseSha256SumsForFile(sums, pa.apkX86_64.name);
+      if (!fullSha && pa.resourceFull) fullSha = parseSha256SumsForFile(sums, pa.resourceFull.name);
+      if (!liteSha && pa.resourceLite) liteSha = parseSha256SumsForFile(sums, pa.resourceLite.name);
+    }
+  }
+
+  return {
+    tag: raw.tag_name,
+    name: raw.name || raw.tag_name,
+    prerelease: Boolean(raw.prerelease),
+    publishedAt: raw.published_at || raw.created_at || "",
+    htmlUrl: isAllowedUrl(raw.html_url) ? raw.html_url : RELEASES_URL,
+    apk: { ...pa.apk, sha256: apkSha256 },
+    apkUniversal: pa.apkUniversal ? { ...pa.apkUniversal, sha256: universalSha } : null,
+    apkX86_64: pa.apkX86_64 ? { ...pa.apkX86_64, sha256: x86Sha } : null,
+    resourceFull: pa.resourceFull ? { ...pa.resourceFull, sha256: fullSha } : null,
+    resourceLite: pa.resourceLite ? { ...pa.resourceLite, sha256: liteSha } : null,
+    shaSumsUrl: pa.shaSumsUrl,
+  };
 }
 
 async function fetchRepoStatsSafe(headers) {
@@ -120,65 +181,89 @@ async function fetchReleasesSafe(headers) {
   try {
     const res = await fetch(RELEASES_API, { headers, signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
-    const list = await res.json();
-    const valid = (Array.isArray(list) ? list : []).filter(
-      (r) => r && !r.draft && typeof r.tag_name === "string" && SAFE_TAG_RE.test(r.tag_name),
+    const rawList = await res.json();
+    const combined = Array.isArray(rawList) ? [...rawList] : [];
+
+    // 若前 30 条全为预发布版，额外查 /releases/latest 兜底拉回最新正式版
+    const hasStable = combined.some(
+      (r) => r && !r.draft && !r.prerelease && SAFE_TAG_RE.test(r.tag_name || "") && pickAssets(r.assets).apk,
     );
+    if (!hasStable && combined.length > 0) {
+      try {
+        const stableRes = await fetch(RELEASE_LATEST_API, {
+          headers,
+          signal: AbortSignal.timeout(3500),
+        });
+        if (stableRes.ok) {
+          const stableObj = await stableRes.json();
+          if (stableObj && typeof stableObj.tag_name === "string") {
+            combined.push(stableObj);
+          }
+        }
+      } catch {}
+    }
+
+    const seen = new Set();
+    const valid = combined.filter((r) => {
+      if (!r || r.draft || typeof r.tag_name !== "string" || !SAFE_TAG_RE.test(r.tag_name)) {
+        return false;
+      }
+      if (seen.has(r.tag_name)) return false;
+      seen.add(r.tag_name);
+      return true;
+    });
+
     const withApk = valid
       .map((r) => ({ raw: r, assets: pickAssets(r.assets) }))
       .filter((entry) => entry.assets.apk);
     if (withApk.length === 0) return null;
 
-    const primaryEntry = withApk.find((e) => !e.raw.prerelease) || withApk[0];
-    const primary = primaryEntry.raw;
-    const pa = primaryEntry.assets;
+    const stableIdx = withApk.findIndex((e) => !e.raw.prerelease);
+    const stableEntry = stableIdx >= 0 ? withApk[stableIdx] : null;
+    const primaryEntry = stableEntry || withApk[0];
 
-    let apkSha256 = pa.apk.sha256 || null;
-    let fullSha = pa.resourceFull?.sha256 || null;
-    let liteSha = pa.resourceLite?.sha256 || null;
-
-    if (!apkSha256 && pa.apkShaUrl) {
-      const txt = await fetchText(pa.apkShaUrl);
-      const m = txt && txt.match(/\b([a-f0-9]{64})\b/i);
-      if (m) apkSha256 = m[1].toLowerCase();
-    }
-    if (
-      pa.shaSumsUrl &&
-      (!apkSha256 || (pa.resourceFull && !fullSha) || (pa.resourceLite && !liteSha))
-    ) {
-      const sums = await fetchText(pa.shaSumsUrl);
-      if (sums) {
-        if (!apkSha256) apkSha256 = parseSha256SumsForFile(sums, pa.apk.name);
-        if (!fullSha && pa.resourceFull) fullSha = parseSha256SumsForFile(sums, pa.resourceFull.name);
-        if (!liteSha && pa.resourceLite) liteSha = parseSha256SumsForFile(sums, pa.resourceLite.name);
+    const preIdx = withApk.findIndex((e) => Boolean(e.raw.prerelease));
+    const candidatePre = preIdx >= 0 ? withApk[preIdx] : null;
+    let prereleaseEntry = null;
+    if (candidatePre) {
+      if (!stableEntry) {
+        prereleaseEntry = candidatePre;
+      } else {
+        const preTime = Date.parse(candidatePre.raw.published_at || "");
+        const stableTime = Date.parse(stableEntry.raw.published_at || "");
+        const isNewer =
+          Number.isFinite(preTime) && Number.isFinite(stableTime)
+            ? preTime >= stableTime
+            : preIdx < stableIdx;
+        if (isNewer) prereleaseEntry = candidatePre;
       }
     }
 
+    const latest = await hydrateReleaseRecord(primaryEntry);
+    const latestStable = stableEntry ? latest : null;
+    const latestPrerelease = prereleaseEntry
+      ? prereleaseEntry.raw.tag_name === primaryEntry.raw.tag_name
+        ? latest
+        : await hydrateReleaseRecord(prereleaseEntry)
+      : null;
+
+    const compactAsset = (a) => (a ? { name: a.name, url: a.url, size: a.size } : null);
+
     return {
-      latest: {
-        tag: primary.tag_name,
-        name: primary.name || primary.tag_name,
-        prerelease: Boolean(primary.prerelease),
-        publishedAt: primary.published_at || primary.created_at || "",
-        htmlUrl: isAllowedUrl(primary.html_url) ? primary.html_url : RELEASES_URL,
-        apk: { ...pa.apk, sha256: apkSha256 },
-        resourceFull: pa.resourceFull ? { ...pa.resourceFull, sha256: fullSha } : null,
-        resourceLite: pa.resourceLite ? { ...pa.resourceLite, sha256: liteSha } : null,
-        shaSumsUrl: pa.shaSumsUrl,
-      },
+      latest,
+      latestStable,
+      latestPrerelease,
       history: withApk.slice(0, 8).map(({ raw: r, assets: a }) => ({
         tag: r.tag_name,
         name: r.name || r.tag_name,
         prerelease: Boolean(r.prerelease),
         publishedAt: r.published_at || r.created_at || "",
         htmlUrl: isAllowedUrl(r.html_url) ? r.html_url : RELEASES_URL,
-        apk: a.apk ? { name: a.apk.name, url: a.apk.url, size: a.apk.size } : null,
-        resourceFull: a.resourceFull
-          ? { name: a.resourceFull.name, url: a.resourceFull.url, size: a.resourceFull.size }
-          : null,
-        resourceLite: a.resourceLite
-          ? { name: a.resourceLite.name, url: a.resourceLite.url, size: a.resourceLite.size }
-          : null,
+        apk: compactAsset(a.apk),
+        apkUniversal: compactAsset(a.apkUniversal),
+        apkX86_64: compactAsset(a.apkX86_64),
+        resourceFull: compactAsset(a.resourceFull),
+        resourceLite: compactAsset(a.resourceLite),
       })),
     };
   } catch {
@@ -229,6 +314,10 @@ async function fetchCombinedLivePayload(request, env) {
     forks: repoStats ? repoStats.forks : null,
     openIssues: repoStats ? repoStats.openIssues : null,
     latest: effectiveLatest,
+    latestStable: releaseData ? releaseData.latestStable : staticSnap?.latestStable ?? null,
+    latestPrerelease: releaseData
+      ? releaseData.latestPrerelease
+      : staticSnap?.latestPrerelease ?? null,
     history: releaseData?.history || staticSnap?.history || [],
   };
 }
@@ -242,7 +331,9 @@ function withSecurityHeaders(response, pathname) {
   if (response.status >= 400) {
     headers.set("Cache-Control", "no-store");
   } else if (response.status === 200) {
-    if (pathname.startsWith("/assets/fonts/")) {
+    if (pathname === "/sync-state.json") {
+      headers.set("Cache-Control", "no-store");
+    } else if (pathname.startsWith("/assets/fonts/")) {
       headers.set("Cache-Control", "public, max-age=31536000, immutable");
     } else if (pathname.startsWith("/assets/art/") || pathname.startsWith("/assets/screens/")) {
       headers.set("Cache-Control", "public, max-age=3600, must-revalidate");

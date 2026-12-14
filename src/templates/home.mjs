@@ -95,12 +95,19 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
   const screens = getAppScreens(m);
   const presets = buildPresets(m);
   const latest = release?.latest;
+  const pre = release?.latestPrerelease && release.latestPrerelease.tag !== latest?.tag
+    ? release.latestPrerelease
+    : null;
   const apk = latest?.apk;
   const tag = latest?.tag || (m.version ? `v${m.version}` : "latest");
   const apkUrl = apk?.url || RELEASES_URL;
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
   const pubDate = formatDate(latest?.publishedAt);
+  const preApkUrl = pre?.apk?.url || RELEASES_URL;
+  const preTag = pre?.tag || "";
+  const preSize = pre?.apk?.size ? formatBytes(pre.apk.size) : "";
+  const preMeta = preTag ? [preTag, preSize].filter(Boolean).join(" · ") : "";
   const starsDisplay =
     typeof release?.stars === "number" && Number.isFinite(release.stars)
       ? String(release.stars)
@@ -284,6 +291,17 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
             <span>${isEn ? "Shizuku · Root · Accessibility" : "Shizuku · Root · 无障碍"}</span>
           </span>
         </a>
+      </div>
+
+      <div class="release-pre-note" data-release-pre-wrap${pre ? "" : " hidden"}>
+        ${icon("flask")}
+        <span>${isEn ? "Latest Beta / Preview:" : "测试通道最新："}</span>
+        <a class="text-link tnum" href="${escapeHtml(preApkUrl)}" data-release-pre-link>
+          <span data-release-pre-meta>${escapeHtml(preMeta)}</span>
+          ${icon("download")}
+        </a>
+        <span aria-hidden="true">·</span>
+        <a class="text-link" href="${escapeHtml(pre?.htmlUrl || RELEASES_URL)}" target="_blank" rel="noopener noreferrer" data-release-pre-page>${isEn ? "Release Notes" : "版本说明"}${icon("arrow-up-right")}</a>
       </div>
 
       <div class="dock" data-dock>

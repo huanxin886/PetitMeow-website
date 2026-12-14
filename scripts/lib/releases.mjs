@@ -1,17 +1,23 @@
 /**
- * 构建期 GitHub 仓库统计（Star/Fork/Issues）与 Releases 同步规范化模块。
- * 与 src/worker.mjs 共享完全一致的选版与 SHA-256 抽取优先级：
- * 1. 拉取 per_page=10，优先首个含可用 arm64-v8a APK 的正式版，其次首个含 APK 的预发布版；
- * 2. 所有 URL 仅放行 https://github.com/huanxin886/PetitMeow/...，严格校验 tag 与文件名防 XSS；
- * 3. SHA-256 优先级：asset.digest -> .apk.sha256 -> SHA256SUMS.txt 精确文件名匹配。
+ * 构建期 GitHub 仓库统计（Star/Fork/Issues）与 Releases 双通道规范化模块（零第三方依赖）。
+ * 与 src/worker.mjs 共享一致的选版与 SHA-256 抽取优先级：
+ * 1. 分页拉取 per_page=30（最多 3 页，并在全为预发布时兜底查询 /releases/latest），防止高频预览版挤出正式版；
+ * 2. 同时追踪最新稳定版（latest / latestStable）与最新预发布版（latestPrerelease）及其 arm64-v8a / universal / x86_64 产物；
+ * 3. 所有 URL 仅放行 https://github.com/huanxin886/PetitMeow/...，严格校验 tag 与文件名防 XSS；
+ * 4. 导出 computeReleasesFingerprint(release)：仅对版本与产物摘要求 SHA-256，剔除 stars/forks/fetchedAt 噪声。
  */
 
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { REPO_SLUG, RELEASES_URL, SIGNING_FINGERPRINT_COLON } from "../../src/data/site-data.mjs";
 
 const GITHUB_API_REPO = `https://api.github.com/repos/${REPO_SLUG}`;
-const GITHUB_API_RELEASES = `https://api.github.com/repos/${REPO_SLUG}/releases?per_page=10`;
+const GITHUB_API_RELEASES_BASE = `https://api.github.com/repos/${REPO_SLUG}/releases`;
+const GITHUB_API_RELEASE_LATEST = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
+const RELEASES_PER_PAGE = 30;
+const MAX_RELEASE_PAGES = 3;
+
 const ALLOWED_URL_RE = /^https:\/\/github\.com\/huanxin886\/PetitMeow\/[^\s"'<>]+$/;
 const SAFE_TAG_RE = /^[A-Za-z0-9._+-]{1,80}$/;
 const SAFE_ASSET_NAME_RE = /^[A-Za-z0-9._-]{1,120}$/;
@@ -49,10 +55,16 @@ export function pickReleaseAssets(assets = []) {
       isAllowedRepoUrl(a.browser_download_url),
   );
 
+  const findShaUrl = (asset) => {
+    if (!asset) return null;
+    const target = `${asset.name.toLowerCase()}.sha256`;
+    const match = list.find((a) => a.name.toLowerCase() === target);
+    return match ? match.browser_download_url : null;
+  };
+
   const apk = list.find((a) => /^PetitMeow-.*-arm64-v8a\.apk$/i.test(a.name)) || null;
-  const apkSha = apk
-    ? list.find((a) => a.name.toLowerCase() === `${apk.name.toLowerCase()}.sha256`) || null
-    : null;
+  const apkUniversal = list.find((a) => /^PetitMeow-.*-universal\.apk$/i.test(a.name)) || null;
+  const apkX86_64 = list.find((a) => /^PetitMeow-.*-x86_64\.apk$/i.test(a.name)) || null;
   const resourceFull =
     list.find(
       (a) => /^petitmeow-resource-v[^/]*\.zip$/i.test(a.name) && !/-lite\.zip$/i.test(a.name),
@@ -73,7 +85,11 @@ export function pickReleaseAssets(assets = []) {
 
   return {
     apk: packAsset(apk),
-    apkShaUrl: apkSha ? apkSha.browser_download_url : null,
+    apkShaUrl: findShaUrl(apk),
+    apkUniversal: packAsset(apkUniversal),
+    apkUniversalShaUrl: findShaUrl(apkUniversal),
+    apkX86_64: packAsset(apkX86_64),
+    apkX86_64ShaUrl: findShaUrl(apkX86_64),
     resourceFull: packAsset(resourceFull),
     resourceLite: packAsset(resourceLite),
     shaSumsUrl: shaSums ? shaSums.browser_download_url : null,
@@ -91,14 +107,64 @@ async function fetchTextSafe(url, headers, timeoutMs = 5000) {
   }
 }
 
+function getTagHashes(resolvedHashes, tag, isPrimary) {
+  if (!resolvedHashes || typeof resolvedHashes !== "object") return {};
+  if (resolvedHashes[tag] && typeof resolvedHashes[tag] === "object") {
+    return resolvedHashes[tag];
+  }
+  // 兼容旧单测直接传入扁平 { apkSha256, resourceFullSha256, resourceLiteSha256 }
+  if (isPrimary) return resolvedHashes;
+  return {};
+}
+
+function buildReleaseRecord(entry, hashes = {}) {
+  const { raw, assets } = entry;
+  const safeHtmlUrl = (u) => (isAllowedRepoUrl(u) ? u : RELEASES_URL);
+  const safeName = (n, fallback) =>
+    typeof n === "string" && n.trim().length > 0 ? n.trim().slice(0, 120) : fallback;
+
+  const mergeAsset = (asset, overrideSha) =>
+    asset ? { ...asset, sha256: overrideSha || asset.sha256 || null } : null;
+
+  return {
+    tag: raw.tag_name,
+    name: safeName(raw.name, raw.tag_name),
+    prerelease: Boolean(raw.prerelease),
+    publishedAt: typeof raw.published_at === "string" ? raw.published_at : "",
+    htmlUrl: safeHtmlUrl(raw.html_url),
+    apk: mergeAsset(assets.apk, hashes.apkSha256),
+    apkUniversal: mergeAsset(assets.apkUniversal, hashes.apkUniversalSha256),
+    apkX86_64: mergeAsset(assets.apkX86_64, hashes.apkX86_64Sha256),
+    resourceFull: mergeAsset(assets.resourceFull, hashes.resourceFullSha256),
+    resourceLite: mergeAsset(assets.resourceLite, hashes.resourceLiteSha256),
+    shaSumsUrl: assets.shaSumsUrl,
+  };
+}
+
+function isNewerOrEarlierInList(preEntry, stableEntry, preIndex, stableIndex) {
+  if (!stableEntry) return true;
+  const preTime = Date.parse(preEntry.raw.published_at || "");
+  const stableTime = Date.parse(stableEntry.raw.published_at || "");
+  if (Number.isFinite(preTime) && Number.isFinite(stableTime)) {
+    return preTime >= stableTime;
+  }
+  return preIndex < stableIndex;
+}
+
 /**
- * 将 GitHub API 数据规整为受信任且安全校验过的 release.json 结构。
+ * 将 GitHub API 数据规整为受信任且安全校验过的双通道 release.json 结构。
  * 找不到带合法 APK 的发行版时返回 null，绝不产生 apk: null 的主发行记录。
  */
 export function normalizeReleases(rawList = [], repoStats = null, resolvedHashes = {}) {
-  const valid = (Array.isArray(rawList) ? rawList : []).filter(
-    (r) => r && !r.draft && typeof r.tag_name === "string" && SAFE_TAG_RE.test(r.tag_name),
-  );
+  const seenTags = new Set();
+  const valid = (Array.isArray(rawList) ? rawList : []).filter((r) => {
+    if (!r || r.draft || typeof r.tag_name !== "string" || !SAFE_TAG_RE.test(r.tag_name)) {
+      return false;
+    }
+    if (seenTags.has(r.tag_name)) return false;
+    seenTags.add(r.tag_name);
+    return true;
+  });
   if (valid.length === 0) return null;
 
   const withApk = valid
@@ -106,17 +172,39 @@ export function normalizeReleases(rawList = [], repoStats = null, resolvedHashes
     .filter((entry) => entry.assets.apk);
   if (withApk.length === 0) return null;
 
-  const primaryEntry = withApk.find((e) => !e.raw.prerelease) || withApk[0];
-  const primary = primaryEntry.raw;
-  const pa = primaryEntry.assets;
+  const stableIndex = withApk.findIndex((e) => !e.raw.prerelease);
+  const stableEntry = stableIndex >= 0 ? withApk[stableIndex] : null;
+  const primaryEntry = stableEntry || withApk[0];
+
+  const preIndex = withApk.findIndex((e) => Boolean(e.raw.prerelease));
+  const candidatePre = preIndex >= 0 ? withApk[preIndex] : null;
+  const prereleaseEntry =
+    candidatePre && isNewerOrEarlierInList(candidatePre, stableEntry, preIndex, stableIndex)
+      ? candidatePre
+      : null;
+
+  const latest = buildReleaseRecord(
+    primaryEntry,
+    getTagHashes(resolvedHashes, primaryEntry.raw.tag_name, true),
+  );
+  const latestStable = stableEntry
+    ? buildReleaseRecord(stableEntry, getTagHashes(resolvedHashes, stableEntry.raw.tag_name, true))
+    : null;
+  const latestPrerelease = prereleaseEntry
+    ? buildReleaseRecord(
+        prereleaseEntry,
+        getTagHashes(
+          resolvedHashes,
+          prereleaseEntry.raw.tag_name,
+          prereleaseEntry.raw.tag_name === primaryEntry.raw.tag_name,
+        ),
+      )
+    : null;
 
   const safeHtmlUrl = (u) => (isAllowedRepoUrl(u) ? u : RELEASES_URL);
   const safeName = (n, fallback) =>
     typeof n === "string" && n.trim().length > 0 ? n.trim().slice(0, 120) : fallback;
-
-  const apkSha = resolvedHashes.apkSha256 || pa.apk.sha256 || null;
-  const fullSha = resolvedHashes.resourceFullSha256 || pa.resourceFull?.sha256 || null;
-  const liteSha = resolvedHashes.resourceLiteSha256 || pa.resourceLite?.sha256 || null;
+  const compactAsset = (a) => (a ? { name: a.name, url: a.url, size: a.size } : null);
 
   const history = withApk.slice(0, 8).map(({ raw: r, assets: a }) => ({
     tag: r.tag_name,
@@ -124,13 +212,11 @@ export function normalizeReleases(rawList = [], repoStats = null, resolvedHashes
     prerelease: Boolean(r.prerelease),
     publishedAt: typeof r.published_at === "string" ? r.published_at : "",
     htmlUrl: safeHtmlUrl(r.html_url),
-    apk: a.apk ? { name: a.apk.name, url: a.apk.url, size: a.apk.size } : null,
-    resourceFull: a.resourceFull
-      ? { name: a.resourceFull.name, url: a.resourceFull.url, size: a.resourceFull.size }
-      : null,
-    resourceLite: a.resourceLite
-      ? { name: a.resourceLite.name, url: a.resourceLite.url, size: a.resourceLite.size }
-      : null,
+    apk: compactAsset(a.apk),
+    apkUniversal: compactAsset(a.apkUniversal),
+    apkX86_64: compactAsset(a.apkX86_64),
+    resourceFull: compactAsset(a.resourceFull),
+    resourceLite: compactAsset(a.resourceLite),
   }));
 
   return {
@@ -151,58 +237,185 @@ export function normalizeReleases(rawList = [], repoStats = null, resolvedHashes
       typeof repoStats?.open_issues_count === "number" && Number.isFinite(repoStats.open_issues_count)
         ? repoStats.open_issues_count
         : null,
-    latest: {
-      tag: primary.tag_name,
-      name: safeName(primary.name, primary.tag_name),
-      prerelease: Boolean(primary.prerelease),
-      publishedAt: typeof primary.published_at === "string" ? primary.published_at : "",
-      htmlUrl: safeHtmlUrl(primary.html_url),
-      apk: { ...pa.apk, sha256: apkSha },
-      resourceFull: pa.resourceFull ? { ...pa.resourceFull, sha256: fullSha } : null,
-      resourceLite: pa.resourceLite ? { ...pa.resourceLite, sha256: liteSha } : null,
-      shaSumsUrl: pa.shaSumsUrl,
-    },
+    latest,
+    latestStable,
+    latestPrerelease,
     history,
   };
 }
 
+function canonicalizeAssetForFingerprint(asset) {
+  if (!asset || typeof asset !== "object") return null;
+  return {
+    name: typeof asset.name === "string" ? asset.name : "",
+    size: Number(asset.size) || 0,
+    sha256: typeof asset.sha256 === "string" ? asset.sha256.toLowerCase() : null,
+  };
+}
+
+function canonicalizeReleaseForFingerprint(rec) {
+  if (!rec || typeof rec !== "object") return null;
+  return {
+    tag: typeof rec.tag === "string" ? rec.tag : "",
+    prerelease: Boolean(rec.prerelease),
+    publishedAt: typeof rec.publishedAt === "string" ? rec.publishedAt : "",
+    htmlUrl: typeof rec.htmlUrl === "string" ? rec.htmlUrl : "",
+    apk: canonicalizeAssetForFingerprint(rec.apk),
+    apkUniversal: canonicalizeAssetForFingerprint(rec.apkUniversal),
+    apkX86_64: canonicalizeAssetForFingerprint(rec.apkX86_64),
+    resourceFull: canonicalizeAssetForFingerprint(rec.resourceFull),
+    resourceLite: canonicalizeAssetForFingerprint(rec.resourceLite),
+  };
+}
+
 /**
- * 解析并补齐最新发行版的 SHA-256（asset.digest -> .apk.sha256 -> SHA256SUMS.txt）。
+ * 计算确定性版本与发行产物指纹 releasesFingerprint：
+ * 仅对 latest / latestStable / latestPrerelease / history 的版本与产物摘要求 SHA-256，
+ * 刻意剔除 stars / forks / openIssues / fetchedAt / source，避免 Star 波动触发无意义重部署。
  */
-async function resolveLatestHashes(primaryAssets, headers) {
-  let apkSha256 = primaryAssets.apk?.sha256 || null;
-  let resourceFullSha256 = primaryAssets.resourceFull?.sha256 || null;
-  let resourceLiteSha256 = primaryAssets.resourceLite?.sha256 || null;
+export function computeReleasesFingerprint(release) {
+  const payload = {
+    latest: canonicalizeReleaseForFingerprint(release?.latest),
+    latestStable: canonicalizeReleaseForFingerprint(release?.latestStable),
+    latestPrerelease: canonicalizeReleaseForFingerprint(release?.latestPrerelease),
+    history: (Array.isArray(release?.history) ? release.history : []).slice(0, 8).map((item) => ({
+      tag: typeof item?.tag === "string" ? item.tag : "",
+      prerelease: Boolean(item?.prerelease),
+      publishedAt: typeof item?.publishedAt === "string" ? item.publishedAt : "",
+      apk: item?.apk ? { name: item.apk.name || "", size: Number(item.apk.size) || 0 } : null,
+      apkUniversal: item?.apkUniversal
+        ? { name: item.apkUniversal.name || "", size: Number(item.apkUniversal.size) || 0 }
+        : null,
+      apkX86_64: item?.apkX86_64
+        ? { name: item.apkX86_64.name || "", size: Number(item.apkX86_64.size) || 0 }
+        : null,
+      resourceFull: item?.resourceFull
+        ? { name: item.resourceFull.name || "", size: Number(item.resourceFull.size) || 0 }
+        : null,
+      resourceLite: item?.resourceLite
+        ? { name: item.resourceLite.name || "", size: Number(item.resourceLite.size) || 0 }
+        : null,
+    })),
+  };
 
-  if (!apkSha256 && primaryAssets.apkShaUrl) {
-    const txt = await fetchTextSafe(primaryAssets.apkShaUrl, headers);
-    if (txt) {
-      const m = txt.match(/\b([a-f0-9]{64})\b/i);
-      if (m) apkSha256 = m[1].toLowerCase();
-    }
+  return createHash("sha256").update(JSON.stringify(payload), "utf8").digest("hex");
+}
+
+/**
+ * 解析并补齐单个发行版的 SHA-256（asset.digest -> .apk.sha256 -> SHA256SUMS.txt）。
+ */
+async function resolveReleaseHashes(assets, headers) {
+  let apkSha256 = assets.apk?.sha256 || null;
+  let apkUniversalSha256 = assets.apkUniversal?.sha256 || null;
+  let apkX86_64Sha256 = assets.apkX86_64?.sha256 || null;
+  let resourceFullSha256 = assets.resourceFull?.sha256 || null;
+  let resourceLiteSha256 = assets.resourceLite?.sha256 || null;
+
+  const tryReadSingleSha = async (shaUrl) => {
+    if (!shaUrl) return null;
+    const txt = await fetchTextSafe(shaUrl, headers);
+    const m = txt && txt.match(/\b([a-f0-9]{64})\b/i);
+    return m ? m[1].toLowerCase() : null;
+  };
+
+  if (!apkSha256 && assets.apkShaUrl) {
+    apkSha256 = await tryReadSingleSha(assets.apkShaUrl);
+  }
+  if (!apkUniversalSha256 && assets.apkUniversalShaUrl) {
+    apkUniversalSha256 = await tryReadSingleSha(assets.apkUniversalShaUrl);
+  }
+  if (!apkX86_64Sha256 && assets.apkX86_64ShaUrl) {
+    apkX86_64Sha256 = await tryReadSingleSha(assets.apkX86_64ShaUrl);
   }
 
-  if (
-    primaryAssets.shaSumsUrl &&
-    (!apkSha256 ||
-      (primaryAssets.resourceFull && !resourceFullSha256) ||
-      (primaryAssets.resourceLite && !resourceLiteSha256))
-  ) {
-    const sums = await fetchTextSafe(primaryAssets.shaSumsUrl, headers);
+  const needsSums =
+    !apkSha256 ||
+    (assets.apkUniversal && !apkUniversalSha256) ||
+    (assets.apkX86_64 && !apkX86_64Sha256) ||
+    (assets.resourceFull && !resourceFullSha256) ||
+    (assets.resourceLite && !resourceLiteSha256);
+
+  if (assets.shaSumsUrl && needsSums) {
+    const sums = await fetchTextSafe(assets.shaSumsUrl, headers);
     if (sums) {
-      if (!apkSha256 && primaryAssets.apk) {
-        apkSha256 = parseSha256SumsForFile(sums, primaryAssets.apk.name);
+      if (!apkSha256 && assets.apk) apkSha256 = parseSha256SumsForFile(sums, assets.apk.name);
+      if (!apkUniversalSha256 && assets.apkUniversal) {
+        apkUniversalSha256 = parseSha256SumsForFile(sums, assets.apkUniversal.name);
       }
-      if (!resourceFullSha256 && primaryAssets.resourceFull) {
-        resourceFullSha256 = parseSha256SumsForFile(sums, primaryAssets.resourceFull.name);
+      if (!apkX86_64Sha256 && assets.apkX86_64) {
+        apkX86_64Sha256 = parseSha256SumsForFile(sums, assets.apkX86_64.name);
       }
-      if (!resourceLiteSha256 && primaryAssets.resourceLite) {
-        resourceLiteSha256 = parseSha256SumsForFile(sums, primaryAssets.resourceLite.name);
+      if (!resourceFullSha256 && assets.resourceFull) {
+        resourceFullSha256 = parseSha256SumsForFile(sums, assets.resourceFull.name);
+      }
+      if (!resourceLiteSha256 && assets.resourceLite) {
+        resourceLiteSha256 = parseSha256SumsForFile(sums, assets.resourceLite.name);
       }
     }
   }
 
-  return { apkSha256, resourceFullSha256, resourceLiteSha256 };
+  return {
+    apkSha256,
+    apkUniversalSha256,
+    apkX86_64Sha256,
+    resourceFullSha256,
+    resourceLiteSha256,
+  };
+}
+
+/**
+ * 分页拉取 GitHub Releases（每页 30 条，最多 3 页），确保高频预览版不会挤掉最新正式版；
+ * 若前 3 页均无正式版，额外请求 /releases/latest 兜底。
+ */
+export async function fetchPaginatedReleases(apiHeaders, fetchImpl = fetch) {
+  const combined = [];
+  let hasStableWithApk = false;
+
+  for (let page = 1; page <= MAX_RELEASE_PAGES; page++) {
+    const url = `${GITHUB_API_RELEASES_BASE}?per_page=${RELEASES_PER_PAGE}&page=${page}`;
+    const res = await fetchImpl(url, { headers: apiHeaders, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) {
+      if (page === 1) return null;
+      break;
+    }
+    const pageList = await res.json();
+    if (!Array.isArray(pageList) || pageList.length === 0) break;
+
+    combined.push(...pageList);
+    if (
+      pageList.some(
+        (r) =>
+          r &&
+          !r.draft &&
+          !r.prerelease &&
+          SAFE_TAG_RE.test(r.tag_name || "") &&
+          pickReleaseAssets(r.assets).apk,
+      )
+    ) {
+      hasStableWithApk = true;
+    }
+
+    if (hasStableWithApk || pageList.length < RELEASES_PER_PAGE) break;
+  }
+
+  if (!hasStableWithApk && combined.length > 0) {
+    try {
+      const latestRes = await fetchImpl(GITHUB_API_RELEASE_LATEST, {
+        headers: apiHeaders,
+        signal: AbortSignal.timeout(6000),
+      });
+      if (latestRes.ok) {
+        const latestStableRaw = await latestRes.json();
+        if (latestStableRaw && typeof latestStableRaw.tag_name === "string") {
+          combined.push(latestStableRaw);
+        }
+      }
+    } catch {
+      // 忽略 /releases/latest 404（仓库尚无正式版时）
+    }
+  }
+
+  return combined.length > 0 ? combined : null;
 }
 
 /**
@@ -220,21 +433,29 @@ export async function loadReleaseSnapshot(projectRoot) {
 
   if (process.env.PETITMEOW_OFFLINE !== "1") {
     try {
-      const [repoRes, relRes] = await Promise.all([
-        fetch(GITHUB_API_REPO, { headers: apiHeaders, signal: AbortSignal.timeout(8000) }),
-        fetch(GITHUB_API_RELEASES, { headers: apiHeaders, signal: AbortSignal.timeout(8000) }),
+      const [repoRes, relList] = await Promise.all([
+        fetch(GITHUB_API_REPO, { headers: apiHeaders, signal: AbortSignal.timeout(8000) }).catch(
+          () => null,
+        ),
+        fetchPaginatedReleases(apiHeaders),
       ]);
-      if (relRes.ok) {
-        const [repoJson, relList] = await Promise.all([
-          repoRes.ok ? repoRes.json() : Promise.resolve(null),
-          relRes.json(),
-        ]);
+      if (relList) {
+        const repoJson = repoRes?.ok ? await repoRes.json() : null;
         const pre = normalizeReleases(relList, repoJson);
         if (pre?.latest?.apk) {
-          const rawPrimary = relList.find((r) => r.tag_name === pre.latest.tag);
-          const primaryAssets = pickReleaseAssets(rawPrimary?.assets);
-          const hashes = await resolveLatestHashes(primaryAssets, rawHeaders);
-          return normalizeReleases(relList, repoJson, hashes);
+          const targetTags = new Set([pre.latest.tag]);
+          if (pre.latestPrerelease?.tag) targetTags.add(pre.latestPrerelease.tag);
+
+          const hashMap = {};
+          await Promise.all(
+            [...targetTags].map(async (tag) => {
+              const rawEntry = relList.find((r) => r?.tag_name === tag);
+              if (!rawEntry) return;
+              const assets = pickReleaseAssets(rawEntry.assets);
+              hashMap[tag] = await resolveReleaseHashes(assets, rawHeaders);
+            }),
+          );
+          return normalizeReleases(relList, repoJson, hashMap);
         }
       }
     } catch {

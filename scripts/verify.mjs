@@ -326,10 +326,25 @@ async function run() {
     });
   }
 
-  await checkAsync("Valid dist/release.json", async () => {
+  await checkAsync("Valid dist/release.json & dual-channel fields", async () => {
     const data = JSON.parse(await readFile(path.join(DIST, "release.json"), "utf8"));
     assert.ok(data.latest?.tag && data.latest?.apk?.url);
-    assert.ok(Number.isFinite(Number(data.stars)));
+    assert.ok(data.stars === null || Number.isFinite(Number(data.stars)));
+  });
+
+  await checkAsync("Valid dist/sync-state.json & _headers no-store", async () => {
+    const state = JSON.parse(await readFile(path.join(DIST, "sync-state.json"), "utf8"));
+    assert.equal(state.schemaVersion, 1);
+    assert.match(state.docsFingerprint, /^[a-f0-9]{64}$/);
+    assert.match(state.releasesFingerprint, /^[a-f0-9]{64}$/);
+    assert.ok(state.trackedFileCount >= 10);
+    assert.ok(state.trackedFiles && typeof state.trackedFiles === "object");
+    assert.ok(state.latestStableTag || state.latestPrereleaseTag);
+    const headersText = await readFile(path.join(DIST, "_headers"), "utf8");
+    assert.ok(
+      headersText.includes("/sync-state.json\n  Cache-Control: no-store"),
+      "dist/_headers must set Cache-Control: no-store for /sync-state.json",
+    );
   });
 
   await checkAsync("Valid dist/sitemap.xml & robots.txt", async () => {
@@ -415,6 +430,14 @@ async function run() {
     );
     assert.ok(fontRes.headers.get("cache-control")?.includes("immutable"));
 
+    const syncStateRes = await workerModule.fetch(
+      new Request("https://petitmeow.cn/sync-state.json"),
+      mockEnv,
+      mockCtx,
+    );
+    assert.equal(syncStateRes.status, 200);
+    assert.equal(syncStateRes.headers.get("cache-control"), "no-store");
+
     const missRes = await workerModule.fetch(
       new Request("https://petitmeow.cn/missing"),
       mockEnv,
@@ -423,27 +446,42 @@ async function run() {
     assert.equal(missRes.status, 404);
     assert.equal(missRes.headers.get("cache-control"), "no-store");
 
-    // 独立降级测试：Repo API 失败但 Releases API 成功时，stars 应严格保留 null 而非误写成 0
+    // 独立降级测试：Repo API 失败但 Releases API 成功时，stars 应严格保留 null 而非误写成 0，且双通道返回 latestStable + latestPrerelease
     const origFetch = globalThis.fetch;
     globalThis.fetch = async (url) => {
       const u = String(url);
       if (u.endsWith("/repos/huanxin886/PetitMeow")) {
         return new Response("rate limited", { status: 403 });
       }
-      if (u.includes("/releases?per_page=10")) {
+      if (u.includes("/releases?per_page=30")) {
         return new Response(
           JSON.stringify([
             {
-              tag_name: "v0.2.3",
-              prerelease: false,
-              published_at: "2026-12-08T00:00:00Z",
-              html_url: "https://github.com/huanxin886/PetitMeow/releases/tag/v0.2.3",
+              tag_name: "v0.3.5-beta.2",
+              prerelease: true,
+              published_at: "2026-12-13T05:59:39Z",
+              html_url: "https://github.com/huanxin886/PetitMeow/releases/tag/v0.3.5-beta.2",
               assets: [
                 {
-                  name: "PetitMeow-0.2.3-arm64-v8a.apk",
+                  name: "PetitMeow-0.3.5-beta.2-arm64-v8a.apk",
                   browser_download_url:
-                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.2.3/PetitMeow-0.2.3-arm64-v8a.apk",
-                  size: 66902707,
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5-beta.2/PetitMeow-0.3.5-beta.2-arm64-v8a.apk",
+                  size: 87862170,
+                  digest: `sha256:${"d".repeat(64)}`,
+                },
+              ],
+            },
+            {
+              tag_name: "v0.3.4",
+              prerelease: false,
+              published_at: "2026-12-11T00:06:50Z",
+              html_url: "https://github.com/huanxin886/PetitMeow/releases/tag/v0.3.4",
+              assets: [
+                {
+                  name: "PetitMeow-0.3.4-arm64-v8a.apk",
+                  browser_download_url:
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/PetitMeow-0.3.4-arm64-v8a.apk",
+                  size: 77125475,
                   digest: `sha256:${"c".repeat(64)}`,
                 },
               ],
@@ -452,7 +490,7 @@ async function run() {
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      throw new Error("unexpected fetch");
+      throw new Error(`unexpected fetch: ${u}`);
     };
     try {
       const partialRes = await workerModule.fetch(
@@ -463,7 +501,11 @@ async function run() {
       assert.equal(partialRes.status, 200);
       const body = await partialRes.json();
       assert.equal(body.stars, null, "stars must stay null when repo API fails");
+      assert.equal(body.latest.tag, "v0.3.4");
+      assert.equal(body.latestStable.tag, "v0.3.4");
+      assert.equal(body.latestPrerelease.tag, "v0.3.5-beta.2");
       assert.equal(body.latest.apk.sha256, "c".repeat(64));
+      assert.equal(body.latestPrerelease.apk.sha256, "d".repeat(64));
     } finally {
       globalThis.fetch = origFetch;
     }

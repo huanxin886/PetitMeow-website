@@ -19,11 +19,16 @@ import {
   writeRootConfig,
   writeWorkerConfig,
 } from "@cloudflare/build-output-utils";
-import { ART_ASSETS, SCREEN_ASSETS, SITE_ORIGIN, getDocCatalog } from "../src/data/site-data.mjs";
+import { ART_ASSETS, REPO_SLUG, SCREEN_ASSETS, SITE_ORIGIN, getDocCatalog } from "../src/data/site-data.mjs";
 import { injectPageIconSprite, loadIconSymbols } from "../src/data/icons.mjs";
 import { compileMarkdown, escapeHtml, renderContributorsArticle } from "./lib/markdown.mjs";
-import { loadReleaseSnapshot } from "./lib/releases.mjs";
-import { loadUpstreamMeta, resolveUpstreamSourceDir } from "./lib/upstream-meta.mjs";
+import { computeReleasesFingerprint, loadReleaseSnapshot } from "./lib/releases.mjs";
+import {
+  computeDocsFingerprint,
+  loadUpstreamMeta,
+  readGitHeadCommit,
+  resolveUpstreamSourceDir,
+} from "./lib/upstream-meta.mjs";
 import { renderHomePage } from "../src/templates/home.mjs";
 import { renderDownloadPage } from "../src/templates/download.mjs";
 import { renderGuidePage } from "../src/templates/guide.mjs";
@@ -175,18 +180,43 @@ async function build() {
   await rm(DIST, { recursive: true, force: true });
   await mkdir(DIST, { recursive: true });
 
-  const [fontCount, symbolMap, release, meta] = await Promise.all([
+  const [fontCount, symbolMap, release, meta, docsState, websiteHead] = await Promise.all([
     copySelfHostedFonts(),
     loadIconSymbols(ROOT),
     loadReleaseSnapshot(ROOT),
     loadUpstreamMeta(upstreamDir),
+    computeDocsFingerprint(upstreamDir),
+    readGitHeadCommit(ROOT),
     copyStaticMedia(upstreamDir),
     assembleStylesAndScripts(),
   ]);
   const spriteSvg = "<!--__ICON_SPRITE__-->";
   const docCatalog = getDocCatalog(meta);
 
-  await writeFile(path.join(DIST, "release.json"), `${JSON.stringify(release, null, 2)}\n`, "utf8");
+  const envSha = (process.env.GITHUB_SHA || "").trim();
+  const websiteCommit = /^[a-f0-9]{40}$/i.test(envSha) ? envSha.toLowerCase() : websiteHead;
+  const releasesFingerprint = computeReleasesFingerprint(release);
+
+  const syncState = {
+    schemaVersion: 1,
+    upstreamRepo: REPO_SLUG,
+    upstreamBranch: process.env.UPSTREAM_BRANCH || "main",
+    upstreamCommit: docsState.upstreamCommit,
+    docsFingerprint: docsState.docsFingerprint,
+    trackedFileCount: docsState.fileCount,
+    trackedFiles: docsState.trackedFiles,
+    manifestVersion: meta.version,
+    latestStableTag: release.latestStable?.tag || (!release.latest?.prerelease ? release.latest?.tag : null) || null,
+    latestPrereleaseTag: release.latestPrerelease?.tag || (release.latest?.prerelease ? release.latest?.tag : null) || null,
+    releasesFingerprint,
+    websiteCommit,
+    builtAt: new Date().toISOString(),
+  };
+
+  await Promise.all([
+    writeFile(path.join(DIST, "release.json"), `${JSON.stringify(release, null, 2)}\n`, "utf8"),
+    writeFile(path.join(DIST, "sync-state.json"), `${JSON.stringify(syncState, null, 2)}\n`, "utf8"),
+  ]);
 
   const sitemapUrls = [];
   const searchIndex = { zh: [], en: [] };
@@ -333,7 +363,7 @@ async function build() {
 
   await writeFile(
     path.join(DIST, "_headers"),
-    `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: DENY\n\n/assets/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/assets/art/*\n  Cache-Control: public, max-age=3600, must-revalidate\n\n/assets/screens/*\n  Cache-Control: public, max-age=3600, must-revalidate\n`,
+    `/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: DENY\n\n/sync-state.json\n  Cache-Control: no-store\n\n/assets/fonts/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/assets/art/*\n  Cache-Control: public, max-age=3600, must-revalidate\n\n/assets/screens/*\n  Cache-Control: public, max-age=3600, must-revalidate\n`,
     "utf8",
   );
 

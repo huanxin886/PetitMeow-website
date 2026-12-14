@@ -686,6 +686,76 @@
       "[data-release-reslite-label]",
       "[data-release-reslite-fallback]",
     );
+
+    // 同步 universal / x86_64 可选架构 APK 链接
+    const hasUniversal = Boolean(latest.apkUniversal && isSafeRepoUrl(latest.apkUniversal.url));
+    const hasX86 = Boolean(latest.apkX86_64 && isSafeRepoUrl(latest.apkX86_64.url));
+    document.querySelectorAll("[data-release-variants-wrap]").forEach((el) => {
+      el.hidden = !hasUniversal && !hasX86;
+    });
+    document.querySelectorAll("[data-release-universal-link]").forEach((a) => {
+      if (hasUniversal) {
+        a.setAttribute("href", latest.apkUniversal.url);
+        a.hidden = false;
+      } else {
+        a.hidden = true;
+      }
+    });
+    document.querySelectorAll("[data-release-universal-label]").forEach((el) => {
+      if (hasUniversal) {
+        const s = formatBytesClient(latest.apkUniversal.size);
+        el.textContent = s ? `universal APK (${s})` : "universal APK";
+      }
+    });
+    document.querySelectorAll("[data-release-x86_64-link]").forEach((a) => {
+      if (hasX86) {
+        a.setAttribute("href", latest.apkX86_64.url);
+        a.hidden = false;
+      } else {
+        a.hidden = true;
+      }
+    });
+    document.querySelectorAll("[data-release-x86_64-label]").forEach((el) => {
+      if (hasX86) {
+        const s = formatBytesClient(latest.apkX86_64.size);
+        el.textContent = s ? `x86_64 APK (${s})` : "x86_64 APK";
+      }
+    });
+
+    // 同步双通道最新预发布版（当存在且不同于主正式版时展示）
+    const pre =
+      data.latestPrerelease &&
+      data.latestPrerelease.tag !== latest.tag &&
+      data.latestPrerelease.apk &&
+      isSafeRepoUrl(data.latestPrerelease.apk.url)
+        ? data.latestPrerelease
+        : null;
+    document.querySelectorAll("[data-release-pre-wrap]").forEach((el) => {
+      el.hidden = !pre;
+    });
+    if (pre) {
+      const preSize = formatBytesClient(pre.apk.size);
+      const preDate = (pre.publishedAt || "").slice(0, 10);
+      const preMeta = [pre.tag, preSize].filter(Boolean).join(" · ");
+      const preSub = [pre.tag, preSize, preDate].filter(Boolean).join(" · ");
+      document.querySelectorAll("[data-release-pre-link]").forEach((a) => {
+        a.setAttribute("href", pre.apk.url);
+      });
+      document.querySelectorAll("[data-release-pre-meta]").forEach((el) => {
+        el.textContent = preMeta;
+      });
+      document.querySelectorAll("[data-release-pre-name]").forEach((el) => {
+        el.textContent = pre.apk.name;
+      });
+      document.querySelectorAll("[data-release-pre-sub]").forEach((el) => {
+        el.textContent = preSub;
+      });
+      if (isSafeRepoUrl(pre.htmlUrl)) {
+        document.querySelectorAll("[data-release-pre-page]").forEach((a) => {
+          a.setAttribute("href", pre.htmlUrl);
+        });
+      }
+    }
   }
 
   async function hydrateGithubLive() {

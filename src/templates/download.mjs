@@ -31,7 +31,13 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
   const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
   const t = getUiText(lang, release, m);
   const latest = release?.latest;
+  const pre =
+    release?.latestPrerelease && release.latestPrerelease.tag !== latest?.tag
+      ? release.latestPrerelease
+      : null;
   const apk = latest?.apk;
+  const apkUniversal = latest?.apkUniversal;
+  const apkX86 = latest?.apkX86_64;
   const resFull = latest?.resourceFull;
   const resLite = latest?.resourceLite;
   const tag = latest?.tag || (m.version ? `v${m.version}` : "latest");
@@ -41,6 +47,8 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
   const apkSha = apk?.sha256 || "";
+  const preApk = pre?.apk;
+  const preSize = preApk?.size ? formatBytes(preApk.size) : "";
 
   const psCmd = `Get-FileHash .\\${apkName} -Algorithm SHA256`;
   const macCmd = `shasum -a 256 ${apkName}`;
@@ -136,6 +144,32 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
             </div>
           </div>
           <p class="dl-mirror-note">${isEn ? "Free users can download directly from GitHub Releases. If you have a Mirror酱 CDK, use Mirror酱 Fast Download above or enter your CDK in App Settings → Check for Updates for one-tap CDN acceleration." : "免费用户直接从 GitHub Releases 下载即可；已有 Mirror酱 CDK 的用户可前往「Mirror酱高速下载」，或在 App「设置 → 更新检查」填入 CDK 一键高速更新。"}</p>
+
+          <div class="dl-variants" data-release-variants-wrap${apkUniversal || apkX86 ? "" : " hidden"}>
+            <span class="dl-variants__label">${isEn ? "Other ABI builds:" : "其他架构安装包："}</span>
+            <a class="text-link tnum" href="${escapeHtml(apkUniversal?.url || RELEASES_URL)}" data-release-universal-link${apkUniversal ? "" : " hidden"}>
+              <span data-release-universal-label>${escapeHtml(apkUniversal ? `universal APK${apkUniversal.size ? ` (${formatBytes(apkUniversal.size)})` : ""}` : "")}</span>
+              ${icon("download")}
+            </a>
+            <a class="text-link tnum" href="${escapeHtml(apkX86?.url || RELEASES_URL)}" data-release-x86_64-link${apkX86 ? "" : " hidden"}>
+              <span data-release-x86_64-label>${escapeHtml(apkX86 ? `x86_64 APK${apkX86.size ? ` (${formatBytes(apkX86.size)})` : ""}` : "")}</span>
+              ${icon("download")}
+            </a>
+          </div>
+
+          <div class="dl-pre-row" data-release-pre-wrap${pre ? "" : " hidden"}>
+            <div class="dl-primary-row__info">
+              <div class="dl-pre-row__head">
+                <span class="pastel-tag pastel-tag--sky">${isEn ? "Beta / Preview Channel" : "测试 / 预览通道"}</span>
+                <span class="dl-primary-row__name tnum" data-release-pre-name>${escapeHtml(preApk?.name || "")}</span>
+              </div>
+              <div class="dl-primary-row__meta tnum" data-release-pre-sub>${escapeHtml(pre ? [pre.tag, preSize, formatDate(pre.publishedAt)].filter(Boolean).join(" · ") : "")}</div>
+            </div>
+            <div class="dl-primary-row__actions">
+              <a class="btn-secondary" href="${escapeHtml(preApk?.url || RELEASES_URL)}" data-release-pre-link>${icon("flask")}<span>${isEn ? "Download Preview APK" : "下载测试版 APK"}</span></a>
+              <a class="text-link" href="${escapeHtml(pre?.htmlUrl || RELEASES_URL)}" target="_blank" rel="noopener noreferrer" data-release-pre-page>${isEn ? "Release Notes" : "查看详情"}${icon("arrow-up-right")}</a>
+            </div>
+          </div>
 
           <aside class="callout callout--important">
             <div class="callout__title">${icon("flash")}<span>${isEn ? "Migrating from Early Test-Signed Builds" : "早期临时签名包迁移说明"}</span></div>
