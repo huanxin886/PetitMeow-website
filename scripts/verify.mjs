@@ -354,15 +354,62 @@ async function run() {
     assert.ok(robots.includes("Sitemap: https://petitmeow.cn/sitemap.xml"));
   });
 
-  await checkAsync("GitHub Actions deploy.yml safety & production environment check", async () => {
+  await checkAsync("Single-source README/Contributors pages & zero stale hardcoding", async () => {
+    for (const rel of [
+      path.join("docs", "readme", "index.html"),
+      path.join("en", "docs", "readme", "index.html"),
+      path.join("docs", "contributors", "index.html"),
+      path.join("en", "docs", "contributors", "index.html"),
+    ]) {
+      const html = await readFile(path.join(DIST, rel), "utf8");
+      assert.equal(
+        /&lt;(?:div\s+align|details|summary|table|tr|td|picture)\b/i.test(html),
+        false,
+        `${rel} leaked escaped raw HTML tag`,
+      );
+      if (rel.includes("readme")) {
+        assert.ok(html.includes('<details class="doc-details"'), `${rel} missing safe <details>`);
+      }
+    }
+
+    for (const ownedRel of [
+      "index.html",
+      path.join("en", "index.html"),
+      path.join("download", "index.html"),
+      path.join("en", "download", "index.html"),
+      path.join("guide", "index.html"),
+      path.join("en", "guide", "index.html"),
+      path.join("docs", "index.html"),
+      path.join("en", "docs", "index.html"),
+    ]) {
+      const html = await readFile(path.join(DIST, ownedRel), "utf8");
+      assert.equal(html.includes("fish_n_640"), false, `${ownedRel} still contains stale fish_n_640`);
+    }
+  });
+
+  await checkAsync("GitHub Actions deploy.yml safety, schedule & dual-check audit", async () => {
     const yml = await readFile(path.join(ROOT, ".github", "workflows", "deploy.yml"), "utf8");
     const badIf = yml
       .split(/\r?\n/)
       .filter((line) => /^\s*if\s*:/.test(line) && line.includes("secrets."));
     assert.deepEqual(badIf, [], `Forbidden secrets.* in if:: ${badIf.join("; ")}`);
     assert.ok(yml.includes("environment: production"), "deploy.yml must isolate production environment");
-    assert.ok(yml.includes("build-and-verify:"));
-    assert.ok(yml.includes("persist-credentials: false"));
+    assert.ok(yml.includes("schedule:"), "deploy.yml must include daily schedule trigger");
+    assert.ok(yml.includes('cron: "17 20 * * *"'), "deploy.yml must schedule UTC 20:17 (Beijing 04:17)");
+    assert.ok(yml.includes("force_deploy:"), "deploy.yml must expose workflow_dispatch force_deploy input");
+    assert.ok(yml.includes("check-upstream:"), "deploy.yml must include check-upstream job");
+    assert.ok(yml.includes("build-and-verify:"), "deploy.yml must include build-and-verify job");
+    assert.ok(yml.includes("persist-credentials: false"), "deploy.yml must disable credential persistence");
+    for (const reqPath of [
+      "README.md",
+      "README.en.md",
+      "CONTRIBUTORS.md",
+      "app/src/main/assets/contributors.json",
+      "resource/interface.json",
+      "resource/manifest.json",
+    ]) {
+      assert.ok(yml.includes(reqPath), `deploy.yml sparse-checkout missing ${reqPath}`);
+    }
   });
 
   // 8. Cloudflare Build Output v1 与 Worker 单测

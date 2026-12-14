@@ -6,7 +6,8 @@
   "description": "Official website, download guide, interactive onboarding, and bilingual documentation for PetitMeow (星布喵).",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/verify.mjs",
+    "test": "node scripts/verify.mjs && node --test tests/*.test.mjs",
+    "test:unit": "node --test tests/*.test.mjs",
     "preview": "node scripts/preview.mjs",
     "deploy": "npm run build && npx cf deploy --prebuilt --mode production"
   },

@@ -5,18 +5,83 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    # Daily at UTC 20:17 (Beijing 04:17, after upstream nightly-preview completes)
+    - cron: "17 20 * * *"
   workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: "Force build and deploy even when upstream docs and releases are unchanged"
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [upstream-updated]
 
 concurrency:
   group: website-deploy-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  build-and-verify:
+  check-upstream:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+      should_deploy: ${{ steps.check.outputs.should_deploy }}
+      docs_changed: ${{ steps.check.outputs.docs_changed }}
+      release_changed: ${{ steps.check.outputs.release_changed }}
+      docs_fingerprint: ${{ steps.check.outputs.docs_fingerprint }}
+      releases_fingerprint: ${{ steps.check.outputs.releases_fingerprint }}
+      upstream_commit: ${{ steps.check.outputs.upstream_commit }}
+      reason: ${{ steps.check.outputs.reason }}
+    steps:
+      - name: Checkout website repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Sparse-checkout upstream PetitMeow tracked docs and metadata
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: huanxin886/PetitMeow
+          path: .upstream/PetitMeow
+          persist-credentials: false
+          sparse-checkout: |
+            README.md
+            README.en.md
+            BUILDING.md
+            BUILDING.en.md
+            CHANGELOG.md
+            CHANGELOG.en.md
+            CONTRIBUTORS.md
+            THIRD_PARTY_NOTICES.md
+            docs
+            app/src/main/assets/contributors.json
+            resource/interface.json
+            resource/manifest.json
+            resource/resource/icon.png
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Check upstream docs and release fingerprints
+        id: check
+        env:
+          PETITMEOW_SOURCE_DIR: .upstream/PetitMeow
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FORCE_DEPLOY: ${{ inputs.force_deploy }}
+        run: node scripts/check-upstream-sync.mjs
+
+  build-and-verify:
+    needs: check-upstream
+    if: ${{ needs.check-upstream.outputs.should_build == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout website repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -30,11 +95,18 @@ jobs:
           path: .upstream/PetitMeow
           persist-credentials: false
           sparse-checkout: |
+            README.md
+            README.en.md
             BUILDING.md
             BUILDING.en.md
             CHANGELOG.md
             CHANGELOG.en.md
+            CONTRIBUTORS.md
+            THIRD_PARTY_NOTICES.md
             docs
+            app/src/main/assets/contributors.json
+            resource/interface.json
+            resource/manifest.json
             resource/resource/icon.png
 
       - name: Setup Node.js
@@ -50,9 +122,12 @@ jobs:
         env:
           PETITMEOW_SOURCE_DIR: .upstream/PetitMeow
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_COMMIT: ${{ needs.check-upstream.outputs.upstream_commit }}
         run: npm run build
 
-      - name: Verify generated site & 4px grid
+      - name: Verify generated site, 4px grid & unit tests
+        env:
+          PETITMEOW_SOURCE_DIR: .upstream/PetitMeow
         run: npm test
 
       - name: Dry-run Cloudflare Workers prebuilt deploy
@@ -66,10 +141,11 @@ jobs:
           retention-days: 1
 
   deploy:
-    needs: build-and-verify
+    needs: [check-upstream, build-and-verify]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: production
-    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    if: ${{ needs.check-upstream.outputs.should_deploy == 'true' && github.ref == 'refs/heads/main' }}
     steps:
       - name: Checkout website repository (config & lockfile only)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

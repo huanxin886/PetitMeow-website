@@ -1,0 +1,488 @@
+/**
+ * 官网单源同步引擎、安全 Markdown/贡献者渲染、双通道版本指纹与每日 CI 检测自动化单测（node --test）。
+ */
+
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  buildStepSummaryMarkdown,
+  evaluateSyncDecision,
+  fetchLiveSyncState,
+  formatGithubOutputs,
+  parseLiveSyncState,
+} from "../scripts/check-upstream-sync.mjs";
+import {
+  compileMarkdown,
+  renderContributorsArticle,
+  renderContributorsWallHtml,
+} from "../scripts/lib/markdown.mjs";
+import {
+  computeReleasesFingerprint,
+  fetchPaginatedReleases,
+  normalizeReleases,
+} from "../scripts/lib/releases.mjs";
+import {
+  TRACKED_UPSTREAM_PATHS,
+  computeDocsFingerprint,
+  loadUpstreamMeta,
+  resolveUpstreamSourceDir,
+} from "../scripts/lib/upstream-meta.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+
+async function exists(p) {
+  try {
+    await stat(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe("upstream-meta: single-source derivation & fingerprint", () => {
+  it("parses real upstream PetitMeow-Next checkout accurately with zero fish_n_640 residue", async () => {
+    const nextDir = path.resolve(ROOT, "..", "PetitMeow-Next");
+    const upstreamDir = (await exists(path.join(nextDir, "resource", "interface.json")))
+      ? nextDir
+      : await resolveUpstreamSourceDir(ROOT);
+
+    const meta = await loadUpstreamMeta(upstreamDir);
+    assert.ok(meta.taskCount > 0, "taskCount must be positive");
+    assert.ok(meta.presetCount > 0, "presetCount must be positive");
+    assert.ok(meta.optionCount > 0, "optionCount must be positive");
+    assert.ok(meta.mcpToolCount > 0, "mcpToolCount must be positive");
+    assert.ok(meta.contributors.stats.total > 0, "contributors list must not be empty");
+
+    for (const c of meta.contributors.list) {
+      assert.match(c.htmlUrl, /^https:\/\/github\.com\/[A-Za-z0-9-]+$/);
+      assert.match(c.avatarUrl, /^https:\/\/avatars\.githubusercontent\.com\//);
+    }
+
+    // 在真实本地 PetitMeow-Next 目录（含 capability/ 源码与最新 manifest.json）下做精确断言
+    const isPetitMeowNext = await exists(
+      path.join(upstreamDir, "app", "src", "main", "java", "com", "aliothmoon", "maafw", "capability"),
+    );
+    if (isPetitMeowNext && meta.version === "0.3.5-beta.2") {
+      assert.equal(meta.taskCount, 30);
+      assert.equal(meta.groupCount, 6);
+      assert.equal(meta.presetCount, 8);
+      assert.equal(meta.optionCount, 184);
+      assert.equal(meta.mcpToolCount, 62);
+      assert.equal(meta.mcpResourceCount, 6);
+      assert.equal(meta.anchorCount, 51);
+      assert.equal(meta.templateCount, 37);
+
+      const modelNames = meta.models.map((m) => m.fileName);
+      assert.ok(modelNames.includes("fish_det.onnx"), "must include fish_det.onnx");
+      assert.ok(modelNames.includes("fish_det_int8.onnx"), "must include fish_det_int8.onnx");
+      assert.ok(modelNames.includes("coastal_seg.onnx"), "must include coastal_seg.onnx");
+      assert.ok(modelNames.includes("reticle_cls.onnx"), "must include reticle_cls.onnx");
+      assert.equal(
+        modelNames.some((n) => n.includes("fish_n_640")),
+        false,
+        "must not contain removed fish_n_640",
+      );
+    }
+
+    const fp = await computeDocsFingerprint(upstreamDir);
+    assert.match(fp.docsFingerprint, /^[a-f0-9]{64}$/);
+    assert.ok(fp.fileCount >= 10);
+    assert.equal(
+      Object.keys(fp.trackedFiles).some((k) => k.startsWith("docs/arch/") || k.includes("/audit/")),
+      false,
+      "docsFingerprint must exclude local-only docs/arch and audit dirs",
+    );
+  });
+
+  it("computeDocsFingerprint is sensitive to tracked edits, ignores docs/arch, and normalizes CRLF/LF", async () => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "pm-docs-fp-"));
+    try {
+      await mkdir(path.join(tmp, "docs", "zh", "user"), { recursive: true });
+      await mkdir(path.join(tmp, "docs", "arch"), { recursive: true });
+      await writeFile(path.join(tmp, "README.md"), "# Hello\nLine 2\n", "utf8");
+      await writeFile(path.join(tmp, "docs", "zh", "user", "manual.md"), "# Manual\n", "utf8");
+      await writeFile(path.join(tmp, "docs", "arch", "private.md"), "secret-arch-v1\n", "utf8");
+
+      const fp1 = await computeDocsFingerprint(tmp);
+
+      // 更改私有 docs/arch 文件不应影响 docsFingerprint
+      await writeFile(path.join(tmp, "docs", "arch", "private.md"), "secret-arch-v2\n", "utf8");
+      const fpAfterArch = await computeDocsFingerprint(tmp);
+      assert.equal(fpAfterArch.docsFingerprint, fp1.docsFingerprint);
+
+      // CRLF 与 LF 换行符应得出完全相同的指纹
+      await writeFile(path.join(tmp, "README.md"), "# Hello\r\nLine 2\r\n", "utf8");
+      const fpCrlf = await computeDocsFingerprint(tmp);
+      assert.equal(fpCrlf.docsFingerprint, fp1.docsFingerprint);
+
+      // 更改受跟踪文档必须改变指纹
+      await writeFile(path.join(tmp, "README.md"), "# Hello\nLine 2 updated\n", "utf8");
+      const fpEdited = await computeDocsFingerprint(tmp);
+      assert.notEqual(fpEdited.docsFingerprint, fp1.docsFingerprint);
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("markdown: safe <details>, contributors wall & XSS defense", () => {
+  const sampleContributors = {
+    schemaVersion: 1,
+    generatedAt: "2026-12-14T00:00:00Z",
+    stats: { total: 2, petitmeow: 1, upstream: 2, both: 1 },
+    list: [
+      {
+        login: "huanxin886",
+        htmlUrl: "https://github.com/huanxin886",
+        avatarUrl: "https://avatars.githubusercontent.com/u/318361438?v=4&s=128",
+        petitmeowCommits: 120,
+        upstreamCommits: 6,
+        totalCommits: 126,
+        sources: ["petitmeow", "upstream"],
+      },
+      {
+        // 恶意条目：非 GitHub 头像与 javascript: 主页，应被白名单拦截
+        login: "evil-user",
+        htmlUrl: "javascript:alert(1)",
+        avatarUrl: "https://evil.example/avatar.png",
+        petitmeowCommits: 1,
+        upstreamCommits: 0,
+        totalCommits: 1,
+        sources: ["petitmeow"],
+      },
+    ],
+  };
+
+  it("renders paired <details> safely while blocking attribute XSS and summary HTML injection", () => {
+    const md = [
+      "<div align=\"center\">",
+      "",
+      "<img src=\"resource/resource/icon.png\" alt=\"PetitMeow\" width=\"180\" height=\"180\" />",
+      "",
+      "# 星布喵 (PetitMeow)",
+      "",
+      "</div>",
+      "",
+      "<details>",
+      "<summary>展开任务表 <img src=x onerror=alert(1)></summary>",
+      "",
+      "| # | Task |",
+      "| ---: | :--- |",
+      "| 1 | `PetitStartApp` |",
+      "",
+      "</details>",
+      "",
+      "<details ontoggle=\"alert(9)\">",
+      "<summary>Evil Attr</summary>",
+      "body",
+      "</details>",
+      "",
+      "<!-- CONTRIBUTORS:START -->",
+      "<table><tr><td>raw-table-must-not-escape</td></tr></table>",
+      "<!-- CONTRIBUTORS:END -->",
+      "",
+      "<a href=\"https://www.star-history.com/#huanxin886/PetitMeow&Date\">",
+      " <picture>",
+      "   <img alt=\"Star History Chart\" src=\"https://api.star-history.com/svg?repos=huanxin886/PetitMeow&type=Date\" />",
+      " </picture>",
+      "</a>",
+    ].join("\n");
+
+    const { html } = compileMarkdown(md, {
+      sourceRelPath: "README.md",
+      lang: "zh",
+      pageUrl: "/docs/readme/",
+      pageTitle: "README",
+      contributors: sampleContributors,
+    });
+
+    assert.ok(html.includes('<details class="doc-details">'), "must render safe <details>");
+    assert.ok(html.includes("<table><thead>"), "must render inner Markdown table");
+    assert.equal(html.includes("<img src=x"), false, "summary HTML must be escaped");
+    assert.equal(html.includes('ontoggle="alert(9)"'), false, "dangerous details attr must be escaped");
+    assert.equal(html.includes("&lt;div align"), false, "top <div align=center> must be stripped");
+    assert.equal(html.includes("&lt;picture"), false, "Star History <picture> must be converted");
+    assert.ok(html.includes('src="/assets/icon.png"'), "icon.png must rewrite to /assets/icon.png");
+    assert.ok(html.includes("contributors-grid"), "CONTRIBUTORS block must render avatar wall");
+    assert.ok(html.includes("huanxin886"), "valid contributor must appear");
+    assert.equal(html.includes("evil.example"), false, "non-GitHub avatar host must be rejected");
+    assert.equal(html.includes("raw-table-must-not-escape"), false, "raw HTML table inside block must be replaced");
+  });
+
+  it("renders Contributors article and avatar wall with strict URL allowlist", () => {
+    const wall = renderContributorsWallHtml(sampleContributors, { lang: "en" });
+    assert.ok(wall.includes("https://avatars.githubusercontent.com/u/318361438"));
+    assert.equal(wall.includes("evil-user"), false);
+
+    const article = renderContributorsArticle({
+      contributors: sampleContributors,
+      lang: "zh",
+      pageUrl: "/docs/contributors/",
+      pageTitle: "贡献者名单",
+    });
+    assert.ok(article.toc.length >= 2);
+    assert.ok(article.html.includes("contributors-stats"));
+    assert.ok(article.html.includes("huanxin886"));
+    assert.equal(article.html.includes("javascript:"), false);
+  });
+});
+
+describe("releases: dual-channel selection, pagination & fingerprint noise filtering", () => {
+  const mkRelease = (tag, prerelease, publishedAt, extraAssets = []) => ({
+    tag_name: tag,
+    name: `PetitMeow ${tag}`,
+    prerelease,
+    draft: false,
+    published_at: publishedAt,
+    html_url: `https://github.com/huanxin886/PetitMeow/releases/tag/${tag}`,
+    assets: [
+      {
+        name: `PetitMeow-${tag.replace(/^v/, "")}-arm64-v8a.apk`,
+        browser_download_url: `https://github.com/huanxin886/PetitMeow/releases/download/${tag}/PetitMeow-${tag.replace(/^v/, "")}-arm64-v8a.apk`,
+        size: 80000000,
+        digest: `sha256:${"a".repeat(64)}`,
+      },
+      ...extraAssets,
+    ],
+  });
+
+  it("tracks latestStable and latestPrerelease separately and ignores star/fetchedAt noise in fingerprint", () => {
+    const rawList = [
+      mkRelease("v0.3.5-beta.2", true, "2026-12-13T05:59:39Z"),
+      mkRelease("v0.3.4", false, "2026-12-11T00:06:50Z", [
+        {
+          name: "PetitMeow-0.3.4-universal.apk",
+          browser_download_url:
+            "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/PetitMeow-0.3.4-universal.apk",
+          size: 110000000,
+          digest: `sha256:${"b".repeat(64)}`,
+        },
+        {
+          name: "PetitMeow-0.3.4-x86_64.apk",
+          browser_download_url:
+            "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/PetitMeow-0.3.4-x86_64.apk",
+          size: 90000000,
+          digest: `sha256:${"c".repeat(64)}`,
+        },
+      ]),
+    ];
+
+    const snap1 = normalizeReleases(rawList, { stargazers_count: 15, forks_count: 2 });
+    const snap2 = normalizeReleases(rawList, { stargazers_count: 999, forks_count: 88 });
+    snap2.fetchedAt = "2099-01-01T00:00:00.000Z";
+
+    assert.equal(snap1.latest.tag, "v0.3.4");
+    assert.equal(snap1.latestStable.tag, "v0.3.4");
+    assert.equal(snap1.latestPrerelease.tag, "v0.3.5-beta.2");
+    assert.equal(snap1.latest.apkUniversal.name, "PetitMeow-0.3.4-universal.apk");
+    assert.equal(snap1.latest.apkX86_64.name, "PetitMeow-0.3.4-x86_64.apk");
+
+    // 仅 Star/Fork/时间变化时 releasesFingerprint 必须完全一致
+    assert.equal(
+      computeReleasesFingerprint(snap1),
+      computeReleasesFingerprint(snap2),
+      "releasesFingerprint must ignore stars, forks, and fetchedAt",
+    );
+
+    // 预发布版本号升级必须改变 releasesFingerprint
+    const rawListBumped = [
+      mkRelease("v0.3.5-beta.3", true, "2026-12-14T06:00:00Z"),
+      rawList[1],
+    ];
+    const snap3 = normalizeReleases(rawListBumped, { stargazers_count: 15 });
+    assert.notEqual(
+      computeReleasesFingerprint(snap1),
+      computeReleasesFingerprint(snap3),
+      "prerelease bump must change releasesFingerprint",
+    );
+  });
+
+  it("paginates past 30 prereleases and falls back to /releases/latest to find stable", async () => {
+    const page1 = Array.from({ length: 30 }, (_, idx) =>
+      mkRelease(`v0.3.5-preview.${idx}`, true, `2026-12-14T00:${String(idx).padStart(2, "0")}:00Z`),
+    );
+    const stableFallback = mkRelease("v0.3.4", false, "2026-12-11T00:06:50Z");
+
+    const calledUrls = [];
+    const mockFetch = async (url) => {
+      calledUrls.push(String(url));
+      if (String(url).includes("page=1")) {
+        return new Response(JSON.stringify(page1), { status: 200 });
+      }
+      if (String(url).includes("page=2")) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (String(url).endsWith("/releases/latest")) {
+        return new Response(JSON.stringify(stableFallback), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const list = await fetchPaginatedReleases({}, mockFetch);
+    const norm = normalizeReleases(list, null);
+    assert.equal(norm.latestStable.tag, "v0.3.4");
+    assert.equal(norm.latestPrerelease.tag, "v0.3.5-preview.0");
+    assert.ok(calledUrls.some((u) => u.endsWith("/releases/latest")));
+  });
+});
+
+describe("check-upstream-sync: decision matrix & live state fetching", () => {
+  const baseState = {
+    upstreamCommit: "1".repeat(40),
+    docsFingerprint: "a".repeat(64),
+    trackedFileCount: 30,
+    manifestVersion: "0.3.5-beta.2",
+    latestStableTag: "v0.3.4",
+    latestPrereleaseTag: "v0.3.5-beta.2",
+    releasesFingerprint: "b".repeat(64),
+    websiteCommit: "2".repeat(40),
+  };
+
+  it("skips when docs and releases fingerprints match (e.g. only Stars/time changed)", () => {
+    const decision = evaluateSyncDecision({
+      eventName: "schedule",
+      forceDeploy: false,
+      currentState: baseState,
+      liveResult: { status: 200, state: { ...baseState }, error: null },
+      websiteCommit: baseState.websiteCommit,
+    });
+    assert.equal(decision.shouldBuild, false);
+    assert.equal(decision.shouldDeploy, false);
+    assert.equal(decision.reason, "up_to_date");
+  });
+
+  it("triggers build & deploy when docsFingerprint changes", () => {
+    const decision = evaluateSyncDecision({
+      eventName: "schedule",
+      currentState: { ...baseState, docsFingerprint: "f".repeat(64) },
+      liveResult: { status: 200, state: { ...baseState }, error: null },
+      websiteCommit: baseState.websiteCommit,
+    });
+    assert.equal(decision.shouldBuild, true);
+    assert.equal(decision.shouldDeploy, true);
+    assert.equal(decision.docsChanged, true);
+    assert.equal(decision.releaseChanged, false);
+    assert.equal(decision.reason, "docs_updated");
+  });
+
+  it("triggers build & deploy when releasesFingerprint changes (new stable or prerelease tag)", () => {
+    const decision = evaluateSyncDecision({
+      eventName: "schedule",
+      currentState: {
+        ...baseState,
+        latestPrereleaseTag: "v0.3.5-beta.3",
+        releasesFingerprint: "e".repeat(64),
+      },
+      liveResult: { status: 200, state: { ...baseState }, error: null },
+      websiteCommit: baseState.websiteCommit,
+    });
+    assert.equal(decision.shouldBuild, true);
+    assert.equal(decision.shouldDeploy, true);
+    assert.equal(decision.docsChanged, false);
+    assert.equal(decision.releaseChanged, true);
+    assert.equal(decision.reason, "releases_updated");
+  });
+
+  it("triggers initial sync when remote /sync-state.json returns 404", () => {
+    const decision = evaluateSyncDecision({
+      eventName: "schedule",
+      currentState: baseState,
+      liveResult: { status: 404, state: null, error: null },
+      websiteCommit: baseState.websiteCommit,
+    });
+    assert.equal(decision.shouldBuild, true);
+    assert.equal(decision.shouldDeploy, true);
+    assert.equal(decision.reason, "initial_sync_missing_live_state");
+  });
+
+  it("skips conservatively on transient 503 unless failOpen or forceDeploy is enabled", () => {
+    const skipped = evaluateSyncDecision({
+      eventName: "schedule",
+      currentState: baseState,
+      liveResult: { status: 503, state: null, error: "http_503" },
+      websiteCommit: baseState.websiteCommit,
+    });
+    assert.equal(skipped.shouldBuild, false);
+    assert.equal(skipped.reason, "live_state_unreachable_skip");
+
+    const forced = evaluateSyncDecision({
+      eventName: "workflow_dispatch",
+      forceDeploy: true,
+      currentState: baseState,
+      liveResult: { status: 503, state: null, error: "http_503" },
+      websiteCommit: baseState.websiteCommit,
+    });
+    assert.equal(forced.shouldBuild, true);
+    assert.equal(forced.shouldDeploy, true);
+    assert.equal(forced.reason, "force_deploy");
+
+    const pr = evaluateSyncDecision({
+      eventName: "pull_request",
+      currentState: baseState,
+      liveResult: { status: 200, state: { ...baseState }, error: null },
+    });
+    assert.equal(pr.shouldBuild, true);
+    assert.equal(pr.shouldDeploy, false);
+  });
+
+  it("validates live state JSON schema, fetches 404/200 cleanly, and formats CI outputs", async () => {
+    assert.equal(parseLiveSyncState({ docsFingerprint: "not-a-hash" }), null);
+
+    let calls = 0;
+    const res404 = await fetchLiveSyncState("https://petitmeow.cn/sync-state.json", {
+      retries: 2,
+      fetchImpl: async () => {
+        calls++;
+        return new Response("Not Found", { status: 404 });
+      },
+    });
+    assert.equal(res404.status, 404);
+    assert.equal(calls, 1, "404 must not trigger retries");
+
+    const res200 = await fetchLiveSyncState("https://petitmeow.cn/sync-state.json", {
+      runId: "42",
+      fetchImpl: async (url) => {
+        assert.ok(String(url).includes("nocache=42"));
+        return new Response(JSON.stringify(baseState), { status: 200 });
+      },
+    });
+    assert.equal(res200.status, 200);
+    assert.equal(res200.state.docsFingerprint, baseState.docsFingerprint);
+
+    const decision = evaluateSyncDecision({
+      eventName: "schedule",
+      currentState: baseState,
+      liveResult: res200,
+      websiteCommit: baseState.websiteCommit,
+    });
+    const out = formatGithubOutputs(decision, baseState);
+    assert.ok(out.includes("should_build=false"));
+    assert.ok(out.includes("should_deploy=false"));
+    const md = buildStepSummaryMarkdown({
+      eventName: "schedule",
+      currentState: baseState,
+      liveResult: res200,
+      decision,
+    });
+    assert.ok(md.includes("SKIPPED (UP TO DATE)"));
+  });
+
+  it("keeps deploy.yml sparse-checkout strictly aligned with TRACKED_UPSTREAM_PATHS", async () => {
+    const yml = await readFile(path.join(ROOT, ".github", "workflows", "deploy.yml"), "utf8");
+    const blocks = [...yml.matchAll(/sparse-checkout:\s*\|\r?\n((?:[ \t]+[^\r\n]+\r?\n?)+)/g)];
+    assert.equal(blocks.length, 2, "deploy.yml must have sparse-checkout in both check-upstream and build-and-verify");
+    for (const m of blocks) {
+      const paths = m[1]
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      assert.deepEqual(paths, TRACKED_UPSTREAM_PATHS);
+    }
+  });
+});
