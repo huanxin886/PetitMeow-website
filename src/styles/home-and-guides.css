@@ -74,6 +74,18 @@
   background: var(--pastel-sky);
   color: var(--pastel-sky-ink);
 }
+.pastel-tag--butter {
+  background: var(--pastel-butter);
+  color: var(--pastel-butter-ink);
+}
+.pastel-tag--blush {
+  background: var(--pastel-blush);
+  color: var(--pastel-blush-ink);
+}
+.pastel-tag--muted {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
 
 .pastel-icon {
   width: 40px;

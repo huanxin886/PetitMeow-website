@@ -25,7 +25,9 @@ import {
   computeReleasesFingerprint,
   fetchPaginatedReleases,
   normalizeReleases,
+  pickReleaseAssets,
 } from "../scripts/lib/releases.mjs";
+import { renderDownloadPage } from "../src/templates/download.mjs";
 import {
   TRACKED_UPSTREAM_PATHS,
   computeDocsFingerprint,
@@ -336,6 +338,117 @@ describe("releases: dual-channel selection, pagination & fingerprint noise filte
     assert.equal(norm.latestPrerelease.tag, "v0.3.5-preview.0");
     assert.ok(calledUrls.some((u) => u.endsWith("/releases/latest")));
   });
+
+  it("parses all 3 ABI APKs, pi.zip / pi-nomodels.zip & checksums, and hides older prereleases once stable ships", () => {
+    const pickedAlt = pickReleaseAssets([
+      {
+        name: "PetitMeow-0.4.0-arm64-v8a.apk",
+        browser_download_url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.0/PetitMeow-0.4.0-arm64-v8a.apk",
+        size: 120000000,
+      },
+      {
+        name: "PetitMeow-0.4.0-x86_64.apk",
+        browser_download_url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.0/PetitMeow-0.4.0-x86_64.apk",
+        size: 125000000,
+      },
+      {
+        name: "PetitMeow-0.4.0.apk",
+        browser_download_url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.0/PetitMeow-0.4.0.apk",
+        size: 150000000,
+      },
+      {
+        name: "pi.zip",
+        browser_download_url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.0/pi.zip",
+        size: 85000000,
+      },
+      {
+        name: "pi-nomodels.zip",
+        browser_download_url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.0/pi-nomodels.zip",
+        size: 1700000,
+      },
+      {
+        name: "checksums.txt",
+        browser_download_url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.0/checksums.txt",
+        size: 400,
+      },
+    ]);
+    assert.equal(pickedAlt.apk?.name, "PetitMeow-0.4.0-arm64-v8a.apk");
+    assert.equal(pickedAlt.apkX86_64?.name, "PetitMeow-0.4.0-x86_64.apk");
+    assert.equal(pickedAlt.apkUniversal?.name, "PetitMeow-0.4.0.apk");
+    assert.equal(pickedAlt.resourceFull?.name, "pi.zip");
+    assert.equal(pickedAlt.resourceLite?.name, "pi-nomodels.zip");
+    assert.ok(pickedAlt.shaSumsUrl?.endsWith("/checksums.txt"));
+
+    // 正式版 v0.3.5 发布时间晚于 v0.3.5-beta.2 时，不应把旧 beta 标为 latestPrerelease
+    const newerStable = normalizeReleases(
+      [
+        mkRelease("v0.3.5", false, "2026-12-14T14:21:44Z"),
+        mkRelease("v0.3.5-beta.2", true, "2026-12-13T05:59:39Z"),
+      ],
+      null,
+    );
+    assert.equal(newerStable.latest.tag, "v0.3.5");
+    assert.equal(newerStable.latestStable.tag, "v0.3.5");
+    assert.equal(newerStable.latestPrerelease, null);
+  });
+});
+
+describe("download template: bilingual 3-ABI guide rendering & XSS protection", () => {
+  it("renders all 3 ABI cards, 32-bit notice, hardware tiers, channels & FAQ in both zh and en", () => {
+    const sampleRelease = {
+      stars: 44,
+      latest: {
+        tag: "v0.3.5",
+        name: "PetitMeow v0.3.5",
+        prerelease: false,
+        publishedAt: "2026-12-14T14:21:44Z",
+        htmlUrl: "https://github.com/huanxin886/PetitMeow/releases/tag/v0.3.5",
+        apk: {
+          name: "PetitMeow-0.3.5-arm64-v8a.apk",
+          url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5/PetitMeow-0.3.5-arm64-v8a.apk",
+          size: 126088122,
+          sha256: "e".repeat(64),
+        },
+        apkX86_64: {
+          name: "PetitMeow-0.3.5-x86_64.apk",
+          url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5/PetitMeow-0.3.5-x86_64.apk",
+          size: 129543863,
+          sha256: "c".repeat(64),
+        },
+        apkUniversal: {
+          name: "PetitMeow-0.3.5-universal.apk",
+          url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5/PetitMeow-0.3.5-universal.apk",
+          size: 152380360,
+          sha256: "7".repeat(64),
+        },
+        resourceFull: {
+          name: "petitmeow-resource-v0.3.5-beta.2.zip",
+          url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5/petitmeow-resource-v0.3.5-beta.2.zip",
+          size: 88622583,
+        },
+        resourceLite: {
+          name: "petitmeow-resource-v0.3.5-beta.2-lite.zip",
+          url: "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5/petitmeow-resource-v0.3.5-beta.2-lite.zip",
+          size: 1797945,
+        },
+        shaSumsUrl: "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.5/SHA256SUMS.txt",
+      },
+      latestPrerelease: null,
+      history: [],
+    };
+
+    for (const lang of ["zh", "en"]) {
+      const html = renderDownloadPage({ lang, release: sampleRelease, spriteSvg: "" });
+      assert.ok(html.includes("PetitMeow-0.3.5-arm64-v8a.apk"), `${lang} missing arm64 APK`);
+      assert.ok(html.includes("PetitMeow-0.3.5-x86_64.apk"), `${lang} missing x86_64 APK`);
+      assert.ok(html.includes("PetitMeow-0.3.5-universal.apk"), `${lang} missing universal APK`);
+      assert.ok(html.includes("armeabi-v7a"), `${lang} missing 32-bit unsupported note`);
+      assert.ok(html.includes("INSTALL_FAILED_NO_MATCHING_ABIS"), `${lang} missing ABI error FAQ`);
+      assert.ok(html.includes("e".repeat(64)), `${lang} missing arm64 sha256`);
+      assert.ok(html.includes("c".repeat(64)), `${lang} missing x86_64 sha256`);
+      assert.ok(html.includes("7".repeat(64)), `${lang} missing universal sha256`);
+    }
+  });
 });
 
 describe("check-upstream-sync: decision matrix & live state fetching", () => {
@@ -479,8 +592,9 @@ describe("check-upstream-sync: decision matrix & live state fetching", () => {
     assert.ok(md.includes("SKIPPED (UP TO DATE)"));
   });
 
-  it("keeps deploy.yml sparse-checkout strictly aligned with TRACKED_UPSTREAM_PATHS", async () => {
+  it("keeps deploy.yml sparse-checkout strictly aligned with TRACKED_UPSTREAM_PATHS and schedules hourly sync", async () => {
     const yml = await readFile(path.join(ROOT, ".github", "workflows", "deploy.yml"), "utf8");
+    assert.ok(yml.includes('cron: "17 * * * *"'), "deploy.yml must check upstream hourly");
     const blocks = [...yml.matchAll(/sparse-checkout:\s*\|\r?\n((?:[ \t]+[^\r\n]+\r?\n?)+)/g)];
     assert.equal(blocks.length, 2, "deploy.yml must have sparse-checkout in both check-upstream and build-and-verify");
     for (const m of blocks) {

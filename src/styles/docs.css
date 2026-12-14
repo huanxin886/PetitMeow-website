@@ -567,6 +567,11 @@
   .art-figure--hero-cozy {
     width: 192px;
   }
+  .abi-grid,
+  .abi-quick-strip,
+  .dl-mode-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {

@@ -58,7 +58,11 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  if (pathname === "/api/github-live.json" || pathname === "/api/latest-release.json") {
+  if (
+    pathname === "/api/github-live.json" ||
+    pathname === "/api/latest-release.json" ||
+    pathname === "/api/releases"
+  ) {
     pathname = "/release.json";
   }
 

@@ -110,9 +110,10 @@ async function assembleStylesAndScripts() {
     "chrome.css",
     "hero-and-preview.css",
     "home-and-guides.css",
+    "download.css",
     "docs.css",
   ];
-  const jsParts = ["core-ui.js", "stage-and-data.js"];
+  const jsParts = ["core-ui.js", "stage-and-data.js", "release-sync.js"];
   const [cssChunks, jsChunks] = await Promise.all([
     Promise.all(cssParts.map((name) => readFile(path.join(ROOT, "src", "styles", name), "utf8"))),
     Promise.all(jsParts.map((name) => readFile(path.join(ROOT, "src", "js", name), "utf8"))),
@@ -244,13 +245,13 @@ async function build() {
     // 将功能引导页纳入全局搜索，方便搜索“下载/签名/后端/向导”
     searchIndex[lang].push(
       {
-        title: lang === "en" ? "Download & RSA-4096 Verification Guide" : "下载引导与 RSA-4096 签名校验",
+        title: lang === "en" ? "Download, ABI Selection (arm64-v8a / x86_64 / universal) & Verification" : "下载引导、三架构选型（arm64-v8a / x86_64 / universal）与校验",
         pageTitle: lang === "en" ? "Download" : "下载引导",
         url: downloadRoute,
         excerpt:
           lang === "en"
-            ? "arm64-v8a APK direct link, Mirror酱 fast CDN download & CDK, official release signing fingerprint, offline resource packs, Shizuku, SHA-256 verification."
-            : "arm64-v8a 主程序 APK、Mirror酱高速下载与 CDK 加速、持久化签名公钥 SHA-256 指纹、离线资源包选型、Shizuku 与本地哈希校验命令。",
+            ? "arm64-v8a phone APK, x86_64 emulator APK, universal dual-ABI APK, 32-bit unsupported, Mirror酱 CDN, hardware tiers, pi.zip / pi-nomodels.zip offline resource packs, Shizuku, SHA256SUMS, INSTALL_FAILED_NO_MATCHING_ABIS."
+            : "arm64-v8a 手机版、x86_64 模拟器版、universal 通用版三架构选型对比、不支持 32 位说明、Mirror酱高速镜像、四档硬件门槛、离线资源包 pi.zip / pi-nomodels.zip、Shizuku、SHA256SUMS 与 INSTALL_FAILED_NO_MATCHING_ABIS 排障。",
       },
       {
         title: lang === "en" ? "3-Minute Interactive Setup Guide & Checklist" : "3 分钟交互式使用引导与核对清单",

@@ -2,12 +2,13 @@
  * PetitMeow 官网 Cloudflare Worker 入口（零外部依赖单文件 ESM）。
  * 特性：
  * 1. www.petitmeow.cn -> https://petitmeow.cn 301 永久重定向；
- * 2. /api/github-live.json（兼容别名 /api/latest-release.json）：
+ * 2. /api/github-live.json（兼容别名 /api/latest-release.json、/api/releases）：
  *    - Repo API（Star/Fork/Issues）与 Releases API（per_page=30 + /releases/latest 兜底）独立 try/catch 降级；
- *    - 双通道输出 latest / latestStable 与 latestPrerelease，并支持 arm64-v8a / universal / x86_64；
+ *    - 支持可选 env.GITHUB_TOKEN 提升 GitHub API 限额，防止 Cloudflare 共享出口 IP 403 限流；
+ *    - 双通道输出 latest / latestStable 与 latestPrerelease，完整解析 arm64-v8a / x86_64 / universal、资源包与校验文件；
  *    - 模块级 in-flight Promise 并发合并，防止冷缓存雪崩；失败设 20s 退避且绝不覆盖有效快照；
- *    - 保留 stars: null 语义，不在 Repo API 失败时伪造 0；绝不缓存 apk: null 的 200 响应；
- * 3. /sync-state.json 强制 Cache-Control: no-store，保证 CI 每日检测即时读取线上最新部署指纹；
+ *    - 保留 stars: null 语义，不在 Repo API 失败时伪造 0；绝不缓存 apk: null 的 200 响应，静态降级响应强制 no-store；
+ * 3. /sync-state.json 强制 Cache-Control: no-store，保证 CI 每小时检测即时读取线上最新部署指纹；
  * 4. 其余请求转交 env.ASSETS.fetch(request)，附加安全响应头与精确分级缓存控制。
  */
 
@@ -66,14 +67,29 @@ function pickAssets(assets = []) {
   };
 
   const apk = list.find((a) => /^PetitMeow-.*-arm64-v8a\.apk$/i.test(a.name)) || null;
-  const apkUniversal = list.find((a) => /^PetitMeow-.*-universal\.apk$/i.test(a.name)) || null;
   const apkX86_64 = list.find((a) => /^PetitMeow-.*-x86_64\.apk$/i.test(a.name)) || null;
+  // 优先匹配显式 -universal.apk；兼容未来不含 ABI 标记的通用包文件名
+  const apkUniversal =
+    list.find((a) => /^PetitMeow-.*-universal\.apk$/i.test(a.name)) ||
+    list.find(
+      (a) =>
+        /^PetitMeow-.*\.apk$/i.test(a.name) &&
+        !/(?:arm64-v8a|armeabi-v7a|x86_64|x86)\.apk$/i.test(a.name),
+    ) ||
+    null;
   const resFull =
     list.find(
-      (a) => /^petitmeow-resource-v[^/]*\.zip$/i.test(a.name) && !/-lite\.zip$/i.test(a.name),
-    ) || null;
-  const resLite = list.find((a) => /^petitmeow-resource-v[^/]*-lite\.zip$/i.test(a.name)) || null;
-  const shaSums = list.find((a) => /^SHA256SUMS\.txt$/i.test(a.name)) || null;
+      (a) =>
+        /^petitmeow-resource-v[^/]*\.zip$/i.test(a.name) &&
+        !/-(?:lite|nomodels)\.zip$/i.test(a.name),
+    ) ||
+    list.find((a) => /^(?:.*-)?pi\.zip$/i.test(a.name)) ||
+    null;
+  const resLite =
+    list.find((a) => /^petitmeow-resource-v[^/]*-(?:lite|nomodels)\.zip$/i.test(a.name)) ||
+    list.find((a) => /^(?:.*-)?pi-nomodels\.zip$/i.test(a.name)) ||
+    null;
+  const shaSums = list.find((a) => /^(?:SHA256SUMS|checksums?)(?:\.txt)?$/i.test(a.name)) || null;
 
   const pack = (a) =>
     a
@@ -120,11 +136,18 @@ async function hydrateReleaseRecord(entry) {
   let fullSha = pa.resourceFull?.sha256 || null;
   let liteSha = pa.resourceLite?.sha256 || null;
 
-  if (!apkSha256 && pa.apkShaUrl) {
-    const txt = await fetchText(pa.apkShaUrl);
+  const readSingleSha = async (shaUrl) => {
+    if (!shaUrl) return null;
+    const txt = await fetchText(shaUrl);
     const m = txt && txt.match(/\b([a-f0-9]{64})\b/i);
-    if (m) apkSha256 = m[1].toLowerCase();
+    return m ? m[1].toLowerCase() : null;
+  };
+
+  if (!apkSha256 && pa.apkShaUrl) apkSha256 = await readSingleSha(pa.apkShaUrl);
+  if (!universalSha && pa.apkUniversalShaUrl) {
+    universalSha = await readSingleSha(pa.apkUniversalShaUrl);
   }
+  if (!x86Sha && pa.apkX86_64ShaUrl) x86Sha = await readSingleSha(pa.apkX86_64ShaUrl);
   const needsSums =
     !apkSha256 ||
     (pa.apkUniversal && !universalSha) ||
@@ -287,6 +310,10 @@ async function fetchCombinedLivePayload(request, env) {
     "User-Agent": "PetitMeow-Website",
     Accept: "application/vnd.github+json",
   };
+  const ghToken = typeof env?.GITHUB_TOKEN === "string" ? env.GITHUB_TOKEN.trim() : "";
+  if (ghToken) {
+    apiHeaders.Authorization = `Bearer ${ghToken}`;
+  }
 
   // Repo（Star）与 Releases 独立容错，一方失败不拖垮另一方
   const [repoStats, releaseData] = await Promise.all([
@@ -401,12 +428,14 @@ async function handleGithubLive(request, env, ctx) {
     }
   }
 
-  // 退避或全部上游失败时回退静态快照（不写入长期边缘缓存，不覆盖有效缓存）
+  // 退避或全部上游失败时回退静态快照：禁止写入边缘缓存并剥离 ETag，避免限流恢复后继续命中陈旧快照
   const fallbackReq = new Request(new URL("/release.json", request.url), { method: "GET" });
   const fallbackRes = await env.ASSETS.fetch(fallbackReq);
   const headers = new Headers(fallbackRes.headers);
+  headers.delete("ETag");
   headers.set("Content-Type", "application/json; charset=utf-8");
-  headers.set("Cache-Control", fallbackRes.status === 200 ? "public, max-age=60" : "no-store");
+  headers.set("Cache-Control", "no-store");
+  headers.set("X-PetitMeow-Release-Source", "static-fallback");
   return withSecurityHeaders(
     new Response(fallbackRes.body, { status: fallbackRes.status, headers }),
     "/api/github-live.json",
@@ -422,7 +451,11 @@ export default {
       return Response.redirect(target.toString(), 301);
     }
 
-    if (url.pathname === "/api/github-live.json" || url.pathname === "/api/latest-release.json") {
+    if (
+      url.pathname === "/api/github-live.json" ||
+      url.pathname === "/api/latest-release.json" ||
+      url.pathname === "/api/releases"
+    ) {
       return handleGithubLive(request, env, ctx);
     }
 

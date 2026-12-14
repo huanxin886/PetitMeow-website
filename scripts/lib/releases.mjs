@@ -63,15 +63,29 @@ export function pickReleaseAssets(assets = []) {
   };
 
   const apk = list.find((a) => /^PetitMeow-.*-arm64-v8a\.apk$/i.test(a.name)) || null;
-  const apkUniversal = list.find((a) => /^PetitMeow-.*-universal\.apk$/i.test(a.name)) || null;
   const apkX86_64 = list.find((a) => /^PetitMeow-.*-x86_64\.apk$/i.test(a.name)) || null;
+  // 优先匹配显式 -universal.apk；兼容未来不含 ABI 标记的通用包文件名
+  const apkUniversal =
+    list.find((a) => /^PetitMeow-.*-universal\.apk$/i.test(a.name)) ||
+    list.find(
+      (a) =>
+        /^PetitMeow-.*\.apk$/i.test(a.name) &&
+        !/(?:arm64-v8a|armeabi-v7a|x86_64|x86)\.apk$/i.test(a.name),
+    ) ||
+    null;
   const resourceFull =
     list.find(
-      (a) => /^petitmeow-resource-v[^/]*\.zip$/i.test(a.name) && !/-lite\.zip$/i.test(a.name),
-    ) || null;
+      (a) =>
+        /^petitmeow-resource-v[^/]*\.zip$/i.test(a.name) &&
+        !/-(?:lite|nomodels)\.zip$/i.test(a.name),
+    ) ||
+    list.find((a) => /^(?:.*-)?pi\.zip$/i.test(a.name)) ||
+    null;
   const resourceLite =
-    list.find((a) => /^petitmeow-resource-v[^/]*-lite\.zip$/i.test(a.name)) || null;
-  const shaSums = list.find((a) => /^SHA256SUMS\.txt$/i.test(a.name)) || null;
+    list.find((a) => /^petitmeow-resource-v[^/]*-(?:lite|nomodels)\.zip$/i.test(a.name)) ||
+    list.find((a) => /^(?:.*-)?pi-nomodels\.zip$/i.test(a.name)) ||
+    null;
+  const shaSums = list.find((a) => /^(?:SHA256SUMS|checksums?)(?:\.txt)?$/i.test(a.name)) || null;
 
   const packAsset = (a) =>
     a

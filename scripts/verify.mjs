@@ -212,6 +212,29 @@ async function run() {
     });
   }
 
+  // 3b. 中英文下载页三架构选型与完整引导专项审计
+  for (const dlRel of [path.join("download", "index.html"), path.join("en", "download", "index.html")]) {
+    await checkAsync(`Download page 3-ABI & full guide audit: ${dlRel}`, async () => {
+      const html = await readFile(path.join(DIST, dlRel), "utf8");
+      for (const marker of [
+        'data-release-arch-link="arm64-v8a"',
+        'data-release-arch-link="x86_64"',
+        'data-release-arch-link="universal"',
+        "armeabi-v7a",
+        "INSTALL_FAILED_NO_MATCHING_ABIS",
+        "missing x86_64",
+        "pi.zip",
+        "pi-nomodels.zip",
+        "SHA256SUMS.txt",
+        "38:87:D9:63",
+        "Mirror酱",
+        "GitHub Releases",
+      ]) {
+        assert.ok(html.includes(marker), `${dlRel} missing required download guide content: ${marker}`);
+      }
+    });
+  }
+
   // 4. Markdown XSS、越界码点、协议相对 // & 反斜杠拦截、锚点碰撞单测
   check("Markdown XSS, slug collision & URL safety unit test", () => {
     const sample = [
@@ -376,6 +399,7 @@ async function run() {
     // 网站源码与模板本身必须零硬编码已移除模型名，所有模型清单严格派生自当前上游 manifest.json
     for (const srcRel of [
       path.join("src", "data", "site-data.mjs"),
+      path.join("src", "data", "download-data.mjs"),
       path.join("src", "templates", "home.mjs"),
       path.join("src", "templates", "download.mjs"),
       path.join("src", "templates", "guide.mjs"),
@@ -417,8 +441,8 @@ async function run() {
       .filter((line) => /^\s*if\s*:/.test(line) && line.includes("secrets."));
     assert.deepEqual(badIf, [], `Forbidden secrets.* in if:: ${badIf.join("; ")}`);
     assert.ok(yml.includes("environment: production"), "deploy.yml must isolate production environment");
-    assert.ok(yml.includes("schedule:"), "deploy.yml must include daily schedule trigger");
-    assert.ok(yml.includes('cron: "17 20 * * *"'), "deploy.yml must schedule UTC 20:17 (Beijing 04:17)");
+    assert.ok(yml.includes("schedule:"), "deploy.yml must include hourly schedule trigger");
+    assert.ok(yml.includes('cron: "17 * * * *"'), "deploy.yml must schedule hourly lightweight sync check (minute 17)");
     assert.ok(yml.includes("force_deploy:"), "deploy.yml must expose workflow_dispatch force_deploy input");
     assert.ok(yml.includes("check-upstream:"), "deploy.yml must include check-upstream job");
     assert.ok(yml.includes("build-and-verify:"), "deploy.yml must include build-and-verify job");
@@ -554,28 +578,91 @@ async function run() {
                   size: 77125475,
                   digest: `sha256:${"c".repeat(64)}`,
                 },
+                {
+                  name: "PetitMeow-0.3.4-x86_64.apk",
+                  browser_download_url:
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/PetitMeow-0.3.4-x86_64.apk",
+                  size: 80519012,
+                  digest: `sha256:${"e".repeat(64)}`,
+                },
+                {
+                  name: "PetitMeow-0.3.4-universal.apk",
+                  browser_download_url:
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/PetitMeow-0.3.4-universal.apk",
+                  size: 102580185,
+                  digest: `sha256:${"f".repeat(64)}`,
+                },
+                {
+                  name: "pi.zip",
+                  browser_download_url:
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/pi.zip",
+                  size: 40000000,
+                },
+                {
+                  name: "pi-nomodels.zip",
+                  browser_download_url:
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/pi-nomodels.zip",
+                  size: 1200000,
+                },
+                {
+                  name: "checksums.txt",
+                  browser_download_url:
+                    "https://github.com/huanxin886/PetitMeow/releases/download/v0.3.4/checksums.txt",
+                  size: 512,
+                },
               ],
             },
           ]),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
+      if (u.endsWith("/checksums.txt")) {
+        return new Response(
+          `${"1".repeat(64)}  pi.zip\n${"2".repeat(64)}  pi-nomodels.zip\n`,
+          { status: 200 },
+        );
+      }
       throw new Error(`unexpected fetch: ${u}`);
     };
     try {
+      let seenAuthHeader = "";
+      const wrappedFetch = globalThis.fetch;
+      globalThis.fetch = async (url, init) => {
+        if (init?.headers?.Authorization) seenAuthHeader = init.headers.Authorization;
+        return wrappedFetch(url, init);
+      };
       const partialRes = await workerModule.fetch(
-        new Request("https://petitmeow.cn/api/github-live.json"),
-        mockEnv,
+        new Request("https://petitmeow.cn/api/releases"),
+        { ...mockEnv, GITHUB_TOKEN: "test-token-value" },
         mockCtx,
       );
       assert.equal(partialRes.status, 200);
+      assert.equal(seenAuthHeader, "Bearer test-token-value", "Worker must forward optional GITHUB_TOKEN");
       const body = await partialRes.json();
       assert.equal(body.stars, null, "stars must stay null when repo API fails");
       assert.equal(body.latest.tag, "v0.3.4");
       assert.equal(body.latestStable.tag, "v0.3.4");
       assert.equal(body.latestPrerelease.tag, "v0.3.5-beta.2");
       assert.equal(body.latest.apk.sha256, "c".repeat(64));
+      assert.equal(body.latest.apkX86_64.sha256, "e".repeat(64));
+      assert.equal(body.latest.apkUniversal.sha256, "f".repeat(64));
+      assert.equal(body.latest.resourceFull.name, "pi.zip");
+      assert.equal(body.latest.resourceFull.sha256, "1".repeat(64));
+      assert.equal(body.latest.resourceLite.name, "pi-nomodels.zip");
+      assert.equal(body.latest.resourceLite.sha256, "2".repeat(64));
       assert.equal(body.latestPrerelease.apk.sha256, "d".repeat(64));
+
+      // 全上游 403 限流降级测试：回退静态快照时必须强制 no-store 且剥离 ETag，防止边缘节点缓存陈旧快照
+      globalThis.fetch = async () => new Response("rate limited", { status: 403 });
+      const fallbackRes = await workerModule.fetch(
+        new Request("https://petitmeow.cn/api/github-live.json"),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(fallbackRes.status, 200);
+      assert.equal(fallbackRes.headers.get("cache-control"), "no-store");
+      assert.equal(fallbackRes.headers.get("x-petitmeow-release-source"), "static-fallback");
+      assert.equal(fallbackRes.headers.get("etag"), null);
     } finally {
       globalThis.fetch = origFetch;
     }

@@ -210,12 +210,12 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
 
   const steps = isEn
     ? [
-        { num: "01", tint: "sky", title: "Install Official APK", desc: "Download the arm64-v8a APK free from GitHub Releases or via Mirror酱 fast CDN. Every APK already bundles full baseline OCR and ONNX fishing models.", href: `${prefix}/download/`, link: "Download Guide" },
+        { num: "01", tint: "sky", title: "Install Official APK", desc: "Download the right 64-bit APK free from GitHub Releases or Mirror酱 CDN (arm64-v8a for phones, x86_64 for emulators, or universal). Full baseline OCR and ONNX models are already bundled.", href: `${prefix}/download/`, link: "Download & ABI Guide" },
         { num: "02", tint: "butter", title: "Pick Control Backend", desc: "Enable Shizuku wireless debugging (no PC needed) for 720P background virtual display, or use Root / Accessibility.", href: `${prefix}/guide/`, link: "Backend Wizard" },
         { num: "03", tint: "blush", title: "Set UI Indent 0.0 & Run", desc: `Set in-game UI Indent to 0.0, select one of the ${m.presetCount} built-in presets, and enjoy cozy hands-free daily routines.`, href: `${prefix}/docs/manual/`, link: "User Manual" },
       ]
     : [
-        { num: "01", tint: "sky", title: "安装官方 APK", desc: "从 GitHub Releases 免费下载 arm64-v8a 安装包，或通过 Mirror酱高速下载；APK 已内置完整 OCR 与 ONNX 钓鱼模型基线，开箱即用。", href: `${prefix}/download/`, link: "查看下载引导" },
+        { num: "01", tint: "sky", title: "安装官方 APK", desc: "从 GitHub Releases 免费下载或通过 Mirror酱高速下载（手机选 arm64-v8a、模拟器选 x86_64、不确定选 universal）；APK 已内置完整 OCR 与 ONNX 模型基线，开箱即用。", href: `${prefix}/download/`, link: "查看三架构下载引导" },
         { num: "02", tint: "butter", title: "配置运行后端", desc: "推荐使用 Shizuku 本机无线调试开启 720P 息屏后台虚拟屏，或按需选择 Root / 免提权无障碍模式。", href: `${prefix}/guide/`, link: "打开配置向导" },
         { num: "03", tint: "blush", title: "设 UI 缩进 0.0 并启动", desc: `在游戏画面设置中将「UI缩进」调为 0.0，勾选 ${m.presetCount} 套内置预设之一，点击开始即可托管运行。`, href: `${prefix}/docs/manual/`, link: "阅读用户手册" },
       ];
@@ -279,8 +279,8 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
         <a class="cta-soft" href="${prefix}/download/">
           ${icon("shield-check")}
           <span class="cta-soft__text">
-            <strong>${isEn ? "Download & Packages" : "下载引导与选包"}</strong>
-            <span>${isEn ? "APK · Offline Resource Packs" : "选包指南 · 离线资源包"}</span>
+            <strong>${isEn ? "Download & ABI Guide" : "下载引导与架构选包"}</strong>
+            <span>${isEn ? "arm64-v8a · x86_64 · universal" : "三架构选型 · 离线资源包"}</span>
           </span>
         </a>
 

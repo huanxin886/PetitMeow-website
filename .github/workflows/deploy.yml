@@ -6,8 +6,8 @@ on:
   push:
     branches: [main]
   schedule:
-    # Daily at UTC 20:17 (Beijing 04:17, after upstream nightly-preview completes)
-    - cron: "17 20 * * *"
+    # Hourly lightweight check (minute 17); check-upstream skips in ~9s when docs & releases are unchanged
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       force_deploy:

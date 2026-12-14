@@ -60,7 +60,7 @@ export function parseLiveSyncState(rawJson) {
  */
 export async function fetchLiveSyncState(
   stateUrl,
-  { retries = 2, timeoutMs = 8000, runId = "", fetchImpl = fetch } = {},
+  { retries = 2, timeoutMs = 12000, runId = "", fetchImpl = fetch } = {},
 ) {
   let targetUrl = stateUrl;
   try {
@@ -97,7 +97,11 @@ export async function fetchLiveSyncState(
             return { status: 200, state: null, error: "invalid_live_state_schema" };
           }
           return { status: 200, state: parsed, error: null };
-        } catch {
+        } catch (parseErr) {
+          // 响应体读取阶段超时应交由外层重试，不可误判为损坏 JSON
+          if (parseErr?.name === "TimeoutError" || parseErr?.name === "AbortError") {
+            throw parseErr;
+          }
           return { status: 200, state: null, error: "invalid_live_state_json" };
         }
       }
