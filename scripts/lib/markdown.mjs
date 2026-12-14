@@ -1,13 +1,16 @@
 /**
  * 安全 Markdown 编译器（基于 marked v17）：
- * - 严格转义所有原始 HTML，防 XSS；
+ * - 严格保留 html(token) { return escapeHtml(token.text); } 拦截所有未受控原始 HTML，防 XSS；
+ * - 预处理阶段通过每次调用独立的随机 Nonce 令牌受控转换上游 README 安全结构：
+ *   1. 剥离顶部 <div align="center"> 包装并将 resource/resource/icon.png 转写为 /assets/icon.png；
+ *   2. 仅转换无危险属性的成对 <details><summary>...</summary>...</details>（summary 强制 escapeHtml）；
+ *   3. 识别 <!-- CONTRIBUTORS:START -->...<!-- CONTRIBUTORS:END --> 与旧版 contrib.rocks 块并注入白名单校验头像墙；
+ *   4. 将 Star History <picture> 块转为标准安全 Markdown 图片链接；
  * - 使用 URL("https://petitmeow.cn") 解析并拦截协议相对 //、反斜杠及危险协议；
- * - 安全防护 String.fromCodePoint 越界码点；
- * - 全局 usedIds Set 彻底消除 Intro / Intro / Intro-1 锚点冲突；
- * - 渲染 GFM Alerts，重写站内相对 .md 与源码链接，表格统一包入 .table-scroll；
- * - 代码块与标题 # 锚点复制钮均内置真实 Reicon 图标与可读文案，绝不空白。
+ * - 安全防护 String.fromCodePoint 越界码点与全局 usedIds 锚点零冲突。
  */
 
+import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { Marked } from "marked";
 import { DOC_CATALOG, REPO_URL, SITE_ORIGIN } from "../../src/data/site-data.mjs";
@@ -30,6 +33,8 @@ const ALERT_META = {
   WARNING: { cls: "warning", icon: "alert-triangle", zh: "注意", en: "Warning" },
   CAUTION: { cls: "caution", icon: "danger", zh: "警告", en: "Caution" },
 };
+
+const SAFE_GITHUB_LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
 export function escapeHtml(str) {
   return String(str ?? "")
@@ -71,7 +76,7 @@ export function stripToPlainText(htmlOrMd) {
 
 /**
  * 与 GitHub 标题锚点对齐且零冲突的 Slugger：
- * 用全局 usedIds Set 确保 Intro / Intro / Intro-1 依次分配 intro / intro-1 / intro-1-1（或递增不撞车）。
+ * 用全局 usedIds Set 确保 Intro / Intro / Intro-1 依次分配不撞车。
  */
 export function createSlugger() {
   const usedIds = new Set();
@@ -96,40 +101,358 @@ export function createSlugger() {
   };
 }
 
-export function preprocessUpstreamMarkdown(rawMarkdown) {
-  const lines = String(rawMarkdown ?? "").replace(/\r\n/g, "\n").split("\n");
-  let idx = 0;
+function sanitizeContributorForRender(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const login = typeof raw.login === "string" ? raw.login.trim() : "";
+  if (!SAFE_GITHUB_LOGIN_RE.test(login)) return null;
 
-  while (idx < lines.length && lines[idx].trim() === "") idx++;
-  if (idx < lines.length && /^#\s+/.test(lines[idx])) idx++;
-
-  const scanLimit = Math.min(lines.length, idx + 12);
-  while (idx < scanLimit) {
-    const trimmed = lines[idx].trim();
-    if (trimmed === "") {
-      idx++;
-      continue;
+  const rawHtmlUrl = String(raw.htmlUrl || raw.html_url || "").trim();
+  let safeHtmlUrl = `https://github.com/${login}`;
+  try {
+    const u = new URL(rawHtmlUrl);
+    if (u.protocol === "https:" && u.hostname === "github.com") {
+      const segs = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
+      if (segs.length === 1 && SAFE_GITHUB_LOGIN_RE.test(segs[0])) {
+        safeHtmlUrl = u.toString();
+      }
     }
-    const isRepoNavLine =
-      /(\*\*简体中文\*\*|\*\*English\*\*|\[简体中文\]|\[English\])/.test(trimmed) ||
-      /(\[返回首页\]|\[Home\]).*(\[用户手册\]|\[User Manual\]|\[更新日志\]|\[Changelog\]|\[构建指南\]|\[Build Guide\])/.test(
-        trimmed,
-      );
-    if (isRepoNavLine) {
-      idx++;
-      continue;
-    }
-    break;
+  } catch {
+    // 回退标准 GitHub 主页
   }
 
-  const bodyLines = lines.slice(idx);
+  const rawAvatar = String(raw.avatarUrl || raw.avatar_url || "").trim();
+  let safeAvatarUrl = null;
+  try {
+    const a = new URL(rawAvatar);
+    if (a.protocol === "https:" && a.hostname === "avatars.githubusercontent.com") {
+      if (!a.searchParams.has("s")) a.searchParams.set("s", "128");
+      safeAvatarUrl = a.toString();
+    }
+  } catch {
+    return null;
+  }
+  if (!safeAvatarUrl) return null;
+
+  const toCount = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.trunc(Number(v)) : 0);
+  const petitmeowCommits = toCount(raw.petitmeowCommits ?? raw.petitmeow_commits);
+  const upstreamCommits = toCount(raw.upstreamCommits ?? raw.upstream_commits);
+  const totalCommits =
+    toCount(raw.totalCommits ?? raw.total_commits) || petitmeowCommits + upstreamCommits;
+  const sources = Array.isArray(raw.sources) ? raw.sources : [];
+
+  return {
+    login,
+    htmlUrl: safeHtmlUrl,
+    avatarUrl: safeAvatarUrl,
+    petitmeowCommits,
+    upstreamCommits,
+    totalCommits,
+    sources,
+  };
+}
+
+/**
+ * 安全渲染贡献者圆形头像墙 HTML（供首页、/docs/readme/ 与 /docs/contributors/ 复用）。
+ * 每个字段均强制校验 GitHub HTTPS 白名单与 escapeHtml，遵循 4px 网格与亮/暗双主题。
+ */
+export function renderContributorsWallHtml(contributorsData, { lang = "zh", showDetailLink = true } = {}) {
+  const isEn = lang === "en";
+  const prefix = isEn ? "/en" : "";
+  const safeList = (Array.isArray(contributorsData?.list) ? contributorsData.list : [])
+    .map(sanitizeContributorForRender)
+    .filter(Boolean);
+
+  if (safeList.length === 0) {
+    return `<p><a href="${REPO_URL}/graphs/contributors" target="_blank" rel="noopener noreferrer">${isEn ? "View contributors on GitHub" : "在 GitHub 查看项目贡献者"}</a></p>\n`;
+  }
+
+  const stats = contributorsData?.stats || {
+    total: safeList.length,
+    petitmeow: safeList.filter((c) => c.sources.includes("petitmeow")).length,
+    upstream: safeList.filter((c) => c.sources.includes("upstream")).length,
+    both: safeList.filter((c) => c.sources.includes("petitmeow") && c.sources.includes("upstream")).length,
+  };
+
+  const cards = safeList
+    .map((c) => {
+      const commitsTitle = isEn
+        ? `${c.login} (${c.totalCommits} commit${c.totalCommits === 1 ? "" : "s"})`
+        : `${c.login}（${c.totalCommits} 次提交）`;
+      const isCore = c.sources.includes("petitmeow");
+      return `<a class="contributor-card${isCore ? " contributor-card--core" : ""}" href="${escapeHtml(c.htmlUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(commitsTitle)}">
+        <img class="contributor-card__avatar" src="${escapeHtml(c.avatarUrl)}" alt="${escapeHtml(c.login)}" width="56" height="56" loading="lazy" decoding="async">
+        <span class="contributor-card__name">${escapeHtml(c.login)}</span>
+      </a>`;
+    })
+    .join("");
+
+  const summaryText = isEn
+    ? `${stats.total} contributors (${stats.petitmeow} PetitMeow · ${stats.upstream} Upstream MaaPetit)`
+    : `共 ${stats.total} 位贡献者（本项目 ${stats.petitmeow} 位 · 上游源版 ${stats.upstream} 位）`;
+
+  const detailHtml = showDetailLink
+    ? `<a class="text-link" href="${prefix}/docs/contributors/">${isEn ? "Full contributors breakdown" : "查看完整贡献者明细"}${icon("arrow-right")}</a>`
+    : "";
+
+  return `<div class="contributors-wall">
+    <div class="contributors-wall__bar">
+      <span class="contributors-wall__summary tnum">${escapeHtml(summaryText)}</span>
+      ${detailHtml}
+    </div>
+    <div class="contributors-grid">${cards}</div>
+  </div>\n`;
+}
+
+/**
+ * 将结构化 contributors.json 渲染为完整的 /docs/contributors/ 文档正文、TOC 与搜索索引。
+ */
+export function renderContributorsArticle({
+  contributors,
+  lang = "zh",
+  pageUrl = "/docs/contributors/",
+  pageTitle = "",
+} = {}) {
+  const isEn = lang === "en";
+  const slugify = createSlugger();
+  const anchorLabel = isEn ? "Copy section link" : "复制本节链接";
+  const safeList = (Array.isArray(contributors?.list) ? contributors.list : [])
+    .map(sanitizeContributorForRender)
+    .filter(Boolean);
+
+  const stats = contributors?.stats || {
+    total: safeList.length,
+    petitmeow: safeList.filter((c) => c.sources.includes("petitmeow")).length,
+    upstream: safeList.filter((c) => c.sources.includes("upstream")).length,
+    both: safeList.filter((c) => c.sources.includes("petitmeow") && c.sources.includes("upstream")).length,
+  };
+
+  const toc = [];
+  const heading = (title) => {
+    const id = slugify(title);
+    toc.push({ depth: 2, id, text: title });
+    return `<h2 id="${escapeHtml(id)}" class="doc-heading"><span>${escapeHtml(title)}</span><button type="button" class="heading-anchor" data-copy-anchor="#${escapeHtml(id)}" aria-label="${escapeHtml(anchorLabel)}" title="${escapeHtml(anchorLabel)}">${icon("hashtag")}</button></h2>\n`;
+  };
+
+  const petitmeowList = safeList.filter((c) => c.sources.includes("petitmeow"));
+  const upstreamOnlyList = safeList.filter((c) => !c.sources.includes("petitmeow"));
+  const updatedStr = contributors?.generatedAt ? String(contributors.generatedAt) : "";
+
+  const statsHtml = `<div class="contributors-stats">
+    <div class="contributors-stat"><strong class="tnum">${stats.total}</strong><span>${isEn ? "Total Contributors" : "贡献者总数"}</span></div>
+    <div class="contributors-stat"><strong class="tnum">${stats.petitmeow}</strong><span>${isEn ? "PetitMeow Repo" : "本项目贡献者"}</span></div>
+    <div class="contributors-stat"><strong class="tnum">${stats.upstream}</strong><span>${isEn ? "Upstream MaaPetit" : "上游源版贡献者"}</span></div>
+    <div class="contributors-stat"><strong class="tnum">${stats.both}</strong><span>${isEn ? "Both Repos" : "双仓共同参与"}</span></div>
+  </div>\n`;
+
+  const metaNote = `<aside class="callout callout--note"><div class="callout__title">${icon("info-circle")}<span>${isEn ? "Single Source Sync" : "单源自动同步说明"}</span></div><div class="callout__body"><p>${escapeHtml(
+    isEn
+      ? `Synced automatically from huanxin886/PetitMeow (app/src/main/assets/contributors.json), excluding bot accounts.${updatedStr ? ` Data updated: ${updatedStr}.` : ""}`
+      : `本页由上游 huanxin886/PetitMeow（app/src/main/assets/contributors.json）自动同步生成，已排除机器人账号。${updatedStr ? `数据更新时间：${updatedStr}。` : ""}`,
+  )}</p></div></aside>\n`;
+
+  const renderTableRows = (rows, includeSplit) =>
+    rows
+      .map((c) => {
+        const sourceLabel =
+          c.sources.includes("petitmeow") && c.sources.includes("upstream")
+            ? isEn
+              ? "PetitMeow + Upstream"
+              : "本项目 + 上游源版"
+            : c.sources.includes("petitmeow")
+              ? isEn
+                ? "PetitMeow"
+                : "本项目"
+              : isEn
+                ? "Upstream"
+                : "上游源版";
+        const splitCols = includeSplit
+          ? `<td class="tnum">${c.petitmeowCommits}</td><td class="tnum">${c.upstreamCommits}</td>`
+          : `<td class="tnum">${c.upstreamCommits}</td>`;
+        return `<tr>
+          <td><div class="contributor-cell"><img class="contributor-cell__avatar" src="${escapeHtml(c.avatarUrl)}" alt="${escapeHtml(c.login)}" width="28" height="28" loading="lazy" decoding="async"><a href="${escapeHtml(c.htmlUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.login)}</a></div></td>
+          ${splitCols}
+          <td class="tnum">${c.totalCommits}</td>
+          ${includeSplit ? `<td>${escapeHtml(sourceLabel)}</td>` : ""}
+        </tr>`;
+      })
+      .join("");
+
+  const wallTitle = isEn ? "Contributors Avatar Wall" : "贡献者头像墙";
+  const coreTitle = isEn ? "PetitMeow Core & Contributors" : "本项目核心与贡献者";
+  const upstreamTitle = isEn ? "Upstream Contributors (MaaPetit)" : "上游源版贡献者";
+
+  const coreTable =
+    petitmeowList.length > 0
+      ? `<div class="table-scroll"><table><thead><tr><th>${isEn ? "Developer" : "开发者"}</th><th>${isEn ? "PetitMeow" : "本项目提交"}</th><th>${isEn ? "Upstream" : "上游源版提交"}</th><th>${isEn ? "Total" : "合计"}</th><th>${isEn ? "Source" : "参与来源"}</th></tr></thead><tbody>${renderTableRows(petitmeowList, true)}</tbody></table></div>\n`
+      : "";
+
+  const upstreamTable =
+    upstreamOnlyList.length > 0
+      ? `<div class="table-scroll"><table><thead><tr><th>${isEn ? "Developer" : "开发者"}</th><th>${isEn ? "Upstream Commits" : "上游源版提交"}</th><th>${isEn ? "Total" : "合计"}</th></tr></thead><tbody>${renderTableRows(upstreamOnlyList, false)}</tbody></table></div>\n`
+      : "";
+
+  const html = [
+    statsHtml,
+    metaNote,
+    heading(wallTitle),
+    renderContributorsWallHtml(contributors, { lang, showDetailLink: false }),
+    petitmeowList.length > 0 ? heading(coreTitle) + coreTable : "",
+    upstreamOnlyList.length > 0 ? heading(upstreamTitle) + upstreamTable : "",
+  ].join("\n");
+
+  const namesExcerpt = safeList
+    .slice(0, 12)
+    .map((c) => c.login)
+    .join(", ");
+
+  const searchEntries = [
+    {
+      title: pageTitle || (isEn ? "Contributors" : "贡献者名单"),
+      pageTitle: pageTitle || (isEn ? "Contributors" : "贡献者名单"),
+      url: pageUrl,
+      excerpt: isEn
+        ? `${stats.total} open-source contributors for PetitMeow and upstream MaaPetit: ${namesExcerpt}`
+        : `共 ${stats.total} 位 PetitMeow 与上游 MaaPetit 开源贡献者：${namesExcerpt}`,
+    },
+  ];
+
+  return { html, toc, searchEntries };
+}
+
+/**
+ * 受控预处理上游 Markdown（严格区分代码围栏，不放行任意原始 HTML）：
+ * - 返回 { markdown, detailsBlocks, nonce }，后续在 marked.parse 之后仅还原经校验的安全节点。
+ */
+export function preprocessUpstreamMarkdown(rawMarkdown, { returnMeta = false } = {}) {
+  const nonce = randomBytes(6).toString("hex").toUpperCase();
+  const rawLines = String(rawMarkdown ?? "").replace(/\r\n/g, "\n").split("\n");
+
+  // 1. 先剔除仓库顶部居中 HTML 外壳、图标转写、重复 H1 与语言切换导航条
+  const strippedTop = [];
+  let inCenterBlock = false;
+  let removedTopH1 = false;
+  let topScanLines = 0;
+
+  for (let i = 0; i < rawLines.length; i++) {
+    const line = rawLines[i];
+    const trimmed = line.trim();
+
+    if (i < 40 && /^<div\s+align=["']center["']\s*>$/i.test(trimmed)) {
+      inCenterBlock = true;
+      continue;
+    }
+    if (inCenterBlock && /^<\/div>$/i.test(trimmed)) {
+      inCenterBlock = false;
+      continue;
+    }
+    if (
+      inCenterBlock &&
+      /^<img\b[^>]*src=["']resource\/resource\/icon\.png["'][^>]*\/?>$/i.test(trimmed)
+    ) {
+      strippedTop.push("![PetitMeow](/assets/icon.png)");
+      continue;
+    }
+
+    if (!removedTopH1 && topScanLines < 16) {
+      if (trimmed === "") {
+        strippedTop.push(line);
+        continue;
+      }
+      topScanLines++;
+      if (/^#\s+/.test(trimmed)) {
+        removedTopH1 = true;
+        continue;
+      }
+    }
+
+    if (topScanLines < 20) {
+      const isRepoNavLine =
+        /(\*\*简体中文\*\*|\*\*English\*\*|\[简体中文\]|\[English\])/.test(trimmed) ||
+        /(\[返回首页\]|\[Home\]).*(\[用户手册\]|\[User Manual\]|\[更新日志\]|\[Changelog\]|\[构建指南\]|\[Build Guide\])/.test(
+          trimmed,
+        );
+      if (isRepoNavLine) {
+        topScanLines++;
+        continue;
+      }
+    }
+
+    strippedTop.push(line);
+  }
+
+  // 2. 围栏感知扫描：移除重复目录节、转换受控 <details> / 贡献者占位块 / Star History <picture>
+  const detailsBlocks = [];
   const out = [];
-  for (let i = 0; i < bodyLines.length; i++) {
-    const line = bodyLines[i];
-    if (/^##\s+(目录|Table of Contents)\s*$/i.test(line.trim())) {
+  let inFence = false;
+  let fenceChar = "";
+  let fenceLen = 0;
+
+  const isFenceLine = (trimmed) => {
+    const m = trimmed.match(/^(`{3,}|~{3,})/);
+    if (!m) return false;
+    if (!inFence) {
+      inFence = true;
+      fenceChar = m[1][0];
+      fenceLen = m[1].length;
+      return true;
+    }
+    if (m[1][0] === fenceChar && m[1].length >= fenceLen && /^(`+|~+)\s*$/.test(trimmed)) {
+      inFence = false;
+      fenceChar = "";
+      fenceLen = 0;
+      return true;
+    }
+    return false;
+  };
+
+  // 查找与第 openIdx 行 <details> 配对的 </details>（忽略代码围栏内部）
+  const findMatchingDetailsClose = (lines, openIdx) => {
+    let fIn = false;
+    let fCh = "";
+    let fLen = 0;
+    let depth = 0;
+    for (let j = openIdx; j < lines.length; j++) {
+      const tr = lines[j].trim();
+      const fm = tr.match(/^(`{3,}|~{3,})/);
+      if (fm) {
+        if (!fIn) {
+          fIn = true;
+          fCh = fm[1][0];
+          fLen = fm[1].length;
+        } else if (fm[1][0] === fCh && fm[1].length >= fLen && /^(`+|~+)\s*$/.test(tr)) {
+          fIn = false;
+        }
+        continue;
+      }
+      if (fIn) continue;
+      if (/^<details(?:\s+open)?\s*>$/i.test(tr)) {
+        depth++;
+      } else if (/^<\/details>$/i.test(tr)) {
+        depth--;
+        if (depth === 0) return j;
+      }
+    }
+    return -1;
+  };
+
+  for (let i = 0; i < strippedTop.length; i++) {
+    const line = strippedTop[i];
+    const trimmed = line.trim();
+
+    if (isFenceLine(trimmed)) {
+      out.push(line);
+      continue;
+    }
+    if (inFence) {
+      out.push(line);
+      continue;
+    }
+
+    // 剥除仓库文档自带的 Markdown 目录节（站点右侧已有 Sticky TOC）
+    if (/^##\s+(目录|Table of Contents)\s*$/i.test(trimmed)) {
       i++;
-      while (i < bodyLines.length) {
-        const cur = bodyLines[i].trim();
+      while (i < strippedTop.length) {
+        const cur = strippedTop[i].trim();
         if (/^##\s+/.test(cur)) {
           i--;
           break;
@@ -143,26 +466,141 @@ export function preprocessUpstreamMarkdown(rawMarkdown) {
       }
       continue;
     }
+
+    // 识别 <!-- CONTRIBUTORS:START --> ... <!-- CONTRIBUTORS:END --> 区块
+    if (/^<!--\s*CONTRIBUTORS:START\s*-->$/i.test(trimmed)) {
+      let endIdx = -1;
+      for (let j = i + 1; j < strippedTop.length; j++) {
+        if (/^<!--\s*CONTRIBUTORS:END\s*-->$/i.test(strippedTop[j].trim())) {
+          endIdx = j;
+          break;
+        }
+      }
+      if (endIdx > i) {
+        out.push("", `PMCONTRIBWALL${nonce}TOKEN`, "");
+        i = endIdx;
+        continue;
+      }
+    }
+
+    // 兼容旧版 README 的 contrib.rocks 头像链接块
+    if (/^<a\s+href=["']https:\/\/github\.com\/huanxin886\/PetitMeow\/graphs\/contributors["']\s*>$/i.test(trimmed)) {
+      let endIdx = -1;
+      let hasContribImg = false;
+      for (let j = i + 1; j < Math.min(strippedTop.length, i + 6); j++) {
+        if (/contrib\.rocks/i.test(strippedTop[j])) hasContribImg = true;
+        if (/^<\/a>$/i.test(strippedTop[j].trim())) {
+          endIdx = j;
+          break;
+        }
+      }
+      if (hasContribImg && endIdx > i) {
+        out.push("", `PMCONTRIBWALL${nonce}TOKEN`, "");
+        i = endIdx;
+        continue;
+      }
+    }
+
+    // 识别 Star History <a ...><picture>...</picture></a> 块并转为标准 Markdown 图片链接
+    if (/^<a\s+href=["']https:\/\/www\.star-history\.com\/#huanxin886\/PetitMeow[^"']*["']\s*>$/i.test(trimmed)) {
+      let endIdx = -1;
+      let hasStarSvg = false;
+      for (let j = i + 1; j < Math.min(strippedTop.length, i + 12); j++) {
+        if (/api\.star-history\.com\/svg\?repos=huanxin886\/PetitMeow/i.test(strippedTop[j])) {
+          hasStarSvg = true;
+        }
+        if (/^<\/a>$/i.test(strippedTop[j].trim())) {
+          endIdx = j;
+          break;
+        }
+      }
+      if (hasStarSvg && endIdx > i) {
+        out.push(
+          "[![Star History](https://api.star-history.com/svg?repos=huanxin886/PetitMeow&type=Date)](https://www.star-history.com/#huanxin886/PetitMeow&Date)",
+        );
+        i = endIdx;
+        continue;
+      }
+    }
+
+    // 仅转换严格无危险属性且存在闭合 </details> 的折叠块
+    if (/^<details(?:\s+open)?\s*>$/i.test(trimmed)) {
+      const closeIdx = findMatchingDetailsClose(strippedTop, i);
+      if (closeIdx > i) {
+        const isOpen = /\bopen\b/i.test(trimmed);
+        let summaryText = "";
+        let summaryEndLine = i;
+
+        for (let k = i + 1; k < Math.min(closeIdx, i + 6); k++) {
+          const t = strippedTop[k].trim();
+          if (t === "") continue;
+          const singleLine = t.match(/^<summary>([\s\S]*?)<\/summary>$/i);
+          if (singleLine) {
+            summaryText = singleLine[1].trim();
+            summaryEndLine = k;
+            break;
+          }
+          if (/^<summary>/i.test(t)) {
+            const parts = [t.replace(/^<summary>/i, "")];
+            for (let m = k + 1; m < closeIdx; m++) {
+              const cur = strippedTop[m];
+              if (/<\/summary>/i.test(cur)) {
+                parts.push(cur.replace(/<\/summary>[\s\S]*$/i, ""));
+                summaryEndLine = m;
+                break;
+              }
+              parts.push(cur);
+            }
+            summaryText = parts.join(" ").trim();
+            break;
+          }
+          break;
+        }
+
+        const idx = detailsBlocks.length;
+        detailsBlocks.push({
+          idx,
+          open: isOpen,
+          summary: summaryText || "Details",
+        });
+
+        out.push("", `PMDETAILSOPEN${nonce}N${idx}TOKEN`, "");
+        for (let b = summaryEndLine + 1; b < closeIdx; b++) {
+          out.push(strippedTop[b]);
+        }
+        out.push("", `PMDETAILSCLOSE${nonce}N${idx}TOKEN`, "");
+        i = closeIdx;
+        continue;
+      }
+    }
+
     out.push(line);
   }
 
-  return out.join("\n").trim();
+  const markdown = out.join("\n").trim();
+  if (returnMeta) {
+    return { markdown, detailsBlocks, nonce };
+  }
+  return markdown;
 }
 
-const REPO_FILE_TO_ROUTE = new Map([
-  ["README.md", "/"],
-  ["README.en.md", "/en/"],
-]);
+const REPO_FILE_TO_ROUTE = new Map();
+const BILINGUAL_SHARED_FILES = new Map();
 
 for (const doc of DOC_CATALOG) {
-  REPO_FILE_TO_ROUTE.set(doc.zhFile, `/docs/${doc.slug}/`);
-  REPO_FILE_TO_ROUTE.set(doc.enFile, `/en/docs/${doc.slug}/`);
+  if (doc.zhFile === doc.enFile) {
+    BILINGUAL_SHARED_FILES.set(doc.zhFile, doc.slug);
+  } else {
+    REPO_FILE_TO_ROUTE.set(doc.zhFile, `/docs/${doc.slug}/`);
+    REPO_FILE_TO_ROUTE.set(doc.enFile, `/en/docs/${doc.slug}/`);
+  }
 }
 
 /**
  * 安全解析链接：
  * - 拒绝控制字符绕过、javascript:/data:/vbscript: 协议、协议相对 // 及反斜杠绕过；
- * - 使用 SITE_ORIGIN 解析 URL 精确判断是否为外链。
+ * - 使用 SITE_ORIGIN 解析 URL 精确判断是否为外链；
+ * - 将仓库内 README / CONTRIBUTORS / docs 相对路径映射为对应站内路由。
  */
 export function rewriteDocHref(rawHref, sourceRelPath, lang) {
   const href = String(rawHref ?? "").trim();
@@ -218,8 +656,18 @@ export function rewriteDocHref(rawHref, sourceRelPath, lang) {
     .normalize(path.posix.join(sourceDir === "." ? "" : sourceDir, relTarget))
     .replace(/^\.\//, "");
 
+  if (resolved === "resource/resource/icon.png") {
+    return "/assets/icon.png";
+  }
+
   if (resolved === "docs/README.md") {
     return `${lang === "en" ? "/en/docs/" : "/docs/"}${hashPart}`;
+  }
+
+  const sharedSlug = BILINGUAL_SHARED_FILES.get(resolved);
+  if (sharedSlug) {
+    const prefix = lang === "en" ? "/en" : "";
+    return `${prefix}/docs/${sharedSlug}/${hashPart}`;
   }
 
   const mappedRoute = REPO_FILE_TO_ROUTE.get(resolved);
@@ -252,9 +700,12 @@ export function compileMarkdown(
     lang = "zh",
     pageUrl = "/docs/manual/",
     pageTitle = "",
+    contributors = null,
   } = {},
 ) {
-  const cleaned = preprocessUpstreamMarkdown(rawMarkdown);
+  const { markdown: cleaned, detailsBlocks, nonce } = preprocessUpstreamMarkdown(rawMarkdown, {
+    returnMeta: true,
+  });
   const slugify = createSlugger();
   const toc = [];
   const searchSections = [];
@@ -295,7 +746,10 @@ export function compileMarkdown(
     paragraph(token) {
       const html = this.parser.parseInline(token.tokens);
       const plain = stripToPlainText(html);
-      if (plain) currentSection.textParts.push(plain);
+      const isPlaceholder =
+        plain.includes(nonce) &&
+        (/^PMDETAILS(OPEN|CLOSE)/.test(plain) || plain === `PMCONTRIBWALL${nonce}TOKEN`);
+      if (plain && !isPlaceholder) currentSection.textParts.push(plain);
       return `<p>${html}</p>\n`;
     },
 
@@ -377,7 +831,23 @@ export function compileMarkdown(
   };
 
   marked.use({ renderer });
-  const html = marked.parse(cleaned);
+  let html = marked.parse(cleaned);
+
+  // 按当次调用的随机 Nonce 令牌安全恢复 <details>（summary 强制 escapeHtml）与贡献者头像墙
+  for (const blk of detailsBlocks) {
+    const openToken = `<p>PMDETAILSOPEN${nonce}N${blk.idx}TOKEN</p>`;
+    const closeToken = `<p>PMDETAILSCLOSE${nonce}N${blk.idx}TOKEN</p>`;
+    const openAttr = blk.open ? " open" : "";
+    const safeSummary = escapeHtml(decodeHtmlEntities(blk.summary));
+    const openHtml = `<details class="doc-details"${openAttr}><summary class="doc-details__summary"><span>${safeSummary}</span>${icon("chevron-down", "doc-details__chev")}</summary><div class="doc-details__body">`;
+    html = html.replace(openToken, openHtml).replace(closeToken, "</div></details>");
+  }
+
+  const contribToken = `<p>PMCONTRIBWALL${nonce}TOKEN</p>`;
+  if (html.includes(contribToken)) {
+    const wallHtml = renderContributorsWallHtml(contributors, { lang, showDetailLink: true });
+    html = html.replaceAll(contribToken, wallHtml);
+  }
 
   if (currentSection.textParts.length > 0) {
     searchSections.push({ ...currentSection });

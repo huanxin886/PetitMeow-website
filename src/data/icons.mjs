@@ -32,7 +32,9 @@ export const REICON_MAP = {
   "cpu": "Cpu",
   "danger": "Danger",
   "download": "Download",
+  "file-text": "FileText",
   "flash": "Flash",
+  "flask": "Flask",
   "github": "Github",
   "globe": "Globe",
   "hashtag": "Hashtag",
@@ -56,6 +58,7 @@ export const REICON_MAP = {
   "sun": "Sun",
   "temperature": "Temperature",
   "terminal-square": "TerminalSquare",
+  "users": "Users",
   "volume-high": "VolumeHigh",
   "xmark": "Xmark",
 };

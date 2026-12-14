@@ -7,6 +7,7 @@
  */
 
 import {
+  DEFAULT_UPSTREAM_META,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
   QQ_COMMUNITY_GROUP,
@@ -15,23 +16,26 @@ import {
   SHIZUKU_URL,
   SIGNING_FINGERPRINT_COLON,
   SIGNING_FINGERPRINT_COMPACT,
-  UI_TEXT,
   formatBytes,
   formatDate,
+  formatModelSummary,
+  getUiText,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
-export function renderDownloadPage({ lang, release, spriteSvg }) {
+export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
-  const t = UI_TEXT[lang];
+  const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
+  const t = getUiText(lang, release, m);
   const latest = release?.latest;
   const apk = latest?.apk;
   const resFull = latest?.resourceFull;
   const resLite = latest?.resourceLite;
-  const tag = latest?.tag || "v0.2.3-preview";
+  const tag = latest?.tag || (m.version ? `v${m.version}` : "latest");
+  const fullModelsSummary = formatModelSummary(m, lang);
   const apkName = apk?.name || "PetitMeow-arm64-v8a.apk";
   const apkUrl = apk?.url || RELEASES_URL;
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
@@ -218,8 +222,8 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
               <tbody>
                 <tr>
                   <td class="col-key tnum"><strong>petitmeow-resource-v*.zip</strong></td>
-                  <td>${isEn ? "Full pipelines + PP-OCRv6 + fp16 fish_n_640.onnx (4.8 MB)" : "完整任务规则 + PP-OCRv6 + fp16 fish_n_640.onnx（4.8 MB）"}</td>
-                  <td>${isEn ? "Recommended for hot-importing full fishing neural detection." : "需要离线热更新完整钓鱼鱼影检测与全部模板时选用。"}</td>
+                  <td>${escapeHtml(isEn ? `Full pipelines + ${fullModelsSummary}` : `完整任务规则 + ${fullModelsSummary}`)}</td>
+                  <td>${isEn ? "Recommended for hot-importing full ONNX neural detection and templates." : "需要离线热更新完整 ONNX 视觉检测模型与全部模板时选用。"}</td>
                   <td class="tnum">
                     <a class="text-link" href="${escapeHtml(resFull?.url || RELEASES_URL)}" data-release-resfull-link${resFull ? "" : " hidden"}><span data-release-resfull-label>${escapeHtml(resFull ? `${resFull.name}${resFull.size ? ` (${formatBytes(resFull.size)})` : ""}` : "")}</span>${icon("download")}</a>
                     <a class="text-link" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer" data-release-resfull-fallback${resFull ? " hidden" : ""}>GitHub Releases${icon("arrow-up-right")}</a>
@@ -292,5 +296,6 @@ export function renderDownloadPage({ lang, release, spriteSvg }) {
     spriteSvg,
     pageClass: "page-download",
     release,
+    meta: m,
   });
 }

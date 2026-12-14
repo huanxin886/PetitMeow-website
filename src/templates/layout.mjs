@@ -7,7 +7,6 @@
  */
 
 import {
-  DOC_CATALOG,
   DOC_GROUPS,
   ISSUES_URL,
   MIRRORCHYAN_EN_URL,
@@ -17,7 +16,8 @@ import {
   RELEASES_URL,
   REPO_URL,
   SITE_ORIGIN,
-  UI_TEXT,
+  getDocCatalog,
+  getUiText,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
@@ -38,13 +38,14 @@ export function getAltLangPath(currentPath, lang) {
   return stripped || "/";
 }
 
-function renderDocsMegaMenu(lang) {
-  const t = UI_TEXT[lang];
+function renderDocsMegaMenu(lang, release, meta) {
+  const t = getUiText(lang, release, meta);
+  const catalog = getDocCatalog(meta);
   const groups = DOC_GROUPS[lang];
   const prefix = lang === "en" ? "/en" : "";
 
-  const userDocs = DOC_CATALOG.filter((d) => d.group === "user");
-  const devDocs = DOC_CATALOG.filter((d) => d.group === "dev");
+  const userDocs = catalog.filter((d) => d.group === "user");
+  const devDocs = catalog.filter((d) => d.group === "dev");
 
   const renderDocItems = (docs) =>
     docs
@@ -111,9 +112,11 @@ export function renderPage({
   spriteSvg = "",
   pageClass = "",
   release = null,
+  meta = null,
   extraHead = "",
 }) {
-  const t = UI_TEXT[lang];
+  const t = getUiText(lang, release, meta);
+  const catalog = getDocCatalog(meta);
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const homeHref = isEn ? "/en/" : "/";
@@ -121,6 +124,7 @@ export function renderPage({
   const guideHref = `${prefix}/guide/`;
   const docsHref = `${prefix}/docs/`;
   const changelogHref = `${prefix}/docs/changelog/`;
+  const contributorsHref = `${prefix}/docs/contributors/`;
   const altPath = getAltLangPath(canonicalPath, lang);
   const zhUrl = `${SITE_ORIGIN}${lang === "zh" ? canonicalPath : altPath}`;
   const enUrl = `${SITE_ORIGIN}${lang === "en" ? canonicalPath : altPath}`;
@@ -134,12 +138,15 @@ export function renderPage({
   // 防闪烁主题初始化：始终默认晴空暖纸浅色，仅用户显式保存 dark 时切为星夜深色
   const themeInitScript = `<script>(function(){try{var s=localStorage.getItem('pm_theme');document.documentElement.dataset.theme=s==='dark'?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}})();</script>`;
 
-  const mobileDocsLinks = DOC_CATALOG.map((d) => {
-    const label = isEn ? d.enTitle : d.zhTitle;
-    return `<a class="drawer-sublink" href="${prefix}/docs/${d.slug}/">${escapeHtml(label)}</a>`;
-  }).join("");
+  const mobileDocsLinks = catalog
+    .map((d) => {
+      const label = isEn ? d.enTitle : d.zhTitle;
+      return `<a class="drawer-sublink" href="${prefix}/docs/${d.slug}/">${escapeHtml(label)}</a>`;
+    })
+    .join("");
 
-  const footerDocLinks = DOC_CATALOG.slice(0, 6)
+  const footerDocLinks = catalog
+    .slice(0, 6)
     .map((d) => {
       const label = isEn ? d.enTitle : d.zhTitle;
       return `<li><a href="${prefix}/docs/${d.slug}/">${escapeHtml(label)}</a></li>`;
@@ -187,7 +194,7 @@ export function renderPage({
       <nav class="site-nav" aria-label="${isEn ? "Main navigation" : "主导航"}">
         <a class="nav-link${activeNav === "download" ? " is-current" : ""}" href="${downloadHref}">${escapeHtml(t.navDownload)}</a>
         <a class="nav-link${activeNav === "guide" ? " is-current" : ""}" href="${guideHref}">${escapeHtml(t.navGuide)}</a>
-        ${renderDocsMegaMenu(lang)}
+        ${renderDocsMegaMenu(lang, release, meta)}
         <a class="nav-link${activeNav === "changelog" ? " is-current" : ""}" href="${changelogHref}">${escapeHtml(t.navChangelog)}</a>
       </nav>
 
@@ -296,6 +303,7 @@ export function renderPage({
                 data-copy-toast="${isEn ? `Copied Developer QQ group: ${QQ_DEV_GROUP} (GitHub verification required)` : `已复制开发群号：${QQ_DEV_GROUP}（入群需 GitHub 验证）`}"
               >${isEn ? `Dev QQ: ${QQ_DEV_GROUP} (GitHub verify)` : `官方开发群：${QQ_DEV_GROUP}（需 GitHub 验证）`}</button>
             </li>
+            <li><a href="${contributorsHref}">${isEn ? "Contributors" : "贡献者名单"}</a></li>
             <li><a href="${REPO_URL}/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">AGPL-3.0-only License</a></li>
           </ul>
         </div>

@@ -5,7 +5,7 @@
  * - 404 页面（`/404.html`）
  */
 
-import { DOC_CATALOG, REPO_URL, UI_TEXT } from "../data/site-data.mjs";
+import { REPO_URL, getDocCatalog, getUiText } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
@@ -14,22 +14,23 @@ const SIDEBAR_SECTIONS = {
   zh: [
     { key: "user", title: "用户指南" },
     { key: "dev", title: "开发与架构" },
-    { key: "release", title: "版本记录" },
+    { key: "release", title: "版本与社区" },
   ],
   en: [
     { key: "user", title: "User Guides" },
     { key: "dev", title: "Architecture & Dev" },
-    { key: "release", title: "Release Notes" },
+    { key: "release", title: "Releases & Community" },
   ],
 };
 
-function renderDocsSidebar(lang, activeSlug) {
+function renderDocsSidebar(lang, activeSlug, catalog) {
   const prefix = lang === "en" ? "/en" : "";
   const sections = SIDEBAR_SECTIONS[lang];
 
   return sections
     .map((sec) => {
-      const items = DOC_CATALOG.filter((d) => d.group === sec.key)
+      const items = catalog
+        .filter((d) => d.group === sec.key)
         .map((d) => {
           const title = lang === "en" ? d.enTitle : d.zhTitle;
           const isCurrent = d.slug === activeSlug;
@@ -52,14 +53,17 @@ export function renderDocArticlePage({
   prevDoc = null,
   nextDoc = null,
   release = null,
+  meta = null,
+  sourceFileOverride = null,
   spriteSvg,
 }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
-  const t = UI_TEXT[lang];
+  const t = getUiText(lang, release, meta);
+  const catalog = getDocCatalog(meta);
   const title = isEn ? doc.enTitle : doc.zhTitle;
   const desc = isEn ? doc.enDesc : doc.zhDesc;
-  const sourceFile = isEn ? doc.enFile : doc.zhFile;
+  const sourceFile = sourceFileOverride || (isEn ? doc.enFile : doc.zhFile);
   const editUrl = `${REPO_URL}/blob/main/${sourceFile}`;
   const groupLabel =
     SIDEBAR_SECTIONS[lang].find((s) => s.key === doc.group)?.title || (isEn ? "Docs" : "文档");
@@ -90,7 +94,7 @@ export function renderDocArticlePage({
   const bodyHtml = `
     <div class="docs-shell wrap">
       <aside class="docs-sidebar" aria-label="${isEn ? "Documentation navigation" : "文档侧栏导航"}">
-        ${renderDocsSidebar(lang, doc.slug)}
+        ${renderDocsSidebar(lang, doc.slug, catalog)}
       </aside>
 
       <article class="docs-main">
@@ -155,20 +159,23 @@ export function renderDocArticlePage({
     spriteSvg,
     pageClass: "page-doc",
     release,
+    meta,
   });
 }
 
 /**
  * 渲染文档总览索引页（`/docs/` & `/en/docs/`）。
  */
-export function renderDocsIndexPage({ lang, release = null, spriteSvg }) {
+export function renderDocsIndexPage({ lang, release = null, meta = null, spriteSvg }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const sections = SIDEBAR_SECTIONS[lang];
+  const catalog = getDocCatalog(meta);
 
   const groupsHtml = sections
     .map((sec) => {
-      const items = DOC_CATALOG.filter((d) => d.group === sec.key)
+      const items = catalog
+        .filter((d) => d.group === sec.key)
         .map((d) => {
           const title = isEn ? d.enTitle : d.zhTitle;
           const desc = isEn ? d.enDesc : d.zhDesc;
@@ -217,13 +224,14 @@ export function renderDocsIndexPage({ lang, release = null, spriteSvg }) {
     spriteSvg,
     pageClass: "page-docs-index",
     release,
+    meta,
   });
 }
 
 /**
  * 渲染 404 页面（`/404.html`）。
  */
-export function renderNotFoundPage({ release = null, spriteSvg }) {
+export function renderNotFoundPage({ release = null, meta = null, spriteSvg }) {
   const bodyHtml = `
     <section class="not-found wrap">
       <div class="not-found__grid">
@@ -251,5 +259,6 @@ export function renderNotFoundPage({ release = null, spriteSvg }) {
     spriteSvg,
     pageClass: "page-404",
     release,
+    meta,
   });
 }

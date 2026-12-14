@@ -1,6 +1,7 @@
 /**
  * PetitMeow 官网结构化内容与站点常量（中英双语）。
- * 所有数字、任务名、预设参数、签名指纹均来自上游 PetitMeow 源码一手核验。
+ * 所有动态数量、预设清单、模型列表、MCP 规模与贡献者名单均由构建期 upstreamMeta 单源派生，
+ * 杜绝官网与上游 PetitMeow 主仓出现双份硬编码漂移。
  */
 
 export const SITE_ORIGIN = "https://petitmeow.cn";
@@ -27,168 +28,288 @@ export const ART_ASSETS = [
 ];
 
 /**
+ * 构建期未传入 upstreamMeta 时的结构兜底（仅用于孤立单测，正式构建一律由 upstream-meta.mjs 实时派生）。
+ */
+export const DEFAULT_UPSTREAM_META = {
+  version: "",
+  taskCount: 30,
+  groupCount: 6,
+  presetCount: 8,
+  optionCount: 184,
+  pointCount: 18,
+  roiCount: 33,
+  anchorCount: 51,
+  templateCount: 37,
+  redeemCodeCount: 11,
+  mcpToolCount: 62,
+  mcpResourceCount: 6,
+  tasks: [],
+  groups: [],
+  presets: [],
+  models: [],
+  contributors: {
+    schemaVersion: 1,
+    generatedAt: "",
+    repos: {
+      petitmeow: REPO_SLUG,
+      upstream: "architect9331/MaaPetit",
+    },
+    stats: { total: 0, petitmeow: 0, upstream: 0, both: 0 },
+    list: [],
+  },
+};
+
+function resolveMeta(meta) {
+  return meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
+}
+
+/**
+ * 格式化字节大小为清晰可读字符串（如 63.8 MB / 219 KB）。
+ */
+export function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1) return `${mb.toFixed(1)} MB`;
+  return `${Math.round(bytes / 1024)} KB`;
+}
+
+/**
+ * 格式化 ISO 日期为 YYYY-MM-DD。
+ */
+export function formatDate(iso) {
+  if (!iso || typeof iso !== "string") return "";
+  return iso.slice(0, 10);
+}
+
+/**
+ * 根据 manifest.json 真实模型清单生成双语模型摘要文本（上游增删模型自动同步）。
+ */
+export function formatModelSummary(meta, lang = "zh") {
+  const m = resolveMeta(meta);
+  const models = Array.isArray(m.models) ? m.models : [];
+  const hasOcr = models.some((item) => item.role?.startsWith("ocr_"));
+  const visionModels = models.filter(
+    (item) => item.fileName?.endsWith(".onnx") && !item.role?.startsWith("ocr_"),
+  );
+
+  const parts = [];
+  if (hasOcr || models.length === 0) {
+    parts.push("PP-OCRv6 small");
+  }
+  if (visionModels.length > 0) {
+    const names = visionModels.map((item) => {
+      const sz = item.size ? formatBytes(item.size) : "";
+      return sz ? `${item.fileName} (${sz})` : item.fileName;
+    });
+    parts.push(...names);
+  } else {
+    parts.push(lang === "en" ? "ONNX vision models" : "ONNX 视觉模型");
+  }
+
+  return parts.join(lang === "en" ? " + " : " + ");
+}
+
+/**
  * 5 张真机实拍脱敏 Android 客户端竖屏截图（统一 540×1102 WebP，零状态栏隐私）。
  */
-export const APP_SCREENS = [
-  {
-    key: "tasks",
-    file: "app-tasks.webp",
-    zhTitle: "任务编排与实时指标",
-    enTitle: "Task Queue & Live Metrics",
-    zhCaption: "日常领奖一条龙、离线运行与 28 项任务快捷编排",
-    enCaption: "Daily claims pipeline, offline execution & 28-task queue",
-  },
-  {
-    key: "home",
-    file: "app-home.webp",
-    zhTitle: "首页概览与后台虚拟屏",
-    enTitle: "Home Overview & Virtual Display",
-    zhCaption: "Shizuku 已授权、720P 息屏后台模式与服务就绪状态",
-    enCaption: "Shizuku authorized, 720P background display & service readiness",
-  },
-  {
-    key: "themes",
-    file: "app-themes.webp",
-    zhTitle: "5 套旗舰 UI 主题风格",
-    enTitle: "5 Flagship UI Themes",
-    zhCaption: "原生星布 / 飞书简约 / 极简液态 / 质感跃动 / 精密工坊即时切换",
-    enCaption: "Switch between Starry Native, Semi, Liquid Minimal, Expressive & Linear Studio",
-  },
-  {
-    key: "settings",
-    file: "app-settings.webp",
-    zhTitle: "硬件急停 · MCP · AI 与三后端",
-    enTitle: "Emergency Stop · MCP · AI & Backends",
-    zhCaption: "双音量硬件急停、Mirror酱高速更新、本地 MCP（51 工具）与独立 BYOK AI",
-    enCaption: "Hardware emergency stop, Mirror酱 fast updates, opt-in local MCP (51 tools) & BYOK AI",
-  },
-  {
-    key: "diagnostics",
-    file: "app-diagnostics.webp",
-    zhTitle: "运行诊断与离线调试包",
-    enTitle: "Run Diagnostics & Debug Bundle",
-    zhCaption: "多维日志排障视图、UID 遮黑检视与一键导出脱敏 ZIP",
-    enCaption: "Multi-channel run logs, UID-masked snapshots & one-tap diagnostic ZIP export",
-  },
-];
+export function getAppScreens(meta) {
+  const m = resolveMeta(meta);
+  return [
+    {
+      key: "tasks",
+      file: "app-tasks.webp",
+      zhTitle: "任务编排与实时指标",
+      enTitle: "Task Queue & Live Metrics",
+      zhCaption: `日常领奖一条龙、离线运行与 ${m.taskCount} 项任务快捷编排`,
+      enCaption: `Daily claims pipeline, offline execution & ${m.taskCount}-task queue`,
+    },
+    {
+      key: "home",
+      file: "app-home.webp",
+      zhTitle: "首页概览与后台虚拟屏",
+      enTitle: "Home Overview & Virtual Display",
+      zhCaption: "Shizuku 已授权、720P 息屏后台模式与服务就绪状态",
+      enCaption: "Shizuku authorized, 720P background display & service readiness",
+    },
+    {
+      key: "themes",
+      file: "app-themes.webp",
+      zhTitle: "5 套旗舰 UI 主题风格",
+      enTitle: "5 Flagship UI Themes",
+      zhCaption: "原生星布 / 飞书简约 / 极简液态 / 质感跃动 / 精密工坊即时切换",
+      enCaption: "Switch between Starry Native, Semi, Liquid Minimal, Expressive & Linear Studio",
+    },
+    {
+      key: "settings",
+      file: "app-settings.webp",
+      zhTitle: "硬件急停 · MCP · AI 与三后端",
+      enTitle: "Emergency Stop · MCP · AI & Backends",
+      zhCaption: `双音量硬件急停、Mirror酱高速更新、本地 MCP（${m.mcpToolCount} 工具）与独立 BYOK AI`,
+      enCaption: `Hardware emergency stop, Mirror酱 fast updates, opt-in local MCP (${m.mcpToolCount} tools) & BYOK AI`,
+    },
+    {
+      key: "diagnostics",
+      file: "app-diagnostics.webp",
+      zhTitle: "运行诊断与离线调试包",
+      enTitle: "Run Diagnostics & Debug Bundle",
+      zhCaption: "多维日志排障视图、UID 遮黑检视与一键导出脱敏 ZIP",
+      enCaption: "Multi-channel run logs, UID-masked snapshots & one-tap diagnostic ZIP export",
+    },
+  ];
+}
 
+export const APP_SCREENS = getAppScreens();
 export const SCREEN_ASSETS = APP_SCREENS.map((s) => s.file);
 
 /**
  * 文档路由映射表：将上游 PetitMeow 仓库的 Markdown 文件映射为站内稳定 URL。
  */
-export const DOC_CATALOG = [
-  {
-    slug: "manual",
-    group: "user",
-    zhFile: "docs/zh/user/manual.md",
-    enFile: "docs/en/user/manual.md",
-    zhTitle: "用户手册",
-    enTitle: "User Manual",
-    zhDesc: "28 项任务、6 套一键预设、实时指标、岛屿小地图与硬件急停完整参考。",
-    enDesc: "Complete guide to all 28 tasks, 6 presets, live metrics, minimap editor, and safety guardrails.",
-    icon: "book",
-  },
-  {
-    slug: "setup-backends",
-    group: "user",
-    zhFile: "docs/zh/user/setup-backends.md",
-    enFile: "docs/en/user/setup-backends.md",
-    zhTitle: "后端与虚拟屏配置",
-    enTitle: "Backends & Virtual Display",
-    zhDesc: "Shizuku 无线调试、Root 与无障碍 + MediaProjection 三后端配置与降级差异。",
-    enDesc: "Configure Shizuku wireless debugging, Root, or Accessibility + MediaProjection and degradation rules.",
-    icon: "layers",
-  },
-  {
-    slug: "calibration-guide",
-    group: "user",
-    zhFile: "docs/zh/user/calibration-guide.md",
-    enFile: "docs/en/user/calibration-guide.md",
-    zhTitle: "实机校准指南",
-    enTitle: "Live Calibration Guide",
-    zhDesc: "51 个锚点与 ROI 槽位、单帧四角自动校准与 overrides/ 升级保留层。",
-    enDesc: "51 point & ROI slots, 1-frame 4-corner auto calibration, and persistent overrides/ layer.",
-    icon: "sliders",
-  },
-  {
-    slug: "mcp-guide",
-    group: "user",
-    zhFile: "docs/zh/user/mcp-guide.md",
-    enFile: "docs/en/user/mcp-guide.md",
-    zhTitle: "本地 MCP 与 AI",
-    enTitle: "Local MCP & BYOK AI",
-    zhDesc: "零依赖本地 Streamable HTTP MCP（51 工具）与独立 BYOK AI 助手配置。",
-    enDesc: "Zero-dependency local Streamable HTTP MCP (51 tools) and decoupled BYOK AI assistant.",
-    icon: "terminal-square",
-  },
-  {
-    slug: "architecture",
-    group: "dev",
-    zhFile: "docs/zh/dev/architecture.md",
-    enFile: "docs/en/dev/architecture.md",
-    zhTitle: "系统架构",
-    enTitle: "System Architecture",
-    zhDesc: "MaaFramework PI V2、C++20 Native Agent 与 Android Compose 分层导览。",
-    enDesc: "Architecture tour across MaaFramework PI V2, C++20 Native Agent, and Android Compose.",
-    icon: "cpu",
-  },
-  {
-    slug: "mobile-asset-and-nav-index",
-    group: "dev",
-    zhFile: "docs/zh/dev/mobile-asset-and-nav-index.md",
-    enFile: "docs/en/dev/mobile-asset-and-nav-index.md",
-    zhTitle: "视觉资产与寻路索引",
-    enTitle: "Vision Assets & Navigation",
-    zhDesc: "37 张触屏模板、ONNX 海岸/鱼影/抛竿圈识别与 H_rect 岛屿全景寻路架构说明。",
-    enDesc: "37 touch templates, ONNX coastal/fish/cast-ring detection, and H_rect island panorama navigation.",
-    icon: "map",
-  },
-  {
-    slug: "ci-workflows",
-    group: "dev",
-    zhFile: "docs/zh/dev/ci-workflows.md",
-    enFile: "docs/en/dev/ci-workflows.md",
-    zhTitle: "CI/CD 与签名规范",
-    enTitle: "CI/CD & Signing",
-    zhDesc: "5 条 GitHub Actions 流水线、持久化 Release 签名与离线资源包构建。",
-    enDesc: "5 GitHub Actions workflows, persistent release keystore signing, and resource packaging.",
-    icon: "shield-check",
-  },
-  {
-    slug: "building",
-    group: "dev",
-    zhFile: "BUILDING.md",
-    enFile: "BUILDING.en.md",
-    zhTitle: "源码构建指南",
-    enTitle: "Build from Source",
-    zhDesc: "从源码编译 arm64-v8a APK、16KB 对齐 C++20 Agent 与资源校验。",
-    enDesc: "Build arm64-v8a APK, 16KB-aligned C++20 native agent, and asset verification from source.",
-    icon: "code",
-  },
-  {
-    slug: "changelog",
-    group: "release",
-    zhFile: "CHANGELOG.md",
-    enFile: "CHANGELOG.en.md",
-    zhTitle: "更新日志",
-    enTitle: "Changelog",
-    zhDesc: "版本里程碑、视觉热路径优化、岛屿建图与安全隐私演进记录。",
-    enDesc: "Release milestones, vision hot-path improvements, island mapping, and privacy updates.",
-    icon: "clock",
-  },
-];
+export function getDocCatalog(meta) {
+  const m = resolveMeta(meta);
+  const contribTotal = m.contributors?.stats?.total || 0;
+  return [
+    {
+      slug: "readme",
+      group: "user",
+      zhFile: "README.md",
+      enFile: "README.en.md",
+      zhTitle: "项目总览 (README)",
+      enTitle: "Project Overview (README)",
+      zhDesc: `直接同步自上游主仓 README：功能全景、${m.taskCount} 项任务与 ${m.presetCount} 套预设总表、路线图与贡献者墙。`,
+      enDesc: `Synced directly from upstream README: feature overview, all ${m.taskCount} tasks & ${m.presetCount} presets, roadmap, and contributors.`,
+      icon: "file-text",
+    },
+    {
+      slug: "manual",
+      group: "user",
+      zhFile: "docs/zh/user/manual.md",
+      enFile: "docs/en/user/manual.md",
+      zhTitle: "用户手册",
+      enTitle: "User Manual",
+      zhDesc: `${m.taskCount} 项任务、${m.presetCount} 套一键预设、实时指标、岛屿小地图与硬件急停完整参考。`,
+      enDesc: `Complete guide to all ${m.taskCount} tasks, ${m.presetCount} presets, live metrics, minimap editor, and safety guardrails.`,
+      icon: "book",
+    },
+    {
+      slug: "setup-backends",
+      group: "user",
+      zhFile: "docs/zh/user/setup-backends.md",
+      enFile: "docs/en/user/setup-backends.md",
+      zhTitle: "后端与虚拟屏配置",
+      enTitle: "Backends & Virtual Display",
+      zhDesc: "Shizuku 无线调试、Root 与无障碍 + MediaProjection 三后端配置与降级差异。",
+      enDesc: "Configure Shizuku wireless debugging, Root, or Accessibility + MediaProjection and degradation rules.",
+      icon: "layers",
+    },
+    {
+      slug: "calibration-guide",
+      group: "user",
+      zhFile: "docs/zh/user/calibration-guide.md",
+      enFile: "docs/en/user/calibration-guide.md",
+      zhTitle: "实机校准指南",
+      enTitle: "Live Calibration Guide",
+      zhDesc: `${m.anchorCount} 个锚点与 ROI 槽位、单帧四角自动校准与 overrides/ 升级保留层。`,
+      enDesc: `${m.anchorCount} point & ROI slots, 1-frame 4-corner auto calibration, and persistent overrides/ layer.`,
+      icon: "sliders",
+    },
+    {
+      slug: "mcp-guide",
+      group: "user",
+      zhFile: "docs/zh/user/mcp-guide.md",
+      enFile: "docs/en/user/mcp-guide.md",
+      zhTitle: "本地 MCP 与 AI",
+      enTitle: "Local MCP & BYOK AI",
+      zhDesc: `零依赖本地 Streamable HTTP MCP（${m.mcpToolCount} 工具 + ${m.mcpResourceCount} 资源）与独立 BYOK AI 助手配置。`,
+      enDesc: `Zero-dependency local Streamable HTTP MCP (${m.mcpToolCount} tools + ${m.mcpResourceCount} resources) and decoupled BYOK AI assistant.`,
+      icon: "terminal-square",
+    },
+    {
+      slug: "architecture",
+      group: "dev",
+      zhFile: "docs/zh/dev/architecture.md",
+      enFile: "docs/en/dev/architecture.md",
+      zhTitle: "系统架构",
+      enTitle: "System Architecture",
+      zhDesc: "MaaFramework PI V2、C++20 Native Agent 与 Android Compose 分层导览。",
+      enDesc: "Architecture tour across MaaFramework PI V2, C++20 Native Agent, and Android Compose.",
+      icon: "cpu",
+    },
+    {
+      slug: "mobile-asset-and-nav-index",
+      group: "dev",
+      zhFile: "docs/zh/dev/mobile-asset-and-nav-index.md",
+      enFile: "docs/en/dev/mobile-asset-and-nav-index.md",
+      zhTitle: "视觉资产与寻路索引",
+      enTitle: "Vision Assets & Navigation",
+      zhDesc: `${m.templateCount} 张触屏模板、ONNX 海岸/鱼影/抛竿圈识别与 H_rect 岛屿全景寻路架构说明。`,
+      enDesc: `${m.templateCount} touch templates, ONNX coastal/fish/cast-ring detection, and H_rect island panorama navigation.`,
+      icon: "map",
+    },
+    {
+      slug: "ci-workflows",
+      group: "dev",
+      zhFile: "docs/zh/dev/ci-workflows.md",
+      enFile: "docs/en/dev/ci-workflows.md",
+      zhTitle: "CI/CD 与签名规范",
+      enTitle: "CI/CD & Signing",
+      zhDesc: "GitHub Actions 流水线、持久化 Release 签名与离线资源包构建说明。",
+      enDesc: "GitHub Actions workflows, persistent release keystore signing, and resource packaging.",
+      icon: "shield-check",
+    },
+    {
+      slug: "building",
+      group: "dev",
+      zhFile: "BUILDING.md",
+      enFile: "BUILDING.en.md",
+      zhTitle: "源码构建指南",
+      enTitle: "Build from Source",
+      zhDesc: "从源码编译 arm64-v8a APK、16KB 对齐 C++20 Agent 与资源校验。",
+      enDesc: "Build arm64-v8a APK, 16KB-aligned C++20 native agent, and asset verification from source.",
+      icon: "code",
+    },
+    {
+      slug: "changelog",
+      group: "release",
+      zhFile: "CHANGELOG.md",
+      enFile: "CHANGELOG.en.md",
+      zhTitle: "更新日志",
+      enTitle: "Changelog",
+      zhDesc: "版本里程碑、视觉热路径优化、岛屿建图与安全隐私演进记录。",
+      enDesc: "Release milestones, vision hot-path improvements, island mapping, and privacy updates.",
+      icon: "clock",
+    },
+    {
+      slug: "contributors",
+      group: "release",
+      zhFile: "CONTRIBUTORS.md",
+      enFile: "CONTRIBUTORS.md",
+      zhTitle: "贡献者名单",
+      enTitle: "Contributors",
+      zhDesc:
+        contribTotal > 0
+          ? `共 ${contribTotal} 位开源贡献者与上游源版致谢头像墙，自动同步自上游仓库。`
+          : "开源贡献者与上游源版致谢头像墙，自动同步自上游仓库。",
+      enDesc:
+        contribTotal > 0
+          ? `${contribTotal} open-source contributors and upstream acknowledgements synced directly from PetitMeow.`
+          : "Open-source contributors and upstream acknowledgements synced directly from PetitMeow.",
+      icon: "users",
+    },
+  ];
+}
+
+export const DOC_CATALOG = getDocCatalog();
 
 export const DOC_GROUPS = {
   zh: [
-    { id: "user", title: "用户指南", desc: "安装、后端、校准与日常使用" },
+    { id: "user", title: "用户指南", desc: "总览、安装、后端、校准与日常使用" },
     { id: "dev", title: "开发与架构", desc: "源码构建、视觉寻路与 CI/CD" },
-    { id: "quick", title: "快捷入口", desc: "下载校验、上手向导与版本动态" },
+    { id: "quick", title: "快捷入口", desc: "下载校验、上手向导、版本与贡献者" },
   ],
   en: [
-    { id: "user", title: "User Guides", desc: "Backends, calibration, tasks & MCP" },
+    { id: "user", title: "User Guides", desc: "Overview, backends, calibration & MCP" },
     { id: "dev", title: "Architecture & Dev", desc: "Source builds, vision nav & CI/CD" },
-    { id: "quick", title: "Quick Links", desc: "Downloads, interactive setup & releases" },
+    { id: "quick", title: "Quick Links", desc: "Downloads, setup, releases & contributors" },
   ],
 };
 
@@ -284,91 +405,133 @@ export const APP_THEMES = [
 ];
 
 /**
- * 6 套内置一键预设（精确对应 resource/interface.json 与 manual.md）。
+ * 按 interface.json preset.name 索引的双语补充文案（护栏与英文译文）。
+ * 真正的预设顺序、中文名、简介与任务链完全由 buildPresets(meta) 从上游 interface.json 实时生成；
+ * 若上游新增未知 preset，自动平滑渲染其 label/description/tasks，无需手工修改官网。
  */
-export const PRESETS = [
-  {
-    id: "DailyClaims",
-    zhName: "日常领奖一条龙",
+export const PRESET_I18N_EXTRAS = {
+  DailyClaims: {
     enName: "Daily Claims Suite",
-    zhSummary: "一键串联邮件、活动、足迹、图鉴、集市日常与公测兑换码，启动与关闭按需勾选。",
     enSummary: "Chains mail, events, footprints, encyclopedia, bazaar daily, and redeem codes in one pass.",
-    tasks: [
-      "PetitStartApp",
-      "PetitClaimMail",
-      "PetitClaimEvents",
-      "PetitClaimFootprints",
-      "PetitClaimEncyclopedia",
-      "PetitClaimBazaarDaily",
-      "PetitRedeemCodes",
-      "PetitStopApp",
-    ],
-    zhParams: "内置 11 个 2026-12-04 公测码 + 自定义码；首尾启停默认取消勾选",
-    enParams: "11 built-in launch redeem codes + custom codes; start/stop unchecked by default",
+    zhParams: "内置 11 个公测码 + 自定义码；首尾启停默认取消勾选",
+    enParams: "11 built-in gift codes + custom codes; start/stop unchecked by default",
     zhGuardrail: "活动领取严格屏蔽「购买 / 充值 / 前往 / 解锁 / 兑换 / 抽取 / 祈愿」按钮，零误氪风险。",
     enGuardrail: "Event claims strictly block purchase, top-up, unlock, exchange, and gacha buttons.",
   },
-  {
-    id: "FixedFishing",
-    zhName: "定点自动钓鱼",
+  FixedFishing: {
     enName: "Fixed-Spot Fishing",
-    zhSummary: "面向水面持竿自动瞄准、抛竿、咬钩识别与温和控线收鱼，挂完自动收尾。",
-    enSummary: "Auto-aims water, casts, detects bites via fp16 ONNX, feeds hunger, and reels smoothly.",
-    tasks: ["PetitFixedFishing", "PetitStopApp"],
+    enSummary: "Auto-aims water, casts, detects bites via ONNX fusion, feeds hunger, and reels smoothly.",
     zhParams: "默认 20 竿 · ONNX 鱼影与抛竿圈识别 · 零饥饿补食 · 渔获 OCR",
     enParams: "20 casts default · ONNX fish-shadow & cast-ring detection · auto-eat · catch OCR",
     zhGuardrail: "WaitBite 18 FPS（<2,000 px 守门快筛）与 Reel 26 FPS 动态窗，自动按后端切换 45/115ms 或 85/195ms 脉冲。",
     enGuardrail: "18 FPS WaitBite gatekeeper & 26 FPS dynamic Reel window; auto-tunes 45/115ms vs 85/195ms pulse.",
   },
-  {
-    id: "CoastalFishing",
-    zhName: "海岸巡逻海钓",
+  CoastalFishing: {
     enName: "Coastal Patrol Fishing",
-    zhSummary: "接入 NavSession 沿海岸沙滩往返巡逻，结合 ONNX 海岸/鱼影/抛竿圈识别与闭环转屏追鱼预判精准抛竿。",
-    enSummary: "Patrols coastline via NavSession with ONNX shore/fish/cast-ring detection and closed-loop camera tracking.",
-    tasks: ["PetitCoastalFishing", "PetitStopApp"],
-    zhParams: "默认 20 条或 15 分钟上限 · 闭环转屏追鱼预判 · 地图白/黑名单热重载",
-    enParams: "20 fish or 15 min cap · closed-loop fish tracking · live include/exclude map zones",
-    zhGuardrail: "无缓存岛屿时 100% 静默回退经典沙滩巡逻逻辑，无需强制先建图。",
-    enGuardrail: "Silently falls back to classic beach patrol if no island panorama cache exists.",
+    enSummary: "Patrols coastline from anywhere on the island with 2D contour pure pursuit, ONNX fish/coastal detection, and closed-loop tracking.",
+    zhParams: "默认 20 条或 15 分钟上限 · 自动寻海 + 海岸分割与 ONNX 鱼影融合 · 遇礁石/栈桥自动掉头",
+    enParams: "20 fish or 15 min cap · auto reach coast + ONNX coastal/fish fusion · auto turn-around",
+    zhGuardrail: "无缓存岛屿时静默走等高线沙滩巡逻，Shizuku/Root 多指并发，无障碍自动降级分段单指。",
+    enGuardrail: "Works without panorama cache; uses multi-touch on Shizuku/Root and degrades gracefully on Accessibility.",
   },
-  {
-    id: "CoastalPickup",
-    zhName: "定时自动赶海",
+  CoastalPatrolAcceptance: {
+    enName: "Coastal Patrol Acceptance (Patrol Only)",
+    enSummary: "Zero-interference patrol acceptance profile: forces patrol-only mode without casting or map localization to validate shoreline tracking.",
+    zhParams: "强制仅巡海不钓鱼 · 关闭大地图定位与自动补食 · 海岸语义分割紧贴海边往返",
+    enParams: "Patrol-only without fishing · map localization & auto-eat disabled · semantic shoreline patrol",
+    zhGuardrail: "专为连续巡海与绕障回归验证设计，日常钓鱼请选用「海岸巡逻海钓」预设。",
+    enGuardrail: "Dedicated to uninterrupted shoreline patrol & obstacle-avoidance checks; use CoastalFishing for real fishing.",
+  },
+  CoastalPickup: {
     enName: "Timed Beachcombing",
-    zhSummary: "沿沙滩双道巡逻采集贝壳与珊瑚枝，遇到沙坑或洞穴自动联动赶海钳。",
     enSummary: "Two-lane beach sweep picking shells and coral branches while triggering tongs automatically.",
-    tasks: ["PetitCoastalPickup", "PetitStopApp"],
     zhParams: "默认 5 分钟 / 1 轮 · 仅拾取贝壳珊瑚 · 联动钳子赶海",
     enParams: "5 min / 1 loop default · shells & coral only · auto tongs synergy",
-    zhGuardrail: "语义门控主动屏蔽雪球等非目标交互项，128 张负样本保持 0 误触发。",
-    enGuardrail: "Semantic gate blocks snowballs and junk prompts with 0 false positives across 128 negative samples.",
+    zhGuardrail: "语义门控主动屏蔽雪球等非目标交互项，离线基准保持 0 误触发。",
+    enGuardrail: "Semantic gate blocks snowballs and junk prompts with 0 false positives in offline benchmarks.",
   },
-  {
-    id: "ExplorationFull",
-    zhName: "常驻探索全开",
+  ExplorationFull: {
     enName: "Always-On Exploration",
-    zhSummary: "手动跑图伴随辅助，11 级优先级并发调度 9 项高频交互，不抢手控节奏。",
     enSummary: "Companion assist while you play manually, dispatching 9 high-frequency actions across 11 priority tiers.",
-    tasks: ["PetitExplorationAssist"],
     zhParams: "默认开 9 项：节拍 / 对话 / 吃食 / 收线 / 拾取 / 跳跃 / 钳子 / 捕虫 / 烹饪",
     enParams: "9 enabled by default: rhythm, dialogue, eat, reel, pickup, jump, tongs, bug, cooking",
-    zhGuardrail: "足迹与图鉴自动领取默认关闭；节拍演奏针对 30 FPS 专门调优。",
-    enGuardrail: "Footprints & encyclopedia auto-claim stay off by default; rhythm tuned for 30 FPS.",
+    zhGuardrail: "足迹与图鉴自动领取默认关闭；遇分支对话自动暂停，节拍演奏针对 30 FPS 专门调优。",
+    enGuardrail: "Footprints & encyclopedia auto-claim stay off; pauses on dialogue choices and tunes rhythm for 30 FPS.",
   },
-  {
-    id: "AutoWoodcutting",
-    zhName: "自动砍树摇果",
-    enName: "Auto Woodcutting & Fruit",
-    zhSummary: "读取当前岛屿正射全景缓存，按「先摇果后砍树」遍历全岛并清扫掉落物。",
-    enSummary: "Reads cached island panorama to shake fruit, chop trees, and sweep drops along an optimal tour.",
-    tasks: ["PetitIslandMapInit", "PetitAutoWoodcutting", "PetitStopApp"],
-    zhParams: "shake_then_chop · 每 7 棵或不确定度 >1.6 格开图纠偏 · 06:00 UTC+8 日切",
-    enParams: "shake_then_chop · relocalizes every 7 trees or >1.6-cell drift · 06:00 UTC+8 reset",
-    zhGuardrail: "配合小地图编辑器拖拽白名单 include_zones 可严格「只砍框选区」，保护景观树与建筑。",
-    enGuardrail: "Supports minimap whitelist include_zones to strictly harvest inside boxed zones only.",
+  AutoWoodcutting: {
+    enName: "White-Line Woodcutting & Fruit",
+    enSummary: "Follows laid white-line routes to shake fruit trees first and chop timber without needing full island mapping.",
+    zhParams: "沿白线依次到站砍树 · 遇摇树提示优先摇果 · 免建图即开即用",
+    enParams: "Follows white-line path · shakes fruit before chopping · no panorama map required",
+    zhGuardrail: "运行前请先装备斧头；也可结合小地图编辑器白名单与岛屿缓存灵活规划采伐区。",
+    enGuardrail: "Equip an axe beforehand; also supports minimap include_zones when combined with island caches.",
   },
-];
+  InlandLakeFishing: {
+    enName: "Inland Pond Line Fishing",
+    enSummary: "Follows white-line or paved paths around inland ponds to spot fish shadows, cast, and reel automatically.",
+    zhParams: "可选白线或铺路沿塘巡逻 · 默认 15 分钟或 20 条停止 · ONNX 鱼影识别",
+    enParams: "White-line or paved pond patrol · 15 min or 20 fish default cap · ONNX fish detection",
+    zhGuardrail: "适配内陆鱼塘单岸线与多光照水面，支持双音量键 300ms 硬件急停与 RAII 抬手保护。",
+    enGuardrail: "Tuned for inland pond shorelines and varied lighting, guarded by 300ms emergency stop and RAII TouchGuard.",
+  },
+};
+
+function humanizePresetId(id) {
+  return String(id || "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .trim();
+}
+
+/**
+ * 基于上游 resource/interface.json 动态生成官网展示预设列表。
+ */
+export function buildPresets(meta) {
+  const m = resolveMeta(meta);
+  const rawPresets = Array.isArray(m.presets) ? m.presets : [];
+
+  if (rawPresets.length === 0) {
+    return Object.entries(PRESET_I18N_EXTRAS).map(([id, extra]) => ({
+      id,
+      zhName: id,
+      enName: extra.enName || humanizePresetId(id),
+      zhSummary: extra.zhParams || "",
+      enSummary: extra.enSummary || "",
+      tasks: [],
+      zhParams: extra.zhParams || "",
+      enParams: extra.enParams || "",
+      zhGuardrail: extra.zhGuardrail || "",
+      enGuardrail: extra.enGuardrail || "",
+    }));
+  }
+
+  return rawPresets.map((p) => {
+    const extra = PRESET_I18N_EXTRAS[p.name] || {};
+    const taskCount = p.tasks?.length || 0;
+    const defaultZhParams =
+      taskCount > 0 ? `包含 ${taskCount} 项编排任务（同步自 interface.json）` : "同步自上游 interface.json 默认参数";
+    const defaultEnParams =
+      taskCount > 0
+        ? `Includes ${taskCount} queued task(s) synced from interface.json`
+        : "Synced from upstream interface.json defaults";
+
+    return {
+      id: p.name,
+      zhName: p.label || p.name,
+      enName: extra.enName || humanizePresetId(p.name),
+      zhSummary: p.description || extra.zhParams || "",
+      enSummary: extra.enSummary || p.description || "",
+      tasks: Array.isArray(p.tasks) ? p.tasks : [],
+      zhParams: extra.zhParams || defaultZhParams,
+      enParams: extra.enParams || defaultEnParams,
+      zhGuardrail:
+        extra.zhGuardrail ||
+        "内置 RAII TouchGuard 退出必抬手与双音量键 300ms 硬件急停保护，纯视觉零注入。",
+      enGuardrail:
+        extra.enGuardrail ||
+        "Protected by RAII TouchGuard and 300ms dual-volume hardware emergency stop; pure vision only.",
+    };
+  });
+}
 
 /**
  * 三大运行后端对比数据（来自 setup-backends.md 与 manual.md）。
@@ -485,87 +648,168 @@ export const BACKENDS = [
 ];
 
 /**
- * 首次启动核对清单（支持 localStorage 持久化）。
+ * 首次启动核对清单（支持 localStorage 持久化，动态注入模板与校准槽位数）。
  */
-export const CHECKLIST_ITEMS = [
-  {
-    id: "notify",
-    zhTitle: "授予通知权限（Android 13+）",
-    enTitle: "Grant notification permission (Android 13+)",
-    zhDetail: "用于前台保活服务状态显示、任务进度提示与异常通知。",
-    enDetail: "Required for foreground service status, task progress alerts, and run notifications.",
-  },
-  {
-    id: "battery",
-    zhTitle: "设置电池优化为「不受限制」",
-    enTitle: "Set battery optimization to Unrestricted",
-    zhDetail: "防止息屏挂机时系统休眠打断 C++20 Agent 与 Shizuku 进程。",
-    enDetail: "Prevents OEM Doze mode from terminating the C++20 Agent or Shizuku while screen-off.",
-  },
-  {
-    id: "overlay",
-    zhTitle: "开启悬浮窗权限",
-    enTitle: "Allow Display over other apps",
-    zhDetail: "支持前台悬浮控制球、知情同意弹窗以及虚拟屏模式下的 FloatingX 悬浮小地图。",
-    enDetail: "Enables the floating controller pill, consent dialogs, and FloatingX minimap overlay.",
-  },
-  {
-    id: "ui-indent",
-    zhTitle: "游戏内将「UI缩进」设为 0.0",
-    enTitle: "Set in-game 'UI Indent' to 0.0",
-    zhDetail: "路径：游戏内「手机 → 设置 → 画面 → UI缩进 = 0.0」，并关闭重度偏色护眼滤镜。",
-    enDetail: "In-game: Phone → Settings → Display → UI Indent = 0.0; disable heavy color-tint filters.",
-  },
-  {
-    id: "vdisplay",
-    zhTitle: "虚拟屏选 720P 并勾选 PetitStartApp",
-    enTitle: "Choose 720P virtual display & enable PetitStartApp",
-    zhDetail: "1280×720@240dpi 与 37 张模板及 51 槽位基准 1:1 匹配；前台模式则手动进主世界。",
-    enDetail: "1280×720@240dpi matches all 37 templates & 51 calibration slots 1:1; foreground users enter world manually.",
-  },
-];
+export function getChecklistItems(meta) {
+  const m = resolveMeta(meta);
+  return [
+    {
+      id: "notify",
+      zhTitle: "授予通知权限（Android 13+）",
+      enTitle: "Grant notification permission (Android 13+)",
+      zhDetail: "用于前台保活服务状态显示、任务进度提示与异常通知。",
+      enDetail: "Required for foreground service status, task progress alerts, and run notifications.",
+    },
+    {
+      id: "battery",
+      zhTitle: "设置电池优化为「不受限制」",
+      enTitle: "Set battery optimization to Unrestricted",
+      zhDetail: "防止息屏挂机时系统休眠打断 C++20 Agent 与 Shizuku 进程。",
+      enDetail: "Prevents OEM Doze mode from terminating the C++20 Agent or Shizuku while screen-off.",
+    },
+    {
+      id: "overlay",
+      zhTitle: "开启悬浮窗权限",
+      enTitle: "Allow Display over other apps",
+      zhDetail: "支持前台悬浮控制球、知情同意弹窗以及虚拟屏模式下的 FloatingX 悬浮小地图。",
+      enDetail: "Enables the floating controller pill, consent dialogs, and FloatingX minimap overlay.",
+    },
+    {
+      id: "ui-indent",
+      zhTitle: "游戏内将「UI缩进」设为 0.0",
+      enTitle: "Set in-game 'UI Indent' to 0.0",
+      zhDetail: "路径：游戏内「手机 → 设置 → 画面 → UI缩进 = 0.0」，并关闭重度偏色护眼滤镜。",
+      enDetail: "In-game: Phone → Settings → Display → UI Indent = 0.0; disable heavy color-tint filters.",
+    },
+    {
+      id: "vdisplay",
+      zhTitle: "虚拟屏选 720P 并勾选 PetitStartApp",
+      enTitle: "Choose 720P virtual display & enable PetitStartApp",
+      zhDetail: `1280×720@240dpi 与 ${m.templateCount} 张模板及 ${m.anchorCount} 槽位基准 1:1 匹配；前台模式则手动进主世界。`,
+      enDetail: `1280×720@240dpi matches all ${m.templateCount} templates & ${m.anchorCount} calibration slots 1:1; foreground users enter world manually.`,
+    },
+  ];
+}
+
+export const CHECKLIST_ITEMS = getChecklistItems();
 
 /**
- * 常见问题 FAQ（引导页折叠手风琴）。
+ * 常见问题 FAQ（引导页折叠手风琴，模型清单与锚点数量动态派生自 manifest.json）。
  */
-export const FAQ_ITEMS = [
-  {
-    zhQ: "安装新版本 APK 提示「签名不一致」或「无法覆盖安装」怎么办？",
-    enQ: "Why does Android say package signature mismatch when upgrading?",
-    zhA: "正式版及标注「正式 Release 签名」的官方构建均使用同一持久化 Release 证书（签名证书 SHA-256 前缀 38:87:D9:63），同通道后续可直接覆盖升级。若你当前安装的是更早期的临时测试签名包、本地 debug 包或 PR 试构建包，请先在校准模式导出校准包 .zip、在岛屿地图编辑器导出地图覆写 .zip，卸载旧包后再安装标注正式 Release 签名的官方构建。",
-    enA: "Formal releases and official builds marked as signed with the official Release key share the persistent Release certificate (signing certificate SHA-256 prefix 38:87:D9:63) for direct in-place upgrades. If migrating from an older ephemeral-signed preview, local debug build, or PR artifact, export your calibration .zip and island map overrides .zip first, uninstall the old APK, then install an official Release-signed build.",
-  },
-  {
-    zhQ: "APK 已经自带资源了吗？什么时候需要下载 petitmeow-resource-v*.zip？",
-    enQ: "Does the APK bundle resources? When do I need petitmeow-resource-v*.zip?",
-    zhA: "主程序 APK 已内置完整的当前版本资源基线（含 PP-OCRv6 与 fp16 fish_n_640.onnx），首次安装无需额外下载 ZIP。只有当你希望不重装 APK 就单独热更新任务配置/模板，或需要离线备份导入时，才在「设置 → 资源包管理」导入完整版或无 ONNX 的 -lite.zip。",
-    enA: "Yes. Every APK bundles the full resource baseline (including PP-OCRv6 and fp16 fish_n_640.onnx), so fresh installs work out of the box. Download the standalone resource ZIP only when hot-updating pipelines/templates without reinstalling, or choose -lite.zip if you do not want the ONNX detector.",
-  },
-  {
-    zhQ: "我的手机是非 16:9 宽屏，需要全部手动重新标点吗？",
-    enQ: "My phone is not 16:9 — do I need to manually calibrate all 51 slots?",
-    zhA: "不需要。首选后台虚拟屏 720P（天然 16:9，零校准直跑）。若使用前台物理屏，内置 MatchHeight 九宫格安全区已自动适配多数比例；遇到刘海或边距偏移时，进入校准模式抓拍 1 帧并点击「四角自动校准（AutoCornerCalibrator）」即可一键推导并保存至 overrides/，后续升级不丢失。",
-    enA: "No. Prefer the 720P background virtual display (native 16:9, zero calibration). On foreground physical screens, MatchHeight 9-slice anchoring handles most ratios; if notches shift HUD edges, capture 1 frame in Calibration Mode and run 1-frame AutoCornerCalibrator — results save to overrides/ and survive upgrades.",
-  },
-  {
-    zhQ: "挂机遇到异常或需要紧急停止时有什么安全保护机制？会上传截图或账号信息吗？",
-    enQ: "What emergency-stop and safety guardrails exist? Is any screenshot uploaded?",
-    zhA: "全程纯视觉本地运行，零内存注入、不修改游戏包体；内置 RAII TouchGuard 退出必抬手防卡键，以及同时按住双音量键 300ms 硬件急停。遥测与失败截图上报采用双重默认关闭（opt-in），默认零数据零截图出站，即便手动开启也会遮黑右下角 UID。",
-    enA: "PetitMeow is strictly local vision with zero memory injection or game file modification. It enforces RAII TouchGuard to prevent stuck touches and a 300ms dual-volume hardware emergency stop. Telemetry and error snapshots are dual opt-in (both off by default) and mask the bottom-right UID even if enabled.",
-  },
-  {
-    zhQ: "有官方 QQ 群或 Mirror酱高速下载源吗？",
-    enQ: "Are there official QQ groups or a Mirror酱 fast download source?",
-    zhA: "PetitMeow 软件本体永久开源免费（AGPL-3.0-only），所有官方版本均在 GitHub Releases（huanxin886/PetitMeow）免费提供下载。同时项目已接入官方认证的第三方 Mirror酱高速下载源（rid=PetitMeow），适合访问 GitHub 较慢的用户按需选用，应用内「设置 → 更新检查」亦可填入 CDK 实现高速更新。官方仅设两个免费 QQ 群：交流群 152598498（日常交流与答疑，免费开放）、开发群 1139544355（技术协作，入群需通过 GitHub 验证），无任何付费群，谨防倒卖。",
-    enA: "PetitMeow is permanently free and open source under AGPL-3.0-only, with every official build published for free on GitHub Releases (huanxin886/PetitMeow). We also support the officially certified third-party Mirror酱 fast download source (rid=PetitMeow) for users who want CN CDN acceleration — you can also enter your CDK in Settings → Check for Updates for fast in-app updates. There are only two free official QQ groups: Community Group 152598498 (open) and Developer Group 1139544355 (GitHub verification required) — no paid groups ever.",
-  },
-];
+export function getFaqItems(meta) {
+  const m = resolveMeta(meta);
+  const zhModels = formatModelSummary(m, "zh");
+  const enModels = formatModelSummary(m, "en");
+  return [
+    {
+      zhQ: "安装新版本 APK 提示「签名不一致」或「无法覆盖安装」怎么办？",
+      enQ: "Why does Android say package signature mismatch when upgrading?",
+      zhA: "正式版及标注「正式 Release 签名」的官方构建均使用同一持久化 Release 证书（签名证书 SHA-256 前缀 38:87:D9:63），同通道后续可直接覆盖升级。若你当前安装的是更早期的临时测试签名包、本地 debug 包或 PR 试构建包，请先在校准模式导出校准包 .zip、在岛屿地图编辑器导出地图覆写 .zip，卸载旧包后再安装标注正式 Release 签名的官方构建。",
+      enA: "Formal releases and official builds marked as signed with the official Release key share the persistent Release certificate (signing certificate SHA-256 prefix 38:87:D9:63) for direct in-place upgrades. If migrating from an older ephemeral-signed preview, local debug build, or PR artifact, export your calibration .zip and island map overrides .zip first, uninstall the old APK, then install an official Release-signed build.",
+    },
+    {
+      zhQ: "APK 已经自带资源了吗？什么时候需要下载 petitmeow-resource-v*.zip？",
+      enQ: "Does the APK bundle resources? When do I need petitmeow-resource-v*.zip?",
+      zhA: `主程序 APK 已内置完整的当前版本资源基线（含 ${zhModels}），首次安装无需额外下载 ZIP。只有当你希望不重装 APK 就单独热更新任务配置/模板，或需要离线备份导入时，才在「设置 → 资源包管理」导入完整版或不含 ONNX 视觉模型的 -lite.zip。`,
+      enA: `Yes. Every APK bundles the full resource baseline (${enModels}), so fresh installs work out of the box. Download the standalone resource ZIP only when hot-updating pipelines/templates without reinstalling, or choose -lite.zip if you do not need the ONNX vision models.`,
+    },
+    {
+      zhQ: "我的手机是非 16:9 宽屏，需要全部手动重新标点吗？",
+      enQ: `My phone is not 16:9 — do I need to manually calibrate all ${m.anchorCount} slots?`,
+      zhA: "不需要。首选后台虚拟屏 720P（天然 16:9，零校准直跑）。若使用前台物理屏，内置 MatchHeight 九宫格安全区已自动适配多数比例；遇到刘海或边距偏移时，进入校准模式抓拍 1 帧并点击「四角自动校准（AutoCornerCalibrator）」即可一键推导并保存至 overrides/，后续升级不丢失。",
+      enA: "No. Prefer the 720P background virtual display (native 16:9, zero calibration). On foreground physical screens, MatchHeight 9-slice anchoring handles most ratios; if notches shift HUD edges, capture 1 frame in Calibration Mode and run 1-frame AutoCornerCalibrator — results save to overrides/ and survive upgrades.",
+    },
+    {
+      zhQ: "挂机遇到异常或需要紧急停止时有什么安全保护机制？会上传截图或账号信息吗？",
+      enQ: "What emergency-stop and safety guardrails exist? Is any screenshot uploaded?",
+      zhA: "全程纯视觉本地运行，零内存注入、不修改游戏包体；内置 RAII TouchGuard 退出必抬手防卡键，以及同时按住双音量键 300ms 硬件急停。遥测与失败截图上报采用双重默认关闭（opt-in），默认零数据零截图出站，即便手动开启也会遮黑右下角 UID。",
+      enA: "PetitMeow is strictly local vision with zero memory injection or game file modification. It enforces RAII TouchGuard to prevent stuck touches and a 300ms dual-volume hardware emergency stop. Telemetry and error snapshots are dual opt-in (both off by default) and mask the bottom-right UID even if enabled.",
+    },
+    {
+      zhQ: "有官方 QQ 群或 Mirror酱高速下载源吗？",
+      enQ: "Are there official QQ groups or a Mirror酱 fast download source?",
+      zhA: "PetitMeow 软件本体永久开源免费（AGPL-3.0-only），所有官方版本均在 GitHub Releases（huanxin886/PetitMeow）免费提供下载。同时项目已接入官方认证的第三方 Mirror酱高速下载源（rid=PetitMeow），适合访问 GitHub 较慢的用户按需选用，应用内「设置 → 更新检查」亦可填入 CDK 实现高速更新。官方仅设两个免费 QQ 群：交流群 152598498（日常交流与答疑，免费开放）、开发群 1139544355（技术协作，入群需通过 GitHub 验证），无任何付费群，谨防倒卖。",
+      enA: "PetitMeow is permanently free and open source under AGPL-3.0-only, with every official build published for free on GitHub Releases (huanxin886/PetitMeow). We also support the officially certified third-party Mirror酱 fast download source (rid=PetitMeow) for users who want CN CDN acceleration — you can also enter your CDK in Settings → Check for Updates for fast in-app updates. There are only two free official QQ groups: Community Group 152598498 (open) and Developer Group 1139544355 (GitHub verification required) — no paid groups ever.",
+    },
+  ];
+}
+
+export const FAQ_ITEMS = getFaqItems();
 
 /**
- * 界面文案字典（导航、通用按钮、页脚、搜索弹窗等）。
+ * 界面文案字典（动态结合 release 最新版本号与 upstreamMeta 贡献者数）。
  */
-export const UI_TEXT = {
-  zh: {
+export function getUiText(lang = "zh", release = null, meta = null) {
+  const m = resolveMeta(meta);
+  const stableTag = release?.latestStable?.tag || release?.latest?.tag || (m.version ? `v${m.version}` : "");
+  const preTag = release?.latestPrerelease?.tag || "";
+  const versionTagLabel =
+    stableTag && preTag && preTag !== stableTag ? `${stableTag} / ${preTag}` : stableTag || preTag;
+  const contribTotal = m.contributors?.stats?.total || 0;
+
+  if (lang === "en") {
+    return {
+      langCode: "en",
+      brandName: "PetitMeow",
+      brandSub: "Android Automation",
+      navDownload: "Download",
+      navGuide: "Guide",
+      navDocs: "Docs",
+      navChangelog: "Changelog",
+      searchLabel: "Search docs",
+      searchPlaceholder: "Search tasks, backends, calibration, MCP, or troubleshooting…",
+      searchEmpty: "Type keywords to search documentation sections",
+      searchNoResult: "No matching entries found. Try another keyword.",
+      searchHint: "ESC close · ↑↓ navigate · Enter open",
+      switchLang: "中文",
+      switchLangLabel: "切换到简体中文",
+      themeToggleLabel: "Toggle light/dark theme",
+      menuOpenLabel: "Open navigation menu",
+      menuCloseLabel: "Close navigation menu",
+      skipToContent: "Skip to content",
+      copy: "Copy",
+      copied: "Copied",
+      copyAnchor: "Copy section link",
+      tocTitle: "On this page",
+      tocOpen: "Contents",
+      prevDoc: "Previous",
+      nextDoc: "Next",
+      backToTop: "Back to top",
+      quickLinks: [
+        { href: "/en/download/", title: "Download & Verify", desc: "APK direct link, checksums & offline resource packs", icon: "download" },
+        { href: "/en/guide/", title: "3-Min Setup Guide", desc: "Interactive backend wizard & first-launch checklist", icon: "compass" },
+        {
+          href: "/en/docs/changelog/",
+          title: "Changelog",
+          desc: versionTagLabel
+            ? `Latest ${versionTagLabel} release milestones, vision upgrades & fixes`
+            : "Release milestones, vision upgrades, island mapping & privacy updates",
+          icon: "clock",
+        },
+        {
+          href: "/en/docs/contributors/",
+          title: "Contributors",
+          desc:
+            contribTotal > 0
+              ? `${contribTotal} open-source contributors & upstream avatar wall`
+              : "Open-source contributors & upstream avatar wall",
+          icon: "users",
+        },
+        { href: ISSUES_URL, title: "GitHub Issues", desc: "Official bug reports & device calibration submissions", icon: "bug", external: true },
+      ],
+      footerNotice:
+        "Independent open-source project (AGPL-3.0-only) · Free forever via GitHub Releases · Optional Mirror酱 fast CDN download · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No paid groups.",
+      footerDisclaimer:
+        "PetitMeow is not affiliated with, endorsed by, or connected to Petit Planet, miHoYo/HoYoverse, or upstream reference authors.",
+      footerThanksLabel: "Acknowledgements",
+      footerLinksLabel: "Ecosystem",
+      footerNavTitle: "Navigation",
+      footerDocsTitle: "Documentation",
+      footerCommunityTitle: "Open Source",
+    };
+  }
+
+  return {
     langCode: "zh-CN",
     brandName: "PetitMeow",
     brandSub: "星布喵",
@@ -595,7 +839,23 @@ export const UI_TEXT = {
     quickLinks: [
       { href: "/download/", title: "下载引导与校验", desc: "APK 直链、选包指南与离线资源包", icon: "download" },
       { href: "/guide/", title: "3 分钟使用引导", desc: "三后端配置向导与首次启动核对清单", icon: "compass" },
-      { href: "/docs/changelog/", title: "更新日志", desc: "v0.3.1 ONNX 海岸/鱼影/抛竿圈识别、闭环追鱼与 Mirror酱加速", icon: "clock" },
+      {
+        href: "/docs/changelog/",
+        title: "更新日志",
+        desc: versionTagLabel
+          ? `最新 ${versionTagLabel} 版本动态、视觉模型与体验更新记录`
+          : "版本里程碑、视觉热路径优化、岛屿建图与安全隐私演进记录",
+        icon: "clock",
+      },
+      {
+        href: "/docs/contributors/",
+        title: "贡献者名单",
+        desc:
+          contribTotal > 0
+            ? `共 ${contribTotal} 位开源贡献者与上游源版头像墙`
+            : "开源贡献者与上游源版头像墙",
+        icon: "users",
+      },
       { href: ISSUES_URL, title: "GitHub Issues", desc: "提交 Bug 反馈、功能建议与机型校准样本", icon: "bug", external: true },
     ],
     footerNotice:
@@ -607,66 +867,10 @@ export const UI_TEXT = {
     footerNavTitle: "站点导航",
     footerDocsTitle: "核心文档",
     footerCommunityTitle: "开源与社区",
-  },
-  en: {
-    langCode: "en",
-    brandName: "PetitMeow",
-    brandSub: "Android Automation",
-    navDownload: "Download",
-    navGuide: "Guide",
-    navDocs: "Docs",
-    navChangelog: "Changelog",
-    searchLabel: "Search docs",
-    searchPlaceholder: "Search tasks, backends, calibration, MCP, or troubleshooting…",
-    searchEmpty: "Type keywords to search documentation sections",
-    searchNoResult: "No matching entries found. Try another keyword.",
-    searchHint: "ESC close · ↑↓ navigate · Enter open",
-    switchLang: "中文",
-    switchLangLabel: "切换到简体中文",
-    themeToggleLabel: "Toggle light/dark theme",
-    menuOpenLabel: "Open navigation menu",
-    menuCloseLabel: "Close navigation menu",
-    skipToContent: "Skip to content",
-    copy: "Copy",
-    copied: "Copied",
-    copyAnchor: "Copy section link",
-    tocTitle: "On this page",
-    tocOpen: "Contents",
-    prevDoc: "Previous",
-    nextDoc: "Next",
-    backToTop: "Back to top",
-    quickLinks: [
-      { href: "/en/download/", title: "Download & Verify", desc: "APK direct link, checksums & offline resource packs", icon: "download" },
-      { href: "/en/guide/", title: "3-Min Setup Guide", desc: "Interactive backend wizard & first-launch checklist", icon: "compass" },
-      { href: "/en/docs/changelog/", title: "Changelog", desc: "v0.3.1 ONNX coastal/fish/cast-ring detection, closed-loop tracking & Mirror酱", icon: "clock" },
-      { href: ISSUES_URL, title: "GitHub Issues", desc: "Official bug reports & device calibration submissions", icon: "bug", external: true },
-    ],
-    footerNotice:
-      "Independent open-source project (AGPL-3.0-only) · Free forever via GitHub Releases · Optional Mirror酱 fast CDN download · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No paid groups.",
-    footerDisclaimer:
-      "PetitMeow is not affiliated with, endorsed by, or connected to Petit Planet, miHoYo/HoYoverse, or upstream reference authors.",
-    footerThanksLabel: "Acknowledgements",
-    footerLinksLabel: "Ecosystem",
-    footerNavTitle: "Navigation",
-    footerDocsTitle: "Documentation",
-    footerCommunityTitle: "Open Source",
-  },
+  };
+}
+
+export const UI_TEXT = {
+  zh: getUiText("zh"),
+  en: getUiText("en"),
 };
-
-/**
- * 格式化字节大小为清晰可读字符串（与常见下载体积标注一致，如 63.8 MB）。
- */
-export function formatBytes(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "";
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1) return `${mb.toFixed(1)} MB`;
-  return `${Math.round(bytes / 1024)} KB`;
-}
-
-/**
- * 格式化 ISO 日期为 YYYY-MM-DD。
- */
-export function formatDate(iso) {
-  if (!iso || typeof iso !== "string") return "";
-  return iso.slice(0, 10);
-}

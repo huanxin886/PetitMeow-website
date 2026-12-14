@@ -6,17 +6,22 @@
 
 import {
   BACKENDS,
-  CHECKLIST_ITEMS,
-  FAQ_ITEMS,
-  PRESETS,
+  DEFAULT_UPSTREAM_META,
+  buildPresets,
+  getChecklistItems,
+  getFaqItems,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
-export function renderGuidePage({ lang, release, spriteSvg }) {
+export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
+  const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
+  const presets = buildPresets(m);
+  const checklistItems = getChecklistItems(m);
+  const faqItems = getFaqItems(m);
 
   const backendTabs = BACKENDS.map((b, idx) => {
     const name = isEn ? b.enName : b.zhName;
@@ -62,7 +67,7 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
     </div>`;
   }).join("");
 
-  const checklistHtml = CHECKLIST_ITEMS.map(
+  const checklistHtml = checklistItems.map(
     (item) => `<label class="check-row" data-check-item="${item.id}">
       <input type="checkbox" class="check-row__input" data-check-input="${item.id}">
       <span class="check-row__box" aria-hidden="true">${icon("check")}</span>
@@ -73,7 +78,7 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
     </label>`,
   ).join("");
 
-  const presetGuideRows = PRESETS.map((p) => {
+  const presetGuideRows = presets.map((p) => {
     const name = isEn ? p.enName : p.zhName;
     const summary = isEn ? p.enSummary : p.zhSummary;
     const params = isEn ? p.enParams : p.zhParams;
@@ -89,7 +94,7 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
         {
           icon: "sliders",
           title: "1-Frame 4-Corner Auto Calibration",
-          desc: "Non-16:9 foreground screens can run AutoCornerCalibrator in Calibration Mode from a single captured frame to derive 18 points and 33 ROIs, stored safely in overrides/ across upgrades.",
+          desc: `Non-16:9 foreground screens can run AutoCornerCalibrator in Calibration Mode from a single captured frame to derive ${m.pointCount} points and ${m.roiCount} ROIs, stored safely in overrides/ across upgrades.`,
           href: `${prefix}/docs/calibration-guide/`,
           link: "Read Calibration Guide",
         },
@@ -112,7 +117,7 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
         {
           icon: "sliders",
           title: "实机 1 帧 4 角自动校准",
-          desc: "前台非 16:9 屏幕如遇刘海/边距偏移，进入校准模式拍 1 帧并点击「四角自动校准（AutoCornerCalibrator）」即可自动推导 18 点位 + 33 ROI，独立保存在 overrides/ 升级不丢失。",
+          desc: `前台非 16:9 屏幕如遇刘海/边距偏移，进入校准模式拍 1 帧并点击「四角自动校准（AutoCornerCalibrator）」即可自动推导 ${m.pointCount} 点位 + ${m.roiCount} ROI，独立保存在 overrides/ 升级不丢失。`,
           href: `${prefix}/docs/calibration-guide/`,
           link: "阅读实机校准指南",
         },
@@ -142,7 +147,7 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
     )
     .join("");
 
-  const faqHtml = FAQ_ITEMS.map(
+  const faqHtml = faqItems.map(
     (f, idx) => `<div class="faq-item" data-faq-item>
       <button type="button" class="faq-trigger" aria-expanded="${idx === 0 ? "true" : "false"}" aria-controls="faq-panel-${idx}" data-faq-trigger>
         <span>${escapeHtml(isEn ? f.enQ : f.zhQ)}</span>
@@ -192,10 +197,10 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
           </div>
           <div class="checklist-progress" data-checklist-progress>
             <div class="checklist-progress__meta">
-              <span class="tnum" data-checklist-count>0 / ${CHECKLIST_ITEMS.length}</span>
+              <span class="tnum" data-checklist-count>0 / ${checklistItems.length}</span>
               <button type="button" class="text-btn" data-checklist-reset>${isEn ? "Reset" : "重置"}</button>
             </div>
-            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="${CHECKLIST_ITEMS.length}" aria-valuenow="0" data-checklist-bar>
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="${checklistItems.length}" aria-valuenow="0" data-checklist-bar>
               <div class="progress-fill" data-checklist-fill style="width:0%"></div>
             </div>
           </div>
@@ -209,8 +214,8 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
 
     <section class="section wrap" id="presets-guide" data-reveal>
       <div class="section-head">
-        <h2 class="section-title">${isEn ? "3. Choose a Built-In Preset" : "3 · 6 套一键预设场景选择指南"}</h2>
-        <p class="section-desc">${isEn ? "All 6 presets ship ready inside PetitMeow. You can customize any of the 120 options or drag tasks to reorder." : "6 套预设已内置于任务页顶部，展开每项任务还可按需调整共 120 项细分参数与循环次数。"}</p>
+        <h2 class="section-title">${isEn ? `3. Choose a Built-In Preset (${m.presetCount})` : `3 · ${m.presetCount} 套一键预设场景选择指南`}</h2>
+        <p class="section-desc">${isEn ? `All ${m.presetCount} presets ship ready inside PetitMeow. You can customize any of the ${m.optionCount} options or drag tasks to reorder.` : `${m.presetCount} 套预设已内置于任务页顶部，展开每项任务还可按需调整共 ${m.optionCount} 项细分参数与循环次数。`}</p>
       </div>
       <div class="table-scroll">
         <table class="spec-table">
@@ -247,13 +252,14 @@ export function renderGuidePage({ lang, release, spriteSvg }) {
     lang,
     title: isEn ? "3-Minute Setup Guide · PetitMeow" : "3 分钟使用引导 · PetitMeow",
     description: isEn
-      ? "Interactive setup wizard for Shizuku, Root, and Accessibility backends, persistent first-launch checklist, 6 presets guide, and FAQ."
-      : "PetitMeow 星布喵交互式使用引导：三后端配置向导、首次启动 5 项核对清单、6 套预设选择、四角校准、悬浮小地图与 FAQ。",
+      ? `Interactive setup wizard for Shizuku, Root, and Accessibility backends, persistent first-launch checklist, ${m.presetCount} presets guide, and FAQ.`
+      : `PetitMeow 星布喵交互式使用引导：三后端配置向导、首次启动 5 项核对清单、${m.presetCount} 套预设选择、四角校准、悬浮小地图与 FAQ。`,
     canonicalPath: isEn ? "/en/guide/" : "/guide/",
     activeNav: "guide",
     bodyHtml,
     spriteSvg,
     pageClass: "page-guide",
     release,
+    meta: m,
   });
 }

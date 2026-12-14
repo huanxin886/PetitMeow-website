@@ -19,10 +19,11 @@ import {
   writeRootConfig,
   writeWorkerConfig,
 } from "@cloudflare/build-output-utils";
-import { ART_ASSETS, DOC_CATALOG, SCREEN_ASSETS, SITE_ORIGIN } from "../src/data/site-data.mjs";
+import { ART_ASSETS, SCREEN_ASSETS, SITE_ORIGIN, getDocCatalog } from "../src/data/site-data.mjs";
 import { injectPageIconSprite, loadIconSymbols } from "../src/data/icons.mjs";
-import { compileMarkdown, escapeHtml } from "./lib/markdown.mjs";
+import { compileMarkdown, escapeHtml, renderContributorsArticle } from "./lib/markdown.mjs";
 import { loadReleaseSnapshot } from "./lib/releases.mjs";
+import { loadUpstreamMeta, resolveUpstreamSourceDir } from "./lib/upstream-meta.mjs";
 import { renderHomePage } from "../src/templates/home.mjs";
 import { renderDownloadPage } from "../src/templates/download.mjs";
 import { renderGuidePage } from "../src/templates/guide.mjs";
@@ -46,28 +47,6 @@ async function exists(p) {
   } catch {
     return false;
   }
-}
-
-/**
- * 解析上游 PetitMeow 仓库路径：
- * 优先使用环境变量 PETITMEOW_SOURCE_DIR，其次检查 CI 默认 .upstream/PetitMeow 与本地兄弟目录 ../PetitMeow。
- */
-async function resolveUpstreamSourceDir() {
-  const candidates = [
-    process.env.PETITMEOW_SOURCE_DIR,
-    path.join(ROOT, ".upstream", "PetitMeow"),
-    path.resolve(ROOT, "..", "PetitMeow"),
-  ].filter(Boolean);
-
-  for (const dir of candidates) {
-    const resolved = path.resolve(ROOT, dir);
-    if (await exists(path.join(resolved, "docs", "zh", "user", "manual.md"))) {
-      return resolved;
-    }
-  }
-  throw new Error(
-    `Upstream PetitMeow repository not found. Checked: ${candidates.join(", ")}. Set PETITMEOW_SOURCE_DIR.`,
-  );
 }
 
 async function copySelfHostedFonts() {
@@ -192,18 +171,20 @@ async function emitCloudflareBuildOutput() {
 }
 
 async function build() {
-  const upstreamDir = await resolveUpstreamSourceDir();
+  const upstreamDir = await resolveUpstreamSourceDir(ROOT);
   await rm(DIST, { recursive: true, force: true });
   await mkdir(DIST, { recursive: true });
 
-  const [fontCount, symbolMap, release] = await Promise.all([
+  const [fontCount, symbolMap, release, meta] = await Promise.all([
     copySelfHostedFonts(),
     loadIconSymbols(ROOT),
     loadReleaseSnapshot(ROOT),
+    loadUpstreamMeta(upstreamDir),
     copyStaticMedia(upstreamDir),
     assembleStylesAndScripts(),
   ]);
   const spriteSvg = "<!--__ICON_SPRITE__-->";
+  const docCatalog = getDocCatalog(meta);
 
   await writeFile(path.join(DIST, "release.json"), `${JSON.stringify(release, null, 2)}\n`, "utf8");
 
@@ -215,19 +196,19 @@ async function build() {
     const prefix = lang === "en" ? "/en" : "";
 
     const homeRoute = lang === "en" ? "/en/" : "/";
-    await writeHtmlPage(homeRoute, renderHomePage({ lang, release, spriteSvg }), symbolMap);
+    await writeHtmlPage(homeRoute, renderHomePage({ lang, release, meta, spriteSvg }), symbolMap);
     sitemapUrls.push(homeRoute);
 
     const downloadRoute = `${prefix}/download/`;
-    await writeHtmlPage(downloadRoute, renderDownloadPage({ lang, release, spriteSvg }), symbolMap);
+    await writeHtmlPage(downloadRoute, renderDownloadPage({ lang, release, meta, spriteSvg }), symbolMap);
     sitemapUrls.push(downloadRoute);
 
     const guideRoute = `${prefix}/guide/`;
-    await writeHtmlPage(guideRoute, renderGuidePage({ lang, release, spriteSvg }), symbolMap);
+    await writeHtmlPage(guideRoute, renderGuidePage({ lang, release, meta, spriteSvg }), symbolMap);
     sitemapUrls.push(guideRoute);
 
     const docsIndexRoute = `${prefix}/docs/`;
-    await writeHtmlPage(docsIndexRoute, renderDocsIndexPage({ lang, release, spriteSvg }), symbolMap);
+    await writeHtmlPage(docsIndexRoute, renderDocsIndexPage({ lang, release, meta, spriteSvg }), symbolMap);
     sitemapUrls.push(docsIndexRoute);
 
     // 将功能引导页纳入全局搜索，方便搜索“下载/签名/后端/向导”
@@ -247,45 +228,81 @@ async function build() {
         url: guideRoute,
         excerpt:
           lang === "en"
-            ? "Shizuku wireless debugging, Root, Accessibility + MediaProjection wizard, UI Indent 0.0 checklist, 6 presets & FAQ."
-            : "Shizuku 无线调试 / Root / 无障碍三后端向导、UI缩进 0.0 首次启动核对清单、6 套预设与常见问题。",
+            ? `Shizuku wireless debugging, Root, Accessibility + MediaProjection wizard, UI Indent 0.0 checklist, ${meta.presetCount} presets & FAQ.`
+            : `Shizuku 无线调试 / Root / 无障碍三后端向导、UI缩进 0.0 首次启动核对清单、${meta.presetCount} 套预设与常见问题。`,
       },
     );
   }
 
-  // 2. 编译全部双语上游文档
+  // 2. 编译全部双语上游文档（含单源 README 与结构化安全渲染的 Contributors）
   let docCount = 0;
   for (const lang of ["zh", "en"]) {
     const prefix = lang === "en" ? "/en" : "";
-    for (let i = 0; i < DOC_CATALOG.length; i++) {
-      const doc = DOC_CATALOG[i];
-      const sourceRel = lang === "en" ? doc.enFile : doc.zhFile;
-      const sourceAbs = path.join(upstreamDir, sourceRel);
-      const rawMd = await readFile(sourceAbs, "utf8");
+    for (let i = 0; i < docCatalog.length; i++) {
+      const doc = docCatalog[i];
       const pageUrl = `${prefix}/docs/${doc.slug}/`;
       const pageTitle = lang === "en" ? doc.enTitle : doc.zhTitle;
 
-      const { html, toc, searchEntries } = compileMarkdown(rawMd, {
-        sourceRelPath: sourceRel,
-        lang,
-        pageUrl,
-        pageTitle,
-      });
+      let compiled;
+      let resolvedSourceRel = lang === "en" ? doc.enFile : doc.zhFile;
+
+      if (doc.slug === "contributors") {
+        compiled = renderContributorsArticle({
+          contributors: meta.contributors,
+          lang,
+          pageUrl,
+          pageTitle,
+        });
+      } else {
+        let sourceAbs = path.join(upstreamDir, resolvedSourceRel);
+        let usedFallbackLang = false;
+        if (!(await exists(sourceAbs))) {
+          const altRel = lang === "en" ? doc.zhFile : doc.enFile;
+          const altAbs = path.join(upstreamDir, altRel);
+          if (await exists(altAbs)) {
+            resolvedSourceRel = altRel;
+            sourceAbs = altAbs;
+            usedFallbackLang = true;
+            console.warn(
+              `[build] Missing ${lang} translation for ${doc.slug}, falling back to ${altRel}`,
+            );
+          } else {
+            throw new Error(`Missing upstream document for ${doc.slug}: ${sourceAbs}`);
+          }
+        }
+        const rawMd = await readFile(sourceAbs, "utf8");
+        compiled = compileMarkdown(rawMd, {
+          sourceRelPath: resolvedSourceRel,
+          lang,
+          pageUrl,
+          pageTitle,
+          contributors: meta.contributors,
+        });
+        if (usedFallbackLang) {
+          const fallbackNotice =
+            lang === "en"
+              ? `<aside class="callout callout--note"><div class="callout__title"><span>Translation Pending</span></div><div class="callout__body"><p>An English translation for this document is not yet available upstream; displaying the source Chinese document.</p></div></aside>\n`
+              : `<aside class="callout callout--note"><div class="callout__title"><span>语言回退提示</span></div><div class="callout__body"><p>上游暂缺本文简体中文版本，当前回退展示可用源文档。</p></div></aside>\n`;
+          compiled = { ...compiled, html: fallbackNotice + compiled.html };
+        }
+      }
 
       const pageHtml = renderDocArticlePage({
         lang,
         doc,
-        articleHtml: html,
-        toc,
-        prevDoc: i > 0 ? DOC_CATALOG[i - 1] : null,
-        nextDoc: i < DOC_CATALOG.length - 1 ? DOC_CATALOG[i + 1] : null,
+        articleHtml: compiled.html,
+        toc: compiled.toc,
+        prevDoc: i > 0 ? docCatalog[i - 1] : null,
+        nextDoc: i < docCatalog.length - 1 ? docCatalog[i + 1] : null,
         release,
+        meta,
+        sourceFileOverride: resolvedSourceRel,
         spriteSvg,
       });
 
       await writeHtmlPage(pageUrl, pageHtml, symbolMap);
       sitemapUrls.push(pageUrl);
-      searchIndex[lang].push(...searchEntries);
+      searchIndex[lang].push(...compiled.searchEntries);
       docCount++;
     }
   }
@@ -293,7 +310,7 @@ async function build() {
   // 3. 404、搜索索引、robots.txt、sitemap.xml 与静态安全头兜底
   await writeFile(
     path.join(DIST, "404.html"),
-    injectPageIconSprite(renderNotFoundPage({ release, spriteSvg }), symbolMap),
+    injectPageIconSprite(renderNotFoundPage({ release, meta, spriteSvg }), symbolMap),
     "utf8",
   );
   await writeFile(path.join(DIST, "search-zh.json"), JSON.stringify(searchIndex.zh), "utf8");
@@ -324,7 +341,7 @@ async function build() {
   await emitCloudflareBuildOutput();
 
   console.log(
-    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | fonts=${fontCount} | art=${ART_ASSETS.length} | screens=${SCREEN_ASSETS.length} | release=${release.latest?.tag || "fallback"} (${release.source})`,
+    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} | fonts=${fontCount} | release=${release.latest?.tag || "fallback"} (${release.source})`,
   );
   console.log(`[build] Search index: zh=${searchIndex.zh.length}, en=${searchIndex.en.length}`);
   console.log(`[build] Emitted dist/ and .cloudflare/output/v1/`);

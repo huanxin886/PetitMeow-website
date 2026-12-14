@@ -7,32 +7,33 @@
  */
 
 import {
-  APP_SCREENS,
   BACKENDS,
+  DEFAULT_UPSTREAM_META,
   ISSUES_URL,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
-  PRESETS,
   QQ_COMMUNITY_GROUP,
   QQ_DEV_GROUP,
   RELEASES_URL,
   REPO_URL,
   SHIZUKU_URL,
+  buildPresets,
   formatBytes,
   formatDate,
+  getAppScreens,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
-import { escapeHtml } from "../../scripts/lib/markdown.mjs";
+import { escapeHtml, renderContributorsWallHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
 /**
  * 渲染真机实拍 5 屏竖屏手机展示舞台 + 伴随粗蜡笔手绘「缇卡」。
  */
-function renderRealPhoneStage(lang) {
+function renderRealPhoneStage(lang, screens) {
   const isEn = lang === "en";
   const slots = ["center", "right", "far-right", "far-left", "left"];
 
-  const cardsHtml = APP_SCREENS.map((s, idx) => {
+  const cardsHtml = screens.map((s, idx) => {
     const title = isEn ? s.enTitle : s.zhTitle;
     const caption = isEn ? s.enCaption : s.zhCaption;
     const isCenter = idx === 0;
@@ -49,13 +50,13 @@ function renderRealPhoneStage(lang) {
     </article>`;
   }).join("");
 
-  const dotsHtml = APP_SCREENS.map((s, idx) => {
+  const dotsHtml = screens.map((s, idx) => {
     const title = isEn ? s.enTitle : s.zhTitle;
     return `<button type="button" class="trip-dot${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}"></button>`;
   }).join("");
 
-  const firstTitle = isEn ? APP_SCREENS[0].enTitle : APP_SCREENS[0].zhTitle;
-  const firstCaption = isEn ? APP_SCREENS[0].enCaption : APP_SCREENS[0].zhCaption;
+  const firstTitle = isEn ? screens[0].enTitle : screens[0].zhTitle;
+  const firstCaption = isEn ? screens[0].enCaption : screens[0].zhCaption;
 
   return `<div class="hero-showcase">
     <div class="stage-column">
@@ -76,7 +77,7 @@ function renderRealPhoneStage(lang) {
       </div>
       <div class="trip-meta">
         <strong data-trip-title>${escapeHtml(firstTitle)}</strong>
-        <span class="tnum trip-meta__count" data-trip-count>1 / ${APP_SCREENS.length}</span>
+        <span class="tnum trip-meta__count" data-trip-count>1 / ${screens.length}</span>
         <span class="trip-meta__cap" data-trip-caption>${escapeHtml(firstCaption)}</span>
       </div>
     </div>
@@ -87,12 +88,15 @@ function renderRealPhoneStage(lang) {
   </div>`;
 }
 
-export function renderHomePage({ lang, release, spriteSvg }) {
+export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
+  const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
+  const screens = getAppScreens(m);
+  const presets = buildPresets(m);
   const latest = release?.latest;
   const apk = latest?.apk;
-  const tag = latest?.tag || "v0.2.3-preview";
+  const tag = latest?.tag || (m.version ? `v${m.version}` : "latest");
   const apkUrl = apk?.url || RELEASES_URL;
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
@@ -106,22 +110,22 @@ export function renderHomePage({ lang, release, spriteSvg }) {
     ? "PetitMeow — Cozy Open-Source Android Companion for Petit Planet"
     : "星布喵 PetitMeow — 《星布谷地》Android 开源纯视觉自动化客户端";
   const pageDesc = isEn
-    ? "Cozy open-source pure-vision Android companion for Petit Planet: 720P Shizuku virtual display, 28 tasks, 6 presets, island mapping, and AGPL-3.0 freedom."
-    : "《星布谷地》国服 Android 开源纯视觉助手：免电脑 Shizuku 后台虚拟屏、岛屿建图砍树、多场景自动钓鱼赶海与 5 套旗舰 UI，AGPL-3.0 永久免费。";
+    ? `Cozy open-source pure-vision Android companion for Petit Planet: 720P Shizuku virtual display, ${m.taskCount} tasks, ${m.presetCount} presets, island mapping, and AGPL-3.0 freedom.`
+    : `《星布谷地》国服 Android 开源纯视觉助手：免电脑 Shizuku 后台虚拟屏、${m.taskCount} 项任务、${m.presetCount} 套预设、多场景自动钓鱼赶海与 5 套旗舰 UI，AGPL-3.0 永久免费。`;
 
   const metrics = isEn
     ? [
-        { val: "28", label: "Automation Tasks" },
-        { val: "6", label: "One-Tap Presets" },
+        { val: String(m.taskCount), label: "Automation Tasks" },
+        { val: String(m.presetCount), label: "One-Tap Presets" },
         { val: "3", label: "Control Backends" },
-        { val: "51", label: "Calibration Slots" },
+        { val: String(m.anchorCount), label: "Calibration Slots" },
         { val: "AGPL-3.0", label: "Free & Open Source" },
       ]
     : [
-        { val: "28", label: "自动化任务" },
-        { val: "6", label: "一键预设" },
+        { val: String(m.taskCount), label: "自动化任务" },
+        { val: String(m.presetCount), label: "一键预设" },
         { val: "3", label: "运行后端" },
-        { val: "51", label: "校准槽位" },
+        { val: String(m.anchorCount), label: "校准槽位" },
         { val: "AGPL-3.0", label: "开源永久免费" },
       ];
 
@@ -143,12 +147,12 @@ export function renderHomePage({ lang, release, spriteSvg }) {
     </tr>`;
   }).join("");
 
-  const presetTabs = PRESETS.map((p, idx) => {
+  const presetTabs = presets.map((p, idx) => {
     const name = isEn ? p.enName : p.zhName;
-    return `<button type="button" class="preset-tab${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" data-preset-tab="${p.id}"><span class="preset-tab__id tnum">${escapeHtml(p.id)}</span><span class="preset-tab__name">${escapeHtml(name)}</span></button>`;
+    return `<button type="button" class="preset-tab${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" data-preset-tab="${escapeHtml(p.id)}"><span class="preset-tab__id tnum">${escapeHtml(p.id)}</span><span class="preset-tab__name">${escapeHtml(name)}</span></button>`;
   }).join("");
 
-  const presetPanels = PRESETS.map((p, idx) => {
+  const presetPanels = presets.map((p, idx) => {
     const name = isEn ? p.enName : p.zhName;
     const summary = isEn ? p.enSummary : p.zhSummary;
     const params = isEn ? p.enParams : p.zhParams;
@@ -156,7 +160,7 @@ export function renderHomePage({ lang, release, spriteSvg }) {
     const chain = p.tasks
       .map((task) => `<code class="task-token">${escapeHtml(task)}</code>`)
       .join('<span class="task-arrow" aria-hidden="true">→</span>');
-    return `<div class="preset-detail" role="tabpanel" data-preset-panel="${p.id}"${idx === 0 ? "" : " hidden"}>
+    return `<div class="preset-detail" role="tabpanel" data-preset-panel="${escapeHtml(p.id)}"${idx === 0 ? "" : " hidden"}>
       <h3 class="preset-detail__title">${escapeHtml(name)}</h3>
       <p class="preset-detail__summary">${escapeHtml(summary)}</p>
       <div class="preset-detail__group">
@@ -178,16 +182,16 @@ export function renderHomePage({ lang, release, spriteSvg }) {
 
   const safetyItems = isEn
     ? [
-        { icon: "sliders", tint: "sky", title: "1-Frame 4-Corner Auto Calibration", desc: "18 anchor points + 33 ROIs with MatchHeight 9-slice anchoring. Custom tweaks persist in overrides/ across every APK upgrade." },
+        { icon: "sliders", tint: "sky", title: "1-Frame 4-Corner Auto Calibration", desc: `${m.pointCount} anchor points + ${m.roiCount} ROIs with MatchHeight 9-slice anchoring. Custom tweaks persist in overrides/ across every APK upgrade.` },
         { icon: "volume-high", tint: "butter", title: "RAII TouchGuard, 300ms Emergency Stop & Pure Vision", desc: "Pure local vision with zero memory injection; RAII TouchGuard prevents stuck inputs on exit, and holding both volume keys for 300ms halts immediately." },
         { icon: "shield-lock", tint: "blush", title: "Dual Opt-In Zero-Default Privacy", desc: "Both crash telemetry and error snapshots default to OFF with zero outbound data. Even when explicitly enabled, bottom-right game UID is masked before JPEG ≤250 KiB." },
-        { icon: "terminal-square", tint: "sky", title: "Local MCP (51 Tools) & BYOK AI", desc: "Both disabled by default and fully decoupled. Streamable HTTP MCP runs locally on 127.0.0.1:18421; BYOK keys encrypt in AndroidKeyStore AES-GCM." },
+        { icon: "terminal-square", tint: "sky", title: `Local MCP (${m.mcpToolCount} Tools) & BYOK AI`, desc: `Both disabled by default and fully decoupled. Streamable HTTP MCP (${m.mcpToolCount} tools + ${m.mcpResourceCount} resources) runs locally on 127.0.0.1:18421; BYOK keys encrypt in AndroidKeyStore AES-GCM.` },
       ]
     : [
-        { icon: "sliders", tint: "sky", title: "单帧 4 角自校准 + overrides/ 独立层", desc: "18 点位 + 33 ROI 槽位配合 MatchHeight 九宫格安全区；非 16:9 机型拍 1 帧即可自动推导坐标，升级 APK 零丢失。" },
+        { icon: "sliders", tint: "sky", title: "单帧 4 角自校准 + overrides/ 独立层", desc: `${m.pointCount} 点位 + ${m.roiCount} ROI 槽位配合 MatchHeight 九宫格安全区；非 16:9 机型拍 1 帧即可自动推导坐标，升级 APK 零丢失。` },
         { icon: "volume-high", tint: "butter", title: "RAII 防卡键、双音量硬件急停与纯视觉零注入", desc: "全程纯视觉本地运行、不读内存不改包体；RAII TouchGuard 退出必抬手防卡键；双音量键按住 300ms 立即硬件急停。" },
         { icon: "shield-lock", tint: "blush", title: "双重 Opt-in 零默认遥测与隐私保护", desc: "崩溃上报与失败截图均默认关闭、零数据出站；即便手动开启也会遮黑右下角游戏 UID 并限制 JPEG ≤250 KiB。" },
-        { icon: "terminal-square", tint: "sky", title: "本地 MCP（51 工具）与独立 BYOK AI", desc: "两项均默认关闭且零互相耦合：纯 JDK 本地 Streamable HTTP MCP 供外部 Agent 控屏；BYOK 密钥存 AndroidKeyStore AES-GCM。" },
+        { icon: "terminal-square", tint: "sky", title: `本地 MCP（${m.mcpToolCount} 工具）与独立 BYOK AI`, desc: `两项均默认关闭且零互相耦合：纯 JDK 本地 Streamable HTTP MCP（${m.mcpToolCount} 工具 + ${m.mcpResourceCount} 资源）供外部 Agent 控屏；BYOK 密钥存 AndroidKeyStore AES-GCM。` },
       ];
 
   const safetyHtml = safetyItems
@@ -201,12 +205,12 @@ export function renderHomePage({ lang, release, spriteSvg }) {
     ? [
         { num: "01", tint: "sky", title: "Install Official APK", desc: "Download the arm64-v8a APK free from GitHub Releases or via Mirror酱 fast CDN. Every APK already bundles full baseline OCR and ONNX fishing models.", href: `${prefix}/download/`, link: "Download Guide" },
         { num: "02", tint: "butter", title: "Pick Control Backend", desc: "Enable Shizuku wireless debugging (no PC needed) for 720P background virtual display, or use Root / Accessibility.", href: `${prefix}/guide/`, link: "Backend Wizard" },
-        { num: "03", tint: "blush", title: "Set UI Indent 0.0 & Run", desc: "Set in-game UI Indent to 0.0, select one of the 6 built-in presets, and enjoy cozy hands-free daily routines.", href: `${prefix}/docs/manual/`, link: "User Manual" },
+        { num: "03", tint: "blush", title: "Set UI Indent 0.0 & Run", desc: `Set in-game UI Indent to 0.0, select one of the ${m.presetCount} built-in presets, and enjoy cozy hands-free daily routines.`, href: `${prefix}/docs/manual/`, link: "User Manual" },
       ]
     : [
         { num: "01", tint: "sky", title: "安装官方 APK", desc: "从 GitHub Releases 免费下载 arm64-v8a 安装包，或通过 Mirror酱高速下载；APK 已内置完整 OCR 与 ONNX 钓鱼模型基线，开箱即用。", href: `${prefix}/download/`, link: "查看下载引导" },
         { num: "02", tint: "butter", title: "配置运行后端", desc: "推荐使用 Shizuku 本机无线调试开启 720P 息屏后台虚拟屏，或按需选择 Root / 免提权无障碍模式。", href: `${prefix}/guide/`, link: "打开配置向导" },
-        { num: "03", tint: "blush", title: "设 UI 缩进 0.0 并启动", desc: "在游戏画面设置中将「UI缩进」调为 0.0，勾选 6 套内置预设之一，点击开始即可托管运行。", href: `${prefix}/docs/manual/`, link: "阅读用户手册" },
+        { num: "03", tint: "blush", title: "设 UI 缩进 0.0 并启动", desc: `在游戏画面设置中将「UI缩进」调为 0.0，勾选 ${m.presetCount} 套内置预设之一，点击开始即可托管运行。`, href: `${prefix}/docs/manual/`, link: "阅读用户手册" },
       ];
 
   const stepsHtml = steps
@@ -242,10 +246,10 @@ export function renderHomePage({ lang, release, spriteSvg }) {
           <span>${isEn ? "Petit Planet · Android Open-Source Companion" : "《星布谷地》Android 纯视觉开源助手"}</span>
         </div>
         <h1 class="hero-title">${isEn ? "PetitMeow" : "星布喵 PetitMeow"}</h1>
-        <p class="hero-sub">${isEn ? "Cozy, offline automation for your planet — 720P Shizuku virtual display, island panorama mapping, auto fishing & 28 daily tasks." : "把繁琐日常交给星布喵：免电脑 720P 后台虚拟屏、岛屿全景建图砍树、多场景自动钓鱼赶海，AGPL-3.0 永久免费。"}</p>
+        <p class="hero-sub">${isEn ? `Cozy, offline automation for your planet — 720P Shizuku virtual display, island panorama mapping, auto fishing & ${m.taskCount} daily tasks.` : `把繁琐日常交给星布喵：免电脑 720P 后台虚拟屏、岛屿建图与白线采伐、多场景自动钓鱼赶海，覆盖 ${m.taskCount} 项任务，AGPL-3.0 永久免费。`}</p>
       </div>
 
-      ${renderRealPhoneStage(lang)}
+      ${renderRealPhoneStage(lang, screens)}
 
       <div class="cta-row">
         <a class="btn-hero-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>
@@ -384,14 +388,14 @@ export function renderHomePage({ lang, release, spriteSvg }) {
       <div class="wrap">
         <div class="split-head">
           <div class="section-head">
-            <h2 class="section-title">${isEn ? "28 Tasks × 6 Presets & Island Panorama Mapping" : "28 项任务 × 6 套预设与岛屿全景建图"}</h2>
-            <p class="section-desc">${isEn ? "From daily claims and ONNX coastal/fish/cast-ring detection with closed-loop tracking to H_rect stitched island panoramas — pick a preset to inspect its real task pipeline." : "覆盖每日领奖、ONNX 海岸/鱼影/抛竿圈识别与闭环追鱼、双道赶海、11 级探索辅助与 H_rect 正射岛屿建图。切换下方 6 套真实内置预设查看任务链与护栏。"}</p>
+            <h2 class="section-title">${isEn ? `${m.taskCount} Tasks × ${m.presetCount} Presets & Island Panorama Mapping` : `${m.taskCount} 项任务 × ${m.presetCount} 套预设与多场景巡逻`}</h2>
+            <p class="section-desc">${isEn ? `From daily claims, ONNX coastal/fish/cast-ring detection, and inland pond fishing to white-line woodcutting & island panoramas — pick any of the ${m.presetCount} built-in presets to inspect its real task pipeline.` : `覆盖每日领奖、ONNX 海岸/鱼影/抛竿圈识别与内陆鱼塘钓鱼、双道赶海、白线砍树、11 级探索辅助与 H_rect 岛屿建图。切换下方 ${m.presetCount} 套真实内置预设查看任务链与护栏。`}</p>
           </div>
           ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手特写插画", "art-figure--aside")}
         </div>
 
         <div class="preset-explorer" data-preset-explorer>
-          <div class="preset-tabs" role="tablist" data-pill-tabs aria-label="${isEn ? "6 Built-in Presets" : "6 套一键预设"}">
+          <div class="preset-tabs" role="tablist" data-pill-tabs aria-label="${isEn ? `${m.presetCount} Built-in Presets` : `${m.presetCount} 套一键预设`}">
             <span class="tab-pill-indicator" data-tab-indicator aria-hidden="true"></span>
             ${presetTabs}
           </div>
@@ -436,6 +440,23 @@ export function renderHomePage({ lang, release, spriteSvg }) {
         <ul class="release-list" data-release-list>${historyRows}</ul>
       </div>
     </section>
+
+    <section class="section section--tinted" id="contributors" data-reveal>
+      <div class="wrap">
+        <div class="release-band__head">
+          <div>
+            <h2 class="section-title">${isEn ? "Open-Source Contributors" : "开源贡献者"}</h2>
+            <p class="section-desc">${escapeHtml(
+              isEn
+                ? `Built by ${m.contributors?.stats?.total || 0} community developers across PetitMeow and upstream MaaPetit — synced automatically from GitHub.`
+                : `感谢来自 PetitMeow 本仓与上游源版 MaaPetit 的 ${m.contributors?.stats?.total || 0} 位开源贡献者，头像名单自动与上游仓库同步。`,
+            )}</p>
+          </div>
+          <a class="text-link" href="${prefix}/docs/contributors/">${isEn ? "Contributors Details" : "查看贡献者明细"}${icon("arrow-right")}</a>
+        </div>
+        ${renderContributorsWallHtml(m.contributors, { lang, showDetailLink: false })}
+      </div>
+    </section>
   `;
 
   return renderPage({
@@ -448,5 +469,6 @@ export function renderHomePage({ lang, release, spriteSvg }) {
     spriteSvg,
     pageClass: "page-home",
     release,
+    meta: m,
   });
 }
