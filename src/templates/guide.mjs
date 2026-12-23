@@ -93,6 +93,7 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
     ? [
         {
           icon: "sliders",
+          tint: "sky",
           title: "1-Frame 4-Corner Auto Calibration",
           desc: `Non-16:9 foreground screens can run AutoCornerCalibrator in Calibration Mode from a single captured frame to derive ${m.pointCount} points and ${m.roiCount} ROIs, stored safely in overrides/ across upgrades.`,
           href: `${prefix}/docs/calibration-guide/`,
@@ -100,47 +101,68 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
         },
         {
           icon: "map",
+          tint: "butter",
           title: "Island Panorama & Dual-Mode Minimap",
-          desc: "PetitIslandMapInit stitches a top-down H_rect island panorama. Drag include_zones ('chop boxed area only') or exclude_zones in IslandMapEditorScreen or via the Display #0 FloatingX overlay with live revision++ hot-reload.",
+          desc: "PetitIslandMapInit stitches a top-down H_rect island panorama. Drag include_zones ('chop boxed area only') or exclude_zones in IslandMapEditorScreen or via Display #0 FloatingX with live hot-reload.",
           href: `${prefix}/docs/mobile-asset-and-nav-index/`,
           link: "Read Vision & Navigation Docs",
         },
         {
-          icon: "volume-high",
-          title: "Dual-Volume 300ms Emergency Stop & RAII TouchGuard",
-          desc: "Hold Volume Up + Volume Down together for 300ms to halt any task immediately, while RAII TouchGuard automatically releases all touch pointers to prevent stuck inputs.",
+          icon: "package",
+          tint: "blush",
+          title: "Offline Workbenches & Full .zip Backup",
+          desc: "Plan hybrid flower layouts, browse cooking recipes & encyclopedia progress, track multi-account catches, and export/import one-tap full .zip user backups with transactional rollback.",
           href: `${prefix}/docs/manual/`,
-          link: "Read Safety Section in Manual",
+          link: "Explore User Manual",
+        },
+        {
+          icon: "message-circle",
+          tint: "sky",
+          title: "Remote Bot Control & 300ms Emergency Stop",
+          desc: "Connect opt-in QQ Bot v2, Telegram, Discord, KOOK, or WeChat ClawBot for two-way commands, while RAII TouchGuard and 300ms dual-volume hardware stop protect every session.",
+          href: `${prefix}/docs/qqbot-guide/`,
+          link: "Read Bot & Remote Guide",
         },
       ]
     : [
         {
           icon: "sliders",
+          tint: "sky",
           title: "实机 1 帧 4 角自动校准",
-          desc: `前台非 16:9 屏幕如遇刘海/边距偏移，进入校准模式拍 1 帧并点击「四角自动校准（AutoCornerCalibrator）」即可自动推导 ${m.pointCount} 点位 + ${m.roiCount} ROI，独立保存在 overrides/ 升级不丢失。`,
+          desc: `前台非 16:9 屏幕如遇刘海/边距偏移，进入校准模式拍 1 帧并点击「四角自动校准」即可自动推导 ${m.pointCount} 点位 + ${m.roiCount} ROI，独立保存在 overrides/ 升级不丢失。`,
           href: `${prefix}/docs/calibration-guide/`,
           link: "阅读实机校准指南",
         },
         {
           icon: "map",
-          title: "岛屿全景建图与双模悬浮小地图",
-          desc: "PetitIslandMapInit 通过 H_rect 梯形拉正拼接全岛全景缓存；在应用内地图编辑器或虚拟屏 Display #0 的 FloatingX 透明小地图中，可拖拽白名单 include_zones 实现「只砍框选区」，并按 revision++ 运行期热重载。",
+          tint: "butter",
+          title: "岛屿全景建图与悬浮小地图",
+          desc: "自动拼接全岛俯视全景缓存；在应用内地图编辑器或虚拟屏 Display #0 的 FloatingX 透明小地图中，可拖拽白名单框选采伐区域并运行期热重载。",
           href: `${prefix}/docs/mobile-asset-and-nav-index/`,
           link: "阅读视觉与寻路文档",
         },
         {
-          icon: "volume-high",
-          title: "双音量 300ms 硬件急停与 RAII 防卡键",
-          desc: "运行期间同时按住音量加 + 音量减 300ms 可立即安全中断，并由 RAII TouchGuard 自动释放全部触点，彻底杜绝异常退出导致的卡键。",
+          icon: "package",
+          tint: "blush",
+          title: "离线规划工作台与全量 .zip 备份",
+          desc: "内置杂交花求解工作台、料理食谱计算、万象图鉴进度与多账号统计账本；设置页支持一键导出/导入全量 .zip 备份（带事务回滚），换机零痛迁移。",
           href: `${prefix}/docs/manual/`,
-          link: "阅读用户手册安全章节",
+          link: "查看用户手册详情",
+        },
+        {
+          icon: "message-circle",
+          tint: "sky",
+          title: "多渠道 Bot 远控与双音量急停",
+          desc: "按需开启 QQ 官方 Bot v2、Telegram、Discord、KOOK 或微信 ClawBot 双向远程控制；运行期间同时按住双音量键 300ms 即可立即硬件急停防卡键。",
+          href: `${prefix}/docs/qqbot-guide/`,
+          link: "阅读远程控制指南",
         },
       ];
 
   const advancedHtml = advancedItems
     .map(
       (a) => `<div class="adv-item">
-        <div class="adv-item__head">${icon(a.icon)}<h3>${escapeHtml(a.title)}</h3></div>
+        <div class="adv-item__head"><span class="pastel-icon pastel-icon--${a.tint}">${icon(a.icon)}</span><h3>${escapeHtml(a.title)}</h3></div>
         <p class="adv-item__desc">${escapeHtml(a.desc)}</p>
         <a class="text-link" href="${a.href}">${escapeHtml(a.link)}${icon("arrow-right")}</a>
       </div>`,

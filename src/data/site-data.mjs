@@ -31,15 +31,15 @@ export const ART_ASSETS = [
  * 构建期未传入 upstreamMeta 时的结构兜底（仅用于孤立单测，正式构建一律由 upstream-meta.mjs 实时派生）。
  */
 export const DEFAULT_UPSTREAM_META = {
-  version: "",
-  taskCount: 30,
-  groupCount: 6,
+  version: "0.3.11",
+  taskCount: 48,
+  groupCount: 8,
   presetCount: 8,
-  optionCount: 184,
+  optionCount: 314,
   pointCount: 18,
   roiCount: 33,
   anchorCount: 51,
-  templateCount: 37,
+  templateCount: 50,
   redeemCodeCount: 11,
   mcpToolCount: 62,
   mcpResourceCount: 6,
@@ -58,6 +58,21 @@ export const DEFAULT_UPSTREAM_META = {
     list: [],
   },
 };
+
+/**
+ * 从 manifest.json 派生双精度 ONNX 视觉模型组数（排除 OCR 与 _int8 伴生文件）。
+ */
+export function countVisionModelPairs(meta) {
+  const m = resolveMeta(meta);
+  const models = Array.isArray(m.models) ? m.models : [];
+  const baseVision = models.filter(
+    (item) =>
+      item.fileName?.endsWith(".onnx") &&
+      !item.role?.startsWith("ocr_") &&
+      !item.fileName.endsWith("_int8.onnx"),
+  );
+  return baseVision.length > 0 ? baseVision.length : 9;
+}
 
 function resolveMeta(meta) {
   return meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
@@ -134,10 +149,10 @@ export function getAppScreens(meta) {
     {
       key: "themes",
       file: "app-themes.webp",
-      zhTitle: "5 套旗舰 UI 主题风格",
-      enTitle: "5 Flagship UI Themes",
-      zhCaption: "原生星布 / 飞书简约 / 极简液态 / 质感跃动 / 精密工坊即时切换",
-      enCaption: "Switch between Starry Native, Semi, Liquid Minimal, Expressive & Linear Studio",
+      zhTitle: "4 套主题风格与纯黑 OLED",
+      enTitle: "4 UI Themes & Pure-Black OLED",
+      zhCaption: "经典暖石蓝 / Arc 精密视界 / 星屿暖纸 / 自定义主题编辑器即时切换",
+      enCaption: "Switch between Warm Stone, Arc Precision, Warm Paper & Custom Theme Editor",
     },
     {
       key: "settings",
@@ -222,6 +237,18 @@ export function getDocCatalog(meta) {
       zhDesc: `零依赖本地 Streamable HTTP MCP（${m.mcpToolCount} 工具 + ${m.mcpResourceCount} 资源）与独立 BYOK AI 助手配置。`,
       enDesc: `Zero-dependency local Streamable HTTP MCP (${m.mcpToolCount} tools + ${m.mcpResourceCount} resources) and decoupled BYOK AI assistant.`,
       icon: "terminal-square",
+    },
+    {
+      slug: "qqbot-guide",
+      group: "user",
+      zhFile: "docs/zh/user/qqbot-guide.md",
+      enFile: "docs/en/user/qqbot-guide.md",
+      zhTitle: "QQ Bot 与远程控制",
+      enTitle: "QQ Bot & Remote Control",
+      zhDesc: "QQ 官方 Bot v2、Telegram、Discord、KOOK 与微信 ClawBot 双向远程指令与通知配置。",
+      enDesc: "Two-way remote control & notifications via QQ Bot v2, Telegram, Discord, KOOK, and WeChat ClawBot.",
+      icon: "message-circle",
+      isNew: true,
     },
     {
       slug: "architecture",
@@ -314,16 +341,94 @@ export const DOC_GROUPS = {
 };
 
 /**
- * PetitMeow Android 客户端内置 5 套旗舰 UI 样式（来自 DesignTokens.kt & Theme.kt）。
+ * 8 大任务分组全景数据（任务数自动从上游 interface.json 实时统计，绝不写死）。
+ */
+export function getFeatureGroups(meta, lang = "zh") {
+  const m = resolveMeta(meta);
+  const isEn = lang === "en";
+  const countByGroup = {};
+  for (const t of Array.isArray(m.tasks) ? m.tasks : []) {
+    for (const g of Array.isArray(t.group) ? t.group : []) {
+      countByGroup[g] = (countByGroup[g] || 0) + 1;
+    }
+  }
+
+  const specs = [
+    {
+      id: "routine",
+      icon: "sparkles",
+      tint: "sky",
+      zhTitle: "日常领取与社交",
+      enTitle: "Daily Claims & Social",
+      zhDesc: "飞件箱、活动签到（严禁付费项）、络米足迹、全分类图鉴同步、星空街市、17 位友邻对话、批量兑码与每日卖鱼。",
+      enDesc: "Mail, event check-ins (zero paid taps), footprints, encyclopedia sync, bazaar daily, 17-neighbor chats, redeem codes & fish selling.",
+    },
+    {
+      id: "periodic",
+      icon: "compass",
+      tint: "butter",
+      zhTitle: "5 场景全能自动钓鱼",
+      enTitle: "5-Scene Auto Fishing",
+      zhDesc: "覆盖定点、海岸巡逻、河道巡逻、鱼塘沿线与星空街市绕桥；30 Hz 极速提竿、上钩音效混音识别与炫彩渔获自动截存。",
+      enDesc: "Fixed, coastal, river, pond white-line & bazaar bridge fishing; 30 Hz yellow-wave bite detection, non-exclusive audio & rare-catch gallery.",
+    },
+    {
+      id: "gathering",
+      icon: "map",
+      tint: "blush",
+      zhTitle: "白线砍树、赶海与采花",
+      enTitle: "Woodcutting, Beach & Flowers",
+      zhDesc: "双道沙滩防涉水赶海（屏蔽雪球、联动钳子）、自动捕虫、白线低视角砍树选果、白线自动采花与自动摆花。",
+      enDesc: "Two-lane beachcombing (snowball-safe + tongs), bug catching, white-line orchard woodcutting, flower harvesting & auto placement.",
+    },
+    {
+      id: "crafting",
+      icon: "play",
+      tint: "sky",
+      zhTitle: "主动烹饪与 24 首节奏演奏",
+      enTitle: "Cooking & 24 Rhythm Charts",
+      zhDesc: "多菜自动规划烹饪、食谱扫描与便携厨具自动收放、工作台手工制作，以及音频识别 + 24 首内置谱面自动节奏挑战。",
+      enDesc: "Multi-dish cooking planner, portable stove management, workbench crafting, plus audio-synced auto rhythm with 24 built-in charts.",
+    },
+    {
+      id: "mapping",
+      icon: "layers",
+      tint: "butter",
+      zhTitle: "全岛建图、工作台与蓝图",
+      enTitle: "Island Mapping & Workbenches",
+      zhDesc: "全景建图与悬浮透明小地图编辑器、离线杂交花/食谱工作台、多账号统计账本、星球蓝图只读预演与全量 ZIP 备份。",
+      enDesc: "Panorama mapping & FloatingX minimap, offline hybrid-flower & recipe workbenches, multi-account ledger, blueprint dry-run & full ZIP backup.",
+    },
+    {
+      id: "assist",
+      icon: "flash",
+      tint: "blush",
+      zhTitle: "常驻探索与多端远程控制",
+      enTitle: "Companion Assist & Remote Bots",
+      zhDesc: "11 级并发探索伴随（手动抛竿自动收线/零饥饿补食/自动对话），并支持 QQ/Telegram/Discord/KOOK/微信 ClawBot 双向远控。",
+      enDesc: "11-tier concurrent manual-play assist plus opt-in two-way remote control over QQ Bot v2, Telegram, Discord, KOOK & WeChat ClawBot.",
+    },
+  ];
+
+  return specs.map((s) => ({
+    ...s,
+    count: countByGroup[s.id] || 0,
+    title: isEn ? s.enTitle : s.zhTitle,
+    desc: isEn ? s.enDesc : s.zhDesc,
+  }));
+}
+
+/**
+ * PetitMeow v0.3.11 Android 客户端内置 4 套主题风格（+ 纯黑 OLED 屏保）。
  */
 export const APP_THEMES = [
   {
     id: "default",
     enumName: "DEFAULT",
-    zhName: "原生星布",
-    enName: "Starry Native",
-    zhNote: "暖石底 · 钴蓝强调 · Classic Flat 底栏",
-    enNote: "Warm stone · Cobalt blue · Classic Flat bar",
+    zhName: "经典暖石蓝",
+    enName: "Warm Stone Blue",
+    zhNote: "暖石纸感 · 钴蓝强调 · 清爽易读",
+    enNote: "Warm stone · Cobalt blue · Crisp readability",
     bg: "#FAF9F6",
     surface: "#FFFFFF",
     border: "#E7E4DC",
@@ -335,72 +440,55 @@ export const APP_THEMES = [
     barStyle: "flat",
   },
   {
-    id: "semi",
-    enumName: "SEMI_DESIGN",
-    zhName: "飞书简约",
-    enName: "Semi Clean",
-    zhNote: "纯白冷灰 · Semi 蓝 · 6px 零阴影描边",
-    enNote: "Crisp white · Semi blue · 6px flat stroke",
+    id: "arc",
+    enumName: "ARC",
+    zhName: "Arc 精密视界",
+    enName: "Arc Precision",
+    zhNote: "亮/暗/纯黑 OLED 完整适配 · 精密层次",
+    enNote: "Light / Dark / Pure-Black OLED · Precision hierarchy",
+    bg: "#0B0C0F",
+    surface: "#14161C",
+    border: "#262934",
+    accent: "#60A5FA",
+    accentSoft: "#1F2237",
+    text: "#F4F5F8",
+    muted: "#9599A8",
+    radius: "12px",
+    barStyle: "hairline",
+  },
+  {
+    id: "warm_paper",
+    enumName: "WARM_PAPER",
+    zhName: "星屿暖纸",
+    enName: "Starlight Warm Paper",
+    zhNote: "奶油绘本纸感 · 护眼低眩光",
+    enNote: "Creamy storybook paper · Eye-friendly low glare",
+    bg: "#FDFBF7",
+    surface: "#F5F2EA",
+    border: "#E5DFD3",
+    accent: "#2F7CF6",
+    accentSoft: "#EAF3FF",
+    text: "#18181B",
+    muted: "#646873",
+    radius: "16px",
+    barStyle: "pill",
+  },
+  {
+    id: "custom",
+    enumName: "CUSTOM",
+    zhName: "自定义主题编辑器",
+    enName: "Custom Theme Editor",
+    zhNote: "自由调色与圆角配置 · 随全量备份迁移",
+    enNote: "Custom palette & radius · Migrates with full ZIP backup",
     bg: "#FFFFFF",
     surface: "#F7F8FA",
     border: "#DDE1E8",
-    accent: "#0064FA",
-    accentSoft: "#EAF2FF",
-    text: "#1C1F23",
-    muted: "#6B7075",
-    radius: "8px",
-    barStyle: "flat",
-  },
-  {
-    id: "apple",
-    enumName: "APPLE_HIG",
-    zhName: "极简液态",
-    enName: "Liquid Minimal",
-    zhNote: "分组灰底 · iOS 蓝 · 悬浮胶囊底栏",
-    enNote: "Grouped gray · iOS blue · Floating capsule bar",
-    bg: "#F2F2F7",
-    surface: "#FFFFFF",
-    border: "#DFDFE6",
-    accent: "#007AFF",
-    accentSoft: "#E8F2FF",
-    text: "#111114",
-    muted: "#6C6C72",
-    radius: "20px",
-    barStyle: "capsule",
-  },
-  {
-    id: "material",
-    enumName: "MATERIAL_EXPRESSIVE",
-    zhName: "质感跃动",
-    enName: "Expressive Mint",
-    zhNote: "薄荷冷青 · 翡翠绿 · 胶囊色阶分层",
-    enNote: "Cool mint · Emerald · Expressive pill bar",
-    bg: "#F3F7F6",
-    surface: "#E7F0EE",
-    border: "transparent",
     accent: "#0F766E",
     accentSoft: "#D6ECE8",
     text: "#10211F",
     muted: "#4F6B67",
-    radius: "20px",
-    barStyle: "pill",
-  },
-  {
-    id: "linear",
-    enumName: "LINEAR_STUDIO",
-    zhName: "精密工坊",
-    enName: "Linear Studio",
-    zhNote: "黑曜石墨 · 靛蓝 · 1px 细线 + tnum",
-    enNote: "Obsidian graphite · Indigo · Hairline console",
-    bg: "#0B0C0F",
-    surface: "#14161C",
-    border: "#262934",
-    accent: "#818CF8",
-    accentSoft: "#1F2237",
-    text: "#F4F5F8",
-    muted: "#9599A8",
-    radius: "8px",
-    barStyle: "hairline",
+    radius: "16px",
+    barStyle: "capsule",
   },
 ];
 

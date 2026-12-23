@@ -149,15 +149,15 @@
   --text: #18181B;
   --text-body: #3E414C;
   --text-muted: #646873;
-  --accent: #2563EB;
-  --accent-hover: #1D4ED8;
+  --accent: #2F7CF6;
+  --accent-hover: #1D68E0;
   --accent-soft: #EAF3FF;
   --accent-on: #FFFFFF;
 
-  --mirror-bg: linear-gradient(135deg, #B45309 0%, #C2410C 100%);
-  --mirror-bg-hover: linear-gradient(135deg, #92400E 0%, #9A3412 100%);
+  --mirror-bg: linear-gradient(135deg, #D97706 0%, #EA580C 100%);
+  --mirror-bg-hover: linear-gradient(135deg, #B45309 0%, #C2410C 100%);
   --mirror-on: #FFFFFF;
-  --mirror-shadow: 0 8px 20px rgba(180, 83, 9, 0.24);
+  --mirror-shadow: 0 8px 20px rgba(217, 119, 6, 0.22);
 
   --pastel-sky: #EAF3FF;
   --pastel-sky-ink: #1D68E0;

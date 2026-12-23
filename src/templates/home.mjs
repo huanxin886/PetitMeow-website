@@ -18,9 +18,11 @@ import {
   REPO_URL,
   SHIZUKU_URL,
   buildPresets,
+  countVisionModelPairs,
   formatBytes,
   formatDate,
   getAppScreens,
+  getFeatureGroups,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml, renderContributorsWallHtml } from "../../scripts/lib/markdown.mjs";
@@ -59,6 +61,7 @@ function renderRealPhoneStage(lang, screens) {
   const firstCaption = isEn ? screens[0].enCaption : screens[0].zhCaption;
 
   return `<div class="hero-showcase">
+    <div class="hero-showcase__spacer" aria-hidden="true"></div>
     <div class="stage-column">
       <div class="triptych" data-triptych>
         <div class="triptych__world" data-trip-world>
@@ -113,28 +116,68 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       ? String(release.stars)
       : "—";
 
+  const visionPairs = countVisionModelPairs(m);
+  const featureGroups = getFeatureGroups(m, lang);
+
   const pageTitle = isEn
     ? "PetitMeow — Cozy Open-Source Android Companion for Petit Planet"
     : "星布喵 PetitMeow — 《星布谷地》Android 开源纯视觉自动化客户端";
   const pageDesc = isEn
-    ? `Cozy open-source pure-vision Android companion for Petit Planet: 720P Shizuku virtual display, ${m.taskCount} tasks, ${m.presetCount} presets, island mapping, and AGPL-3.0 freedom.`
-    : `《星布谷地》国服 Android 开源纯视觉助手：免电脑 Shizuku 后台虚拟屏、${m.taskCount} 项任务、${m.presetCount} 套预设、多场景自动钓鱼赶海与 5 套旗舰 UI，AGPL-3.0 永久免费。`;
+    ? `Cozy open-source pure-vision Android companion for Petit Planet: MaaFramework v6.0.0, 720P/1080P Shizuku virtual display, ${m.taskCount} tasks, ${m.presetCount} presets, ${m.optionCount} options, and AGPL-3.0 freedom.`
+    : `《星布谷地》Android 开源纯视觉助手：MaaFramework v6.0.0 四层架构、免电脑 720P/1080P 后台虚拟屏、${m.taskCount} 项任务、${m.presetCount} 套预设与 ${m.optionCount} 项参数，AGPL-3.0 永久免费。`;
 
   const metrics = isEn
     ? [
         { val: String(m.taskCount), label: "Automation Tasks" },
+        { val: `${m.groupCount} / ${m.optionCount}`, label: "Groups & Options" },
         { val: String(m.presetCount), label: "One-Tap Presets" },
-        { val: "3", label: "Control Backends" },
-        { val: String(m.anchorCount), label: "Calibration Slots" },
-        { val: "AGPL-3.0", label: "Free & Open Source" },
+        { val: `${visionPairs} × 2`, label: "Dual-Precision ONNX" },
+        { val: String(m.mcpToolCount), label: "Local MCP Tools" },
       ]
     : [
         { val: String(m.taskCount), label: "自动化任务" },
+        { val: `${m.groupCount} / ${m.optionCount}`, label: "任务分组 / 参数" },
         { val: String(m.presetCount), label: "一键预设" },
-        { val: "3", label: "运行后端" },
-        { val: String(m.anchorCount), label: "校准槽位" },
-        { val: "AGPL-3.0", label: "开源永久免费" },
+        { val: `${visionPairs} 组`, label: "双精度 ONNX 模型" },
+        { val: String(m.mcpToolCount), label: "本地 MCP 工具" },
       ];
+
+  const featureCardsHtml = featureGroups
+    .map(
+      (g, idx) =>
+        `<article class="cap-item" data-reveal style="--stagger-i:${idx}">
+          <div class="cap-item__head">
+            <span class="pastel-icon pastel-icon--${g.tint}">${icon(g.icon)}</span>
+            <div class="cap-item__titles">
+              <h3 class="cap-item__title">${escapeHtml(g.title)}</h3>
+              ${g.count > 0 ? `<span class="cap-item__count tnum">${isEn ? `${g.count} tasks` : `${g.count} 项任务`}</span>` : ""}
+            </div>
+          </div>
+          <p class="cap-item__desc">${escapeHtml(g.desc)}</p>
+        </article>`,
+    )
+    .join("");
+
+  const archSpecs = isEn
+    ? [
+        { k: "Engine Core", v: "MaaFramework v6.0.0 · In-Process Zero-TCP C++20 Agent" },
+        { k: "4-Layer Arch", v: "petit_common → perception → services → tasks (zero upward deps)" },
+        { k: "Low-Heat Inference", v: "NEON SIMD + 90s Idle ORT Reaper + NNAPI auto-fallback" },
+        { k: "Verified Updates", v: "Ed25519 + SHA-256 dual-layer resource & model hotfixes" },
+      ]
+    : [
+        { k: "核心引擎", v: "MaaFramework v6.0.0 · 进程内零 TCP C++20 Native Agent" },
+        { k: "四层正交架构", v: "petit_common → perception → services → tasks 单向零耦合" },
+        { k: "低发热本地推理", v: "ARM64 NEON + 90 秒空闲 ORT 回收 + NNAPI 硬件加速自动熔断" },
+        { k: "双层验签热更", v: "Ed25519 签名 + SHA-256 校验，支持资源与分模块模型热更新" },
+      ];
+
+  const archSpecsHtml = archSpecs
+    .map(
+      (item) =>
+        `<div class="arch-pill"><span class="arch-pill__k">${escapeHtml(item.k)}</span><span class="arch-pill__v">${escapeHtml(item.v)}</span></div>`,
+    )
+    .join("");
 
   const metricsHtml = metrics
     .map(
@@ -253,7 +296,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
           <span>${isEn ? "Petit Planet · Android Open-Source Companion" : "《星布谷地》Android 纯视觉开源助手"}</span>
         </div>
         <h1 class="hero-title">${isEn ? "PetitMeow" : "星布喵 PetitMeow"}</h1>
-        <p class="hero-sub">${isEn ? `Cozy, offline automation for your planet — 720P Shizuku virtual display, island panorama mapping, auto fishing & ${m.taskCount} daily tasks.` : `把繁琐日常交给星布喵：免电脑 720P 后台虚拟屏、岛屿建图与白线采伐、多场景自动钓鱼赶海，覆盖 ${m.taskCount} 项任务，AGPL-3.0 永久免费。`}</p>
+        <p class="hero-sub">${isEn ? `Cozy, offline automation for your planet — MaaFramework v6.0.0, 720P/1080P Shizuku virtual display, ${m.taskCount} tasks & ${m.presetCount} presets, AGPL-3.0 free forever.` : `把繁琐日常交给星布喵：MaaFramework v6.0.0 四层架构、免电脑 720P/1080P 后台虚拟屏、${m.taskCount} 项任务与 ${m.presetCount} 套一键预设，AGPL-3.0 永久免费。`}</p>
       </div>
 
       ${renderRealPhoneStage(lang, screens)}
@@ -379,9 +422,20 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       <div class="wrap metrics-grid">${metricsHtml}</div>
     </section>
 
-    <section class="section wrap" data-reveal>
+    <section class="section wrap" id="capabilities" data-reveal>
       <div class="section-head">
-        <h2 class="section-title">${isEn ? "Three Control Backends & Background Virtual Display" : "三后端架构与 720P 后台虚拟屏"}</h2>
+        <div class="section-kicker">${isEn ? "Full-Stack v0.3.11 Architecture" : "v0.3.11 全栈重构 · 核心能力全景"}</div>
+        <h2 class="section-title">${isEn ? `${m.taskCount} Tasks Across ${m.groupCount} Groups, Built for Cozy Daily Play` : `覆盖 ${m.groupCount} 大分组 ${m.taskCount} 项任务，从日常领奖到离线工作台`}</h2>
+        <p class="section-desc">${isEn ? `Powered by MaaFramework v6.0.0, ${m.templateCount} dual-resolution template sets, and ${visionPairs} dual-precision ONNX model pairs — runs smoothly across Official, Bilibili & Global clients.` : `底层升级 MaaFramework v6.0.0、${m.templateCount} 组双分辨率无损模板与 ${visionPairs} 组双精度 ONNX 视觉模型；支持官服、B 服与国际服一键切换。`}</p>
+      </div>
+      <div class="cap-grid">${featureCardsHtml}</div>
+      <div class="arch-strip" data-reveal>${archSpecsHtml}</div>
+    </section>
+
+    <section class="section section--tinted" data-reveal>
+      <div class="wrap">
+      <div class="section-head">
+        <h2 class="section-title">${isEn ? "Three Control Backends & Background Virtual Display" : "三后端架构与 720P / 1080P 后台虚拟屏"}</h2>
         <p class="section-desc">${isEn ? "Run off-screen via Shizuku wireless debugging with zero PC tethering, or fall back seamlessly to standard Accessibility when you prefer zero privileges." : "通过 Shizuku 无线调试免电脑开启独立虚拟屏，息屏或切回日常应用继续挂机；不便提权时亦可自动降级至无障碍前台运行。"}</p>
       </div>
       <div class="table-scroll">
@@ -399,6 +453,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       </div>
       <div class="section-foot">
         <a class="text-link" href="${prefix}/guide/#backend-wizard">${isEn ? "Compare steps in the interactive backend wizard" : "前往交互式后端配置向导查看完整步骤与避坑点"}${icon("arrow-right")}</a>
+      </div>
       </div>
     </section>
 

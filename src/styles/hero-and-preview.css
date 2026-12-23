@@ -31,7 +31,7 @@
 .art-figure--tall { width: 296px; max-width: 100%; }
 
 .art-figure--hero-cozy {
-  width: 264px;
+  width: 224px;
   max-width: 100%;
   animation: cozyFloat 4.5s ease-in-out infinite alternate;
 }
@@ -44,12 +44,12 @@
 .hero-stage {
   max-width: 100%;
   overflow-x: clip;
-  padding-top: 32px;
-  padding-bottom: 64px;
+  padding-top: 24px;
+  padding-bottom: 56px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 32px;
+  gap: 24px;
   text-align: center;
 }
 
@@ -76,7 +76,7 @@
 
 .hero-title {
   margin: 0;
-  font-size: clamp(36px, 4.8vw, 52px);
+  font-size: clamp(32px, 4.4vw, 48px);
   font-weight: 700;
   line-height: 1.12;
   letter-spacing: -0.03em;
@@ -91,14 +91,18 @@
   max-width: 640px;
 }
 
-/* ---- Hero Showcase: Real 5-Screen Portrait Phone Stage + Cozy Tika Mascot ---- */
+/* ---- Hero Showcase: Symmetric 3-Col Grid so 5-Screen Phone Stage is Dead-Center ---- */
 .hero-showcase {
   width: 100%;
-  max-width: 1040px;
+  max-width: 1120px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 264px;
-  gap: 32px;
+  grid-template-columns: 224px minmax(0, 1fr) 224px;
+  gap: 24px;
   align-items: center;
+}
+
+.hero-showcase__spacer {
+  min-width: 0;
 }
 
 .stage-column {
@@ -106,7 +110,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
 }
 
 .hero-mascot {
@@ -120,8 +124,8 @@
 .triptych {
   position: relative;
   width: 100%;
-  max-width: 680px;
-  height: clamp(360px, 46vh, 456px);
+  max-width: 640px;
+  height: clamp(328px, 40vh, 408px);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -4,8 +4,8 @@
 .metrics-band {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
-  padding-top: 96px;
-  padding-bottom: 96px;
+  padding-top: 72px;
+  padding-bottom: 72px;
 }
 .metrics-grid {
   display: grid;
@@ -24,6 +24,79 @@
   margin-top: 8px;
   font-size: 14px;
   color: var(--text-muted);
+}
+
+/* ---- v0.3.11 Core Capabilities Grid & Architecture Strip (Zero Box-in-Box) ---- */
+.cap-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+.cap-card {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.cap-card__head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.cap-card__head > div {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cap-card__head h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+.cap-card__count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+.cap-card__desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-body);
+}
+
+.arch-strip {
+  margin-top: 48px;
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+}
+.arch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.arch-item strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+.arch-item span {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
 }
 
 /* ---- Responsive Scrollable Editorial Tables (Zero 390px Overflow) ---- */
@@ -301,7 +374,7 @@
 }
 .page-hero__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr);
+  grid-template-columns: minmax(0, 1fr) 240px;
   gap: 40px;
   align-items: center;
 }
@@ -323,24 +396,32 @@
   gap: 12px;
 }
 
-/* ---- Download Guide Steps & Collapsible Verification ---- */
+/* ---- Download Guide Steps & Collapsible Verification (Flush-Left Aligned with Hero) ---- */
 .guide-step {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
-  gap: 24px;
-  padding-bottom: 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 56px;
 }
 .guide-step + .guide-step {
-  padding-top: 64px;
+  padding-top: 56px;
   border-top: 1px solid var(--border);
 }
 .guide-step__body { min-width: 0; }
 .guide-step__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: var(--pastel-sky);
+  color: var(--pastel-sky-ink);
   font-family: var(--font-mono);
-  font-size: 20px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--accent);
-  padding-top: 4px;
+  letter-spacing: 0.04em;
 }
 
 .dl-primary-row {
@@ -632,11 +713,15 @@
 .check-row__input:checked ~ .check-row__content .check-row__title { text-decoration: line-through; color: var(--text-muted); }
 .check-row__detail { font-size: 14px; color: var(--text-muted); }
 
-.adv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
-.adv-item { min-width: 0; }
-.adv-item__head { display: flex; align-items: center; gap: 8px; color: var(--accent); }
+.adv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
+.adv-item {
+  min-width: 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.adv-item__head { display: flex; align-items: center; gap: 12px; color: var(--accent); }
 .adv-item__head h3 { margin: 0; font-size: 18px; font-weight: 600; color: var(--text); }
-.adv-item__desc { margin: 12px 0 16px; font-size: 14px; color: var(--text-body); }
+.adv-item__desc { margin: 12px 0 16px; font-size: 14px; color: var(--text-body); line-height: 1.65; }
 
 .faq-list { border-top: 1px solid var(--border); max-width: 840px; }
 .faq-item { border-bottom: 1px solid var(--border); }

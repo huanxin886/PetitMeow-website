@@ -109,6 +109,18 @@ export function renderDocArticlePage({
           <p class="docs-desc">${escapeHtml(desc)}</p>
         </header>
 
+        ${
+          doc.group === "user"
+            ? `<div class="docs-quick-banner">
+                ${icon("compass")}
+                <span>${isEn ? "New to PetitMeow? Start with:" : "第一次使用星布喵？推荐先看："}</span>
+                <a class="text-link" href="${prefix}/download/">${isEn ? "Download & ABI Guide" : "下载与三架构选包"}</a>
+                <span aria-hidden="true">·</span>
+                <a class="text-link" href="${prefix}/guide/">${isEn ? "3-Min Setup Wizard" : "3 分钟交互式引导"}</a>
+              </div>`
+            : ""
+        }
+
         <div class="prose" data-doc-prose>
           ${articleHtml}
         </div>
@@ -172,6 +184,99 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
   const sections = SIDEBAR_SECTIONS[lang];
   const catalog = getDocCatalog(meta);
 
+  const starterSteps = isEn
+    ? [
+        {
+          num: "01",
+          tint: "sky",
+          title: "Pick the Right 64-Bit APK",
+          desc: "arm64-v8a for Android phones, x86_64 for PC emulators, or universal if unsure (no 32-bit).",
+          href: `${prefix}/download/`,
+          cta: "Open Download Guide",
+        },
+        {
+          num: "02",
+          tint: "butter",
+          title: "Configure Your Backend in 3 Min",
+          desc: "Follow the interactive wizard for Shizuku off-screen virtual display, Root, or Accessibility.",
+          href: `${prefix}/guide/`,
+          cta: "Start Setup Wizard",
+        },
+        {
+          num: "03",
+          tint: "blush",
+          title: "Run Presets & Customize Tasks",
+          desc: "Set UI Indent to 0.0, launch one of the 8 built-in presets, and check the User Manual anytime.",
+          href: `${prefix}/docs/manual/`,
+          cta: "Read User Manual",
+        },
+      ]
+    : [
+        {
+          num: "01",
+          tint: "sky",
+          title: "先选对 64 位安装包",
+          desc: "手机选 arm64-v8a、电脑模拟器选 x86_64、不确定选 universal（不支持 32 位）。",
+          href: `${prefix}/download/`,
+          cta: "查看下载与选包",
+        },
+        {
+          num: "02",
+          tint: "butter",
+          title: "3 分钟配好运行后端",
+          desc: "按步骤配好 Shizuku 无线调试后台虚拟屏，或按需切换 Root / 免提权无障碍模式。",
+          href: `${prefix}/guide/`,
+          cta: "打开 3 分钟引导",
+        },
+        {
+          num: "03",
+          tint: "blush",
+          title: "挑一套预设直接开跑",
+          desc: "将游戏内 UI 缩进设为 0.0，勾选 8 套内置预设之一，随时在用户手册查细节参数。",
+          href: `${prefix}/docs/manual/`,
+          cta: "阅读用户手册",
+        },
+      ];
+
+  const starterHtml = starterSteps
+    .map(
+      (s) => `<a class="doc-path-card" href="${s.href}">
+        <span class="step-badge step-badge--${s.tint} tnum">${s.num}</span>
+        <h3>${escapeHtml(s.title)}</h3>
+        <p>${escapeHtml(s.desc)}</p>
+        <span class="text-link">${escapeHtml(s.cta)}${icon("arrow-right")}</span>
+      </a>`,
+    )
+    .join("");
+
+  const scenarioLinks = isEn
+    ? [
+        { icon: "mobile", title: "Install error / emulator ABI mismatch?", href: `${prefix}/download/#install-faq` },
+        { icon: "layers", title: "How to run off-screen with Shizuku?", href: `${prefix}/docs/setup-backends/` },
+        { icon: "message-circle", title: "Set up QQ / Telegram / Discord Bot remote control", href: `${prefix}/docs/qqbot-guide/` },
+        { icon: "sliders", title: "Buttons misaligned on non-16:9 screens?", href: `${prefix}/docs/calibration-guide/` },
+        { icon: "terminal-square", title: "Connect Local MCP (62 tools) or BYOK AI", href: `${prefix}/docs/mcp-guide/` },
+        { icon: "code", title: "Build from source or inspect 4-layer architecture", href: `${prefix}/docs/architecture/` },
+      ]
+    : [
+        { icon: "mobile", title: "安装报错 / 模拟器提示缺少 x86_64 怎么办？", href: `${prefix}/download/#install-faq` },
+        { icon: "layers", title: "怎么免电脑开启 Shizuku 720P 息屏挂机？", href: `${prefix}/docs/setup-backends/` },
+        { icon: "message-circle", title: "怎么配置 QQ / Telegram / Discord 双向远程控制？", href: `${prefix}/docs/qqbot-guide/` },
+        { icon: "sliders", title: "非 16:9 屏幕或刘海屏按钮偏移怎么 1 帧校准？", href: `${prefix}/docs/calibration-guide/` },
+        { icon: "terminal-square", title: "如何接入本地 MCP（62 工具）或自有 BYOK AI？", href: `${prefix}/docs/mcp-guide/` },
+        { icon: "code", title: "查看四层架构设计或从源码自行编译 APK", href: `${prefix}/docs/architecture/` },
+      ];
+
+  const scenarioHtml = scenarioLinks
+    .map(
+      (item) => `<a class="doc-scenario-pill" href="${item.href}">
+        ${icon(item.icon)}
+        <span>${escapeHtml(item.title)}</span>
+        ${icon("arrow-right", "doc-scenario-pill__arrow")}
+      </a>`,
+    )
+    .join("");
+
   const groupsHtml = sections
     .map((sec) => {
       const items = catalog
@@ -179,8 +284,13 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
         .map((d) => {
           const title = isEn ? d.enTitle : d.zhTitle;
           const desc = isEn ? d.enDesc : d.zhDesc;
+          const badge = d.isNew
+            ? `<span class="pastel-tag pastel-tag--blush">${isEn ? "New" : "新增"}</span>`
+            : d.slug === "manual"
+              ? `<span class="pastel-tag pastel-tag--sky">${isEn ? "Start Here" : "必读"}</span>`
+              : "";
           return `<a class="doc-index-item" href="${prefix}/docs/${d.slug}/">
-            <div class="doc-index-item__head">${icon(d.icon)}<h3>${escapeHtml(title)}</h3>${icon("arrow-right", "doc-index-item__arrow")}</div>
+            <div class="doc-index-item__head">${icon(d.icon)}<h3>${escapeHtml(title)}${badge}</h3>${icon("arrow-right", "doc-index-item__arrow")}</div>
             <p>${escapeHtml(desc)}</p>
           </a>`;
         })
@@ -195,15 +305,30 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
   const bodyHtml = `
     <section class="page-hero wrap">
       <div class="page-hero__grid">
-        <div>
-          <h1 class="page-title">${isEn ? "Documentation Center" : "PetitMeow 使用与开发文档"}</h1>
-          <p class="page-lead">${isEn ? "Synced directly from huanxin886/PetitMeow. Press / or Ctrl+K anywhere to search across all guides, tasks, and architecture references." : "全量同步自 huanxin886/PetitMeow 上游仓库，涵盖用户手册、三后端配置、实机校准、本地 MCP 与系统架构。按 / 或 Ctrl+K 可即时全文检索。"}</p>
+        <div class="page-hero__copy">
+          <div class="section-kicker">${isEn ? "Bilingual Docs · Synced with PetitMeow" : "中英双语文档中心 · 与主仓实时同步"}</div>
+          <h1 class="page-title">${isEn ? "Documentation & Beginner Paths" : "使用文档与新手阅读路线"}</h1>
+          <p class="page-lead">${isEn ? "Not sure where to start? Follow the 3-step beginner path below, jump straight to a common question, or press / to search all guides instantly." : "不知道从哪篇看起？跟着下方「新手 3 步路线」走最快上手，或直接按常见问题直达；随时按 / 即可全文检索。"}</p>
           <div class="hero-cta-row">
-            <a class="btn-primary" href="${prefix}/docs/manual/">${icon("book")}<span>${isEn ? "Read User Manual" : "从用户手册开始"}</span></a>
-            <button type="button" class="btn-secondary" data-search-open>${icon("search")}<span>${isEn ? "Search Documentation (/)" : "即时检索文档（/）"}</span></button>
+            <a class="btn-primary" href="${prefix}/guide/">${icon("compass")}<span>${isEn ? "3-Min Setup Guide" : "先看 3 分钟上手引导"}</span></a>
+            <a class="btn-secondary" href="${prefix}/docs/manual/">${icon("book")}<span>${isEn ? "Read User Manual" : "阅读用户手册"}</span></a>
+            <button type="button" class="btn-secondary" data-search-open>${icon("search")}<span>${isEn ? "Search Docs (/)" : "搜索文档（/）"}</span></button>
           </div>
         </div>
         ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding documentation" : "手绘粗蜡笔风缇卡翻阅文档插画", "art-figure--page")}
+      </div>
+    </section>
+
+    <section class="section section--tinted">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 class="section-title">${isEn ? "Recommended Beginner Path (3 Steps)" : "新手推荐阅读路径（3 步上手）"}</h2>
+          <p class="section-desc">${isEn ? "Follow these three pages in order and you will be up and running with zero guesswork." : "按顺序走完下面 3 步，不用翻完整本技术手册也能稳妥挂机。"}</p>
+        </div>
+        <div class="doc-path-grid">${starterHtml}</div>
+
+        <h3 class="dl-subhead">${isEn ? "Jump Straight to Common Questions" : "按常见需求直达"}</h3>
+        <div class="doc-scenario-grid">${scenarioHtml}</div>
       </div>
     </section>
 

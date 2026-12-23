@@ -282,8 +282,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
               <span>${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</span>
               ${icon("arrow-up-right")}
             </a>
-            <a class="btn-secondary" href="#abi-selection">${icon("cpu")}<span>${isEn ? "Compare 3 ABIs" : "三架构选型与直下"}</span></a>
-            <a class="btn-secondary" href="${prefix}/guide/">${icon("compass")}<span>${isEn ? "3-Min Setup Guide" : "3 分钟使用引导"}</span></a>
+            <a class="btn-secondary" href="#abi-selection">${icon("cpu")}<span>${isEn ? "Compare 3 ABIs" : "对比三种架构"}</span></a>
           </div>
         </div>
         ${renderArtFigure("tika-download.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding a smartphone" : "手绘粗蜡笔风缇卡举手机欢呼插画", "art-figure--page")}
@@ -538,6 +537,14 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
                   <td class="tnum">
                     <a class="text-link" href="${escapeHtml(resLite?.url || RELEASES_URL)}" data-release-reslite-link${resLite ? "" : " hidden"}><span data-release-reslite-label>${escapeHtml(resLite ? `${resLite.name}${resLite.size ? ` (${formatBytes(resLite.size)})` : ""}` : "")}</span>${icon("download")}</a>
                     <a class="text-link" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer" data-release-reslite-fallback${resLite ? " hidden" : ""}>GitHub Releases${icon("arrow-up-right")}</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td class="col-key tnum"><strong>${isEn ? "Ed25519 Hotfix & FP32 Models" : "热更包与高精度模型包"}</strong><div class="table-sub">petitmeow-hotfix-v*.zip · models-fp32</div></td>
+                  <td>${isEn ? "Ed25519-signed incremental hotfixes, modular ONNX packs (all / fishing / woodcutting / explore / ocr) & FP32 high-precision expansion" : "Ed25519 验签增量热更包、分模块 ONNX 模型热更（all / fishing / woodcutting / explore / ocr）及 FP32 高精度扩展包"}</td>
+                  <td>${isEn ? "On-demand only when hot-patching or switching specific vision models to FP32 in Settings." : "仅在热更新或需在设置页切换高精度 FP32 模型时按需下载。"}</td>
+                  <td class="tnum">
+                    <a class="text-link" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer">GitHub Releases${icon("arrow-up-right")}</a>
                   </td>
                 </tr>
               </tbody>
