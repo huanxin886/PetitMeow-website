@@ -26,7 +26,11 @@
   border-radius: var(--radius-md);
 }
 
-.art-figure--page { width: 224px; justify-self: end; }
+.art-figure--page {
+  order: -1;
+  width: 144px;
+  margin: 0 auto;
+}
 .art-figure--aside { width: 184px; flex-shrink: 0; }
 .art-figure--tall { width: 296px; max-width: 100%; }
 
@@ -42,7 +46,6 @@
 
 /* ---- Centered Cozy Hero Stage ---- */
 .hero-stage {
-  max-width: 100%;
   overflow-x: clip;
   padding-top: 24px;
   padding-bottom: 56px;

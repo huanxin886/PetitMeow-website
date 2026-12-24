@@ -335,7 +335,6 @@ code, pre, kbd { font-family: var(--font-mono); }
 }
 
 .section {
-  max-width: 100%;
   overflow-x: clip;
   padding-top: 96px;
   padding-bottom: 96px;

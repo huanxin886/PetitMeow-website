@@ -736,7 +736,7 @@
   .checklist-head,
   .release-band__head { flex-direction: column; align-items: flex-start; }
 
-  .art-figure--page { justify-self: start; width: 192px; }
+  .art-figure--page { margin: 0 auto; width: 128px; }
   .wizard-tabs, .code-grid, .doc-index-grid, .doc-scenario-grid { grid-template-columns: 1fr; }
 }
 
