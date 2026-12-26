@@ -52,15 +52,14 @@ function renderL2PhoneStage(lang, screens, assets) {
     })
     .join("");
 
-  const dotsHtml = screens
+  const tabsHtml = screens
     .map((s, idx) => {
       const title = isEn ? s.enTitle : s.zhTitle;
-      return `<button type="button" class="trip-dot${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-controls="phone-slide-${idx}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}"></button>`;
+      const shortLabel = isEn ? s.enShort : s.zhShort;
+      return `<button type="button" class="scene-tab${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-controls="phone-slide-${idx}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}">${icon(s.icon)}<span class="scene-tab__label">${escapeHtml(shortLabel)}</span></button>`;
     })
     .join("");
 
-  const firstTitle = isEn ? screens[0].enTitle : screens[0].zhTitle;
-  const firstCaption = isEn ? screens[0].enCaption : screens[0].zhCaption;
   const phrases = isEn
     ? [
         "Leave today's chores to me~ ✨",
@@ -87,20 +86,10 @@ function renderL2PhoneStage(lang, screens, assets) {
     </div>
 
     <div class="stage-controls">
-      <div class="trip-bar">
-        <button type="button" class="trip-bar__nav" data-trip-prev aria-label="${isEn ? "Previous screenshot" : "上一张截图"}">${icon("chevron-left")}</button>
-        <div class="trip-dots" role="tablist" aria-label="${isEn ? "Real app screenshots" : "真机截图切换"}">${dotsHtml}</div>
-        <button type="button" class="trip-bar__nav" data-trip-next aria-label="${isEn ? "Next screenshot" : "下一张截图"}">${icon("chevron-right")}</button>
-        <button type="button" class="stage-zoom-pill" data-phone-zoom aria-label="${isEn ? "Zoom current screenshot" : "放大查看当前真机截图"}">
-          ${icon("maximize")}
-          <span>${isEn ? "Zoom" : "放大查看"}</span>
-        </button>
+      <div class="scene-tabs" role="tablist" aria-label="${isEn ? "Real app screenshots" : "真机截图场景切换"}">
+        <span class="scene-tabs__thumb" data-trip-thumb aria-hidden="true"></span>
+        ${tabsHtml}
       </div>
-      <div class="trip-meta">
-        <strong data-trip-title>${escapeHtml(firstTitle)}</strong>
-        <span class="tnum trip-meta__count" data-trip-count>1 / ${screens.length}</span>
-      </div>
-      <span class="trip-meta__cap" data-trip-caption>${escapeHtml(firstCaption)}</span>
     </div>
 
     <div class="tika-stage-anchor" data-tika-widget data-tika-phrases="${escapeHtml(JSON.stringify(phrases))}">
@@ -321,6 +310,24 @@ export function renderHomePage({ lang, release, meta = null, assets = null }) {
         <span>${isEn ? "Explore features" : "向下探索功能拼图"}</span>
         <span class="scroll-cue__chevrons" aria-hidden="true">${icon("chevron-down")}${icon("chevron-down")}</span>
       </a>
+      <div class="hero-waves" aria-hidden="true">
+        <div class="hero-wave hero-wave--back">
+          <svg class="hero-wave__svg" viewBox="0 0 2880 96" preserveAspectRatio="none">
+            <path class="hero-wave__fill" d="M0 44 C180 12 540 12 720 44 C900 76 1260 76 1440 44 C1620 12 1980 12 2160 44 C2340 76 2700 76 2880 44 L2880 96 L0 96 Z"/>
+          </svg>
+        </div>
+        <div class="hero-wave hero-wave--mid">
+          <svg class="hero-wave__svg" viewBox="0 0 2880 96" preserveAspectRatio="none">
+            <path class="hero-wave__fill" d="M0 52 C180 80 540 80 720 52 C900 24 1260 24 1440 52 C1620 80 1980 80 2160 52 C2340 24 2700 24 2880 52 L2880 96 L0 96 Z"/>
+          </svg>
+        </div>
+        <div class="hero-wave hero-wave--front">
+          <svg class="hero-wave__svg" viewBox="0 0 2880 96" preserveAspectRatio="none">
+            <path class="hero-wave__fill" d="M0 58 C180 34 540 34 720 58 C900 82 1260 82 1440 58 C1620 34 1980 34 2160 58 C2340 82 2700 82 2880 58 L2880 96 L0 96 Z"/>
+            <path class="hero-wave__crest" d="M0 58 C180 34 540 34 720 58 C900 82 1260 82 1440 58 C1620 34 1980 34 2160 58 C2340 82 2700 82 2880 58"/>
+          </svg>
+        </div>
+      </div>
     </section>
 
     <section class="section section--tinted" id="features">

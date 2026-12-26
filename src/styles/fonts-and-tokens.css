@@ -67,6 +67,9 @@
   --atmos-blush: rgba(253, 218, 229, 0.28);
   --orbit-ink: rgba(107, 134, 96, 0.24);
   --hill-fill: #F5F0E4;
+  --wave-back: rgba(164, 212, 206, 0.42);
+  --wave-mid: rgba(196, 228, 204, 0.56);
+  --wave-crest: rgba(255, 255, 255, 0.78);
   --paper-grain-op: 0.032;
   --stage-pedestal: radial-gradient(ellipse 68% 36% at 50% 62%, rgba(74, 88, 68, 0.14) 0%, rgba(74, 88, 68, 0.04) 55%, transparent 78%);
   --tika-halo: radial-gradient(circle at 50% 55%, rgba(255, 244, 206, 0.75) 0%, rgba(226, 242, 210, 0.38) 44%, transparent 72%);
@@ -143,6 +146,9 @@
   --atmos-blush: rgba(212, 138, 172, 0.10);
   --orbit-ink: rgba(166, 217, 150, 0.22);
   --hill-fill: #1B2019;
+  --wave-back: rgba(48, 92, 120, 0.36);
+  --wave-mid: rgba(38, 68, 76, 0.52);
+  --wave-crest: rgba(182, 226, 255, 0.24);
   --paper-grain-op: 0.022;
   --stage-pedestal: radial-gradient(ellipse 68% 36% at 50% 62%, rgba(0, 0, 0, 0.56) 0%, rgba(18, 30, 40, 0.22) 55%, transparent 78%);
   --tika-halo: radial-gradient(circle at 50% 55%, rgba(246, 214, 138, 0.24) 0%, rgba(140, 198, 122, 0.12) 48%, transparent 74%);

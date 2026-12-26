@@ -155,6 +155,9 @@ export function getAppScreens(meta) {
   return [
     {
       file: SCREEN_ASSETS[0],
+      icon: "sparkle",
+      zhShort: "概览",
+      enShort: "Home",
       zhTitle: "首页概览与后台虚拟屏",
       enTitle: "Home Overview & Virtual Display",
       zhCaption: "Shizuku 已授权、720P 息屏后台模式与服务就绪状态",
@@ -162,6 +165,9 @@ export function getAppScreens(meta) {
     },
     {
       file: SCREEN_ASSETS[1],
+      icon: "sparkles",
+      zhShort: "主题",
+      enShort: "Themes",
       zhTitle: "4 套主题风格与纯黑 OLED",
       enTitle: "4 UI Themes & Pure-Black OLED",
       zhCaption: "经典暖石蓝 / Arc 精密视界 / 星屿暖纸 / 自定义主题编辑器即时切换",
@@ -169,6 +175,9 @@ export function getAppScreens(meta) {
     },
     {
       file: SCREEN_ASSETS[2],
+      icon: "sliders",
+      zhShort: "设置",
+      enShort: "Setup",
       zhTitle: "硬件急停 · MCP · AI 与三后端",
       enTitle: "Emergency Stop · MCP · AI & Backends",
       zhCaption: `双音量硬件急停、Mirror酱高速更新、本地 MCP（${m.mcpToolCount} 工具）与独立 BYOK AI`,
@@ -176,6 +185,9 @@ export function getAppScreens(meta) {
     },
     {
       file: SCREEN_ASSETS[3],
+      icon: "list",
+      zhShort: "任务",
+      enShort: "Tasks",
       zhTitle: "任务编排与实时指标",
       enTitle: "Task Queue & Live Metrics",
       zhCaption: `日常领奖一条龙、离线运行与 ${m.taskCount} 项任务快捷编排`,
@@ -183,6 +195,9 @@ export function getAppScreens(meta) {
     },
     {
       file: SCREEN_ASSETS[4],
+      icon: "shield-check",
+      zhShort: "诊断",
+      enShort: "Diag",
       zhTitle: "运行诊断与离线调试包",
       enTitle: "Run Diagnostics & Debug Bundle",
       zhCaption: "多维日志排障视图、UID 遮黑检视与一键导出脱敏 ZIP",

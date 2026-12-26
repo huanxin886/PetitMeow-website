@@ -4,13 +4,13 @@
    严守 4px 间距网格、外静内动无抖动、纯 GPU 合成层动画与零盒中盒
    ========================================================================== */
 
-/* ---- L2 Split Hero (《星布谷地》多层空气光晕 + 静态纸纹 + 柔和丘陵波浪转场) ---- */
+/* ---- L2 Split Hero (《星布谷地》多层空气光晕 + 静态纸纹 + 60fps 三层海浪滚动交界) ---- */
 .hero-l2 {
   position: relative;
   overflow-x: clip;
   min-height: calc(100svh - var(--header-h));
   padding-top: clamp(20px, 2.6svh, 36px);
-  padding-bottom: clamp(40px, 5svh, 56px);
+  padding-bottom: clamp(64px, 8svh, 88px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -46,19 +46,52 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-size: 160px 160px;
 }
-/* 底部有机柔和丘陵波浪，无缝衔接下方 #features */
-.hero-l2::after {
-  content: "";
+/* 底部三层 60fps 滚动海浪动画（纯 GPU translate3d 无缝循环，前景波精确融合下方 #features） */
+.hero-waves {
   position: absolute;
   left: 0;
   right: 0;
   bottom: -1px;
   z-index: 1;
-  height: clamp(28px, 4vw, 48px);
+  height: clamp(56px, 6.4vw, 84px);
+  overflow: hidden;
   pointer-events: none;
-  background: var(--hill-fill);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 56' preserveAspectRatio='none'%3E%3Cpath d='M0 24C220 56 460 0 760 28C1040 54 1260 12 1440 26V56H0Z'/%3E%3C/svg%3E") center bottom / 100% 100% no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1440 56' preserveAspectRatio='none'%3E%3Cpath d='M0 24C220 56 460 0 760 28C1040 54 1260 12 1440 26V56H0Z'/%3E%3C/svg%3E") center bottom / 100% 100% no-repeat;
+}
+.hero-wave {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 200%;
+  height: 100%;
+  will-change: auto;
+}
+.hero-wave__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.hero-wave__fill { stroke: none; }
+.hero-wave__crest {
+  fill: none;
+  stroke: var(--wave-crest);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.hero-wave--back {
+  animation: oceanWaveRoll 22s linear infinite;
+}
+.hero-wave--back .hero-wave__fill { fill: var(--wave-back); }
+.hero-wave--mid {
+  animation: oceanWaveRoll 14s linear infinite reverse;
+}
+.hero-wave--mid .hero-wave__fill { fill: var(--wave-mid); }
+.hero-wave--front {
+  animation: oceanWaveRoll 10s linear infinite;
+}
+.hero-wave--front .hero-wave__fill { fill: var(--hill-fill); }
+@keyframes oceanWaveRoll {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-50%, 0, 0); }
 }
 
 /* ---- 底部锚定双箭头星布谷地风 Scroll Cue (零首屏 backdrop-filter) ---- */
@@ -556,111 +589,70 @@
   position: relative;
   z-index: 6;
   width: 100%;
-  padding-right: clamp(128px, 28cqi, 168px);
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  text-align: left;
-}
-.trip-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.trip-bar__nav {
-  display: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 9999px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border-strong);
-  color: var(--text-body);
-  align-items: center;
   justify-content: center;
-}
-.trip-dots {
-  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 12px;
-  border-radius: 9999px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  box-shadow: var(--bento-shadow);
 }
-/* 固定占位宽度 + 伪元素纯 GPU scaleX，切屏时旁侧按钮 0px 偏移 */
-.trip-dot {
+.scene-tabs {
   position: relative;
-  width: 24px;
-  height: 20px;
-  padding: 0;
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
-  justify-content: center;
-}
-.trip-dot::after {
-  content: "";
-  width: 24px;
-  height: 8px;
-  border-radius: 9999px;
-  background: var(--border-strong);
-  transform: scaleX(0.35);
-  transition: transform 260ms var(--ease-spring-pop), background-color 180ms var(--ease-out);
-}
-.trip-dot.is-active::after {
-  background: var(--accent);
-  transform: scaleX(1);
-}
-
-.trip-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-.trip-meta strong { font-weight: 700; color: var(--text); }
-.trip-meta__count {
-  padding: 0 8px;
-  min-height: 22px;
-  display: inline-flex;
-  align-items: center;
-  border-radius: 9999px;
-  background: var(--pastel-butter);
-  color: var(--pastel-butter-ink);
-  font-size: 12px;
-  font-weight: 600;
-}
-.stage-zoom-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 12px;
+  width: min(100%, 480px);
+  padding: 4px;
   border-radius: 9999px;
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);
   box-shadow: var(--bento-shadow);
-  font-size: 12px;
+}
+.scene-tabs__thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 5);
+  border-radius: 9999px;
+  background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
+  pointer-events: none;
+  transition: transform 340ms var(--ease-spring-pop);
+}
+.scene-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 4px 8px;
+  border-radius: 9999px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-body);
-  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
 }
-.stage-zoom-pill:active { transform: scale(0.96); }
-.trip-meta__cap {
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--text-body);
+.scene-tab .ico {
+  width: 16px;
+  height: 16px;
 }
+.scene-tab .ico__svg {
+  width: 15px;
+  height: 15px;
+}
+.scene-tab.is-active {
+  color: var(--accent);
+  font-weight: 700;
+}
+.scene-tab:active { transform: scale(0.96); }
+.scene-tab__label { line-height: 1.2; }
 
 /* ---- 3-Layer Anti-Jitter Transparent Tika + Sun/Moon Halo + Bubble ---- */
 .tika-stage-anchor {
   position: absolute;
-  right: 0;
-  bottom: 0;
+  right: -8px;
+  bottom: 56px;
   z-index: 10;
   display: flex;
   flex-direction: column;
@@ -1029,7 +1021,7 @@
     transform: translate3d(0, -4px, 0) scale(1.015);
   }
   .triptych__arrow:hover { color: var(--accent); border-color: var(--accent); background: var(--bg-elev); }
-  .stage-zoom-pill:hover { border-color: var(--accent); color: var(--accent); background: var(--bg-elev); }
+  .scene-tab:hover { color: var(--accent); }
   .tika-mascot-btn:hover .tika-hover { transform: translate3d(0, -4px, 0) rotate(-1.5deg); }
   .bento-card:hover .bento-card__surface { transform: translate3d(0, -2px, 0); }
   .bento-card:hover .bento-card__surface::after { opacity: 1; }
@@ -1121,7 +1113,6 @@
   .triptych { height: clamp(328px, 42svh, 368px); }
   .phone-card { height: 92%; }
   .triptych__arrow { display: none; }
-  .trip-bar__nav { display: inline-flex; }
   .phone-card[data-slot="center"] {
     transform: translate3d(12%, 0, 0) rotate(0deg) scale(0.96);
   }
@@ -1130,13 +1121,13 @@
     opacity: 0.88;
   }
 
-  .stage-controls {
-    padding-right: 0;
-    align-items: center;
-    text-align: center;
+  .scene-tabs { width: 100%; }
+  .scene-tab {
+    min-height: 32px;
+    padding: 4px;
+    font-size: 12px;
   }
-  .trip-bar { justify-content: center; }
-  .trip-meta { justify-content: center; }
+  .scene-tab .ico { display: none; }
 
   .tika-stage-anchor {
     position: static;

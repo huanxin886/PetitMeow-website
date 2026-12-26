@@ -37,12 +37,9 @@
     const rig = document.querySelector("[data-trip-rig]");
     const cards = Array.from(document.querySelectorAll("[data-trip-card]"));
     const dots = Array.from(document.querySelectorAll("[data-trip-go]"));
-    const titleEl = document.querySelector("[data-trip-title]");
-    const countEl = document.querySelector("[data-trip-count]");
-    const capEl = document.querySelector("[data-trip-caption]");
+    const thumbEl = document.querySelector("[data-trip-thumb]");
     const prevBtns = Array.from(document.querySelectorAll("[data-trip-prev]"));
     const nextBtns = Array.from(document.querySelectorAll("[data-trip-next]"));
-    const zoomBtns = Array.from(document.querySelectorAll("[data-phone-zoom]"));
     if (!stage || !world || !rig || cards.length === 0) return;
 
     const N = cards.length;
@@ -55,16 +52,15 @@
     }));
 
     function updateMeta() {
-      const cur = cards[activeIdx];
-      if (countEl) countEl.textContent = `${activeIdx + 1} / ${N}`;
-      if (titleEl && cur.dataset.title) titleEl.textContent = cur.dataset.title;
-      if (capEl && cur.dataset.caption) capEl.textContent = cur.dataset.caption;
       dots.forEach((d, i) => {
         const on = i === activeIdx;
         d.classList.toggle("is-active", on);
         d.setAttribute("aria-selected", String(on));
         d.tabIndex = on ? 0 : -1;
       });
+      if (thumbEl) {
+        thumbEl.style.transform = `translate3d(${activeIdx * 100}%, 0, 0)`;
+      }
     }
 
     // 防残影瞬移状态：追踪 out <-> stack 跳变卡，双 rAF 后安全清除 .is-instant（零 FSL）
@@ -135,13 +131,6 @@
 
     prevBtns.forEach((b) => b.addEventListener("click", () => goTo(activeIdx - 1)));
     nextBtns.forEach((b) => b.addEventListener("click", () => goTo(activeIdx + 1)));
-    // .stage-zoom-pill 位于 [data-trip-world] 外部的 .stage-controls 内，单独绑定灯箱入口
-    zoomBtns.forEach((b) => {
-      b.addEventListener("click", (e) => {
-        e.stopPropagation();
-        openLightbox(lbItems, activeIdx, b);
-      });
-    });
 
     dots.forEach((dot, i) => {
       dot.addEventListener("click", () => goTo(i));
@@ -335,7 +324,7 @@
       const slot = hitCard.dataset.slot;
       if (slot === "peek") goTo(activeIdx + 1);
       else if (slot === "center") {
-        openLightbox(lbItems, activeIdx, zoomBtns[0] || hitCard);
+        openLightbox(lbItems, activeIdx, hitCard);
       }
     });
 
