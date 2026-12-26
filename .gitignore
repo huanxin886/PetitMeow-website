@@ -10,3 +10,4 @@ Thumbs.db
 
 # Local review, audit & AI handoff docs
 /docs/audit/
+.agents/
