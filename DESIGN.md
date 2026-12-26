@@ -1,36 +1,98 @@
-# PetitMeow（星布喵）官方网站前端设计规范（DESIGN.md · v3 星布谷地可爱治愈大厂版）
+# PetitMeow（星布喵）官方网站前端设计规范（DESIGN.md · v4 C1 森系治愈 × L2 排版）
 
-本规范以 **《星布谷地》（Petit Planet）官方明亮、可爱、治愈的星球慢生活气质** 为核心视觉灵魂，融合 **Zachary Zhang《Frontend Rules That Get AI to Build Clean Interfaces》** 的清爽排版纪律（无盒中盒、4px 栅格、Geist 字体、Reicon 图标、充裕留白、按意图交互）与 **Apple / Google / Grok 大厂级轻盈流畅动效**，展示 **5 张真机实拍 Android 客户端截图** 与 **纯白底粗蜡笔手绘「缇卡」角色插画**。
+本规范定义 PetitMeow（星布喵）官方网站 v4 的视觉系统、排版布局、按需多字体体系、动效纪律与前端工程性能契约，以 **《星布谷地》（Petit Planet）原生森系治愈绘本气质（C1 色盘）** 与 **L2 左文右机双栏 + 12 列非对称 Bento 拼图** 为核心，搭配 **5 张真机实拍脱敏 Android 客户端截图** 与 **透明底 Alpha WebP 粗蜡笔「缇卡」角色插画**，并通过 `scripts/verify.mjs` 的 6 道 Shift-Left 硬门禁长期守卫质量不退化。
 
-## 1. Visual Tone & Color（星布谷地可爱治愈 × 舒适大厂色盘）
+---
 
-- **默认：晴空暖纸浅色（Cozy Starlight Daylight）**：
-  - 主画布：`#FDFBF7`（柔和暖奶油白，不刺眼、自带绘本纸感），次级舒展带：`#F5F3EC` / `#F2F7FF`（极轻柔的晴空淡蓝/奶油分区带），主文字：`#18181B`，次文字：`#646873`，极细边界：`rgba(24, 24, 27, 0.08)`。
-  - 核心强调色：星布天空蓝 `#2F7CF6`（悬停 `#1D68E0`，WCAG AA ≥ 4.5:1），局部用极克制的《星布谷地》治愈粉彩点缀（晴空蓝柔底 `#EAF3FF`、奶油奶黄柔底 `#FFF6DF`、樱花粉柔底 `#FDECF2`）营造官方可爱温度，绝不使用刺眼霓虹或厚重深色阴影。
-  - 纯白底粗蜡笔「缇卡」插画在浅色暖纸底上通过 `mix-blend-mode: multiply` 自然融纸，犹如官方绘本插画。
-- **可选：治愈星夜深色（Cozy Starry Night）**：
-  - 柔深蓝夜空 `#11141E`，次级面 `#181C2A`，主文字 `#F4F5F8`，次文字 `#9CA3B5`，强调色 `#60A5FA`；手绘插画放入柔和暖纸圆角贴纸画框（`#FAF8F3`，圆角 `24px`），点按顶栏切换钮通过 View Transitions 圆心扩散丝滑切换。
+## 1. Visual Tone & Color（C1 午后暖燕麦 × 暖松星夜，数学 WCAG AA ≥ 4.5:1）
 
-## 2. Layout & Clean Hierarchy（居中真机舞台 + 零盒中盒）
+所有核心色盘定义于 `src/styles/fonts-and-tokens.css`，由构建期自动化门禁以标准 WCAG 2.1 sRGB 相对亮度公式逐组验收对比度 `>= 4.5:1`。
 
-- **唯一干净吸顶顶栏（`64px`）**：彻底取消重复浮动胶囊，全站统一一套吸顶顶栏（滚动柔和毛玻璃），包含：圆角粗蜡笔缇卡徽标 + `星布喵 PetitMeow` | `下载引导` | `使用引导` | `使用文档`（安全三角形双栏下拉菜单）| `更新日志` | `/` 搜索 | 实时 **`★ Star`** | `EN/中文` | 明暗切换。
-- **居中可爱旗舰首屏**：
-  - 顶部柔和星芒小点缀 + `星布喵 PetitMeow` 亲切清晰标题 + 一句治愈定位介绍；
-  - **真机实拍 5 屏手机展示舞台**（`app-tasks` / `app-home` / `app-themes` / `app-settings` / `app-diagnostics`，100% 裁净状态栏无隐私信息）：桌面端呈轻巧克制微 3D 三台竖屏手机错落展示（侧翼 `±5deg` 轻斜，点击侧翼/拖拽/圆点平滑切换，点中央手机全屏灯箱放大），旁边大方呈现可爱的粗蜡笔「缇卡」（`tika-hero.webp`，零遮挡手机与按钮）；
-  - 居中温暖大厂主下载按钮（纯净星布蓝圆润胶囊/大圆角，极轻悬停上浮扫光 + `scale(0.97)` 按压回弹）+ `下载引导与选包` + `3 分钟使用引导`；
-  - 居中 4 键圆润胶囊 Dock：`使用文档` · **`GitHub · ★ <实时 Star>`** · `问题反馈` · `友情链接`（不含「主题与风格」按钮）；
-  - 底部温柔一行：`AGPL-3.0 开源免费 · 向下滑动探索星布喵 ↓`（不含日切倒计时、首页零 `RSA-4096` 指纹长串）。
-- **无盒中盒与 1.5× 留白**：下屏所有章节通过左对齐、柔和粉彩区块背景带和 `96px–120px` 舒展留白分层，杜绝边框卡片里套边框子卡片。
+### 1.1 默认浅色：午后暖燕麦（Cozy Oat & Moss Daylight，`data-theme="light"`）
 
-## 3. Type, 4px Grid & Reicon
+| Token | 色值 | 角色与对比度说明 |
+| --- | --- | --- |
+| `--bg` | `#FDFBF5` | 主画布（午后暖燕麦绘本纸底） |
+| `--bg-subtle` / `--bg-sky` / `--bg-tray` | `#F5F0E4` / `#EEF4E9` / `#F3EDE0` | 轻柔区块分区带与点阵画板底色 |
+| `--bg-elev` / `--bg-hover` | `#FFFFFF` / `#ECE5D6` | 浮层卡片与悬停底色 |
+| `--text` / `--text-body` / `--text-muted` | `#2D2620` / `#4B4138` / `#6A5E53` | 标题（14.40:1）、正文（9.61:1）、辅助说明（6.08:1 on `--bg`，5.53:1 on `--bg-subtle`） |
+| `--accent` / `--accent-hover` / `--accent-soft` | `#3B6B35` / `#2E5629` / `#EBF4E4` | 苔藓牛油果绿主强调（6.08:1 on `--bg`），搭配 `--accent-on: #FFFFFF`（6.29:1） |
+| `--mirror-bg` / `--mirror-on` | `linear-gradient(135deg, #9F5B09 0%, #8C4A05 100%)` / `#FFFFFF` | Mirror酱高速镜像琥珀渐变（起止色对比度 5.28:1 / 6.78:1） |
+| `--pastel-sky` + `--pastel-sky-ink` | `#EBF4E4` + `#2B5226` | 森林浅绿粉彩胶囊与图标底（7.95:1） |
+| `--pastel-butter` + `--pastel-butter-ink` | `#FCF1D5` + `#7F4E00` | 奶油蜂蜜粉彩胶囊与图标底（6.24:1） |
+| `--pastel-blush` + `--pastel-blush-ink` | `#FDEEF3` + `#A02E59` | 樱花草莓粉彩胶囊与图标底（6.17:1） |
 
-- 全局自托管 **Geist** + **Geist Mono**（数字 `tabular-nums`）+ 圆润无衬线中文回退；所有间距与尺寸为 `4px` 整数倍；全站图标采用 **Reicon**（`24×24` 透明框、`18px` 图形、`1.5px` 描边）；柔和圆角 `12px / 16px / 24px / 32px / 999px`。
+### 1.2 可选深色：暖松星夜（Warm Pine Starry Night，`data-theme="dark"`）
 
-## 4. Tangible & Lightweight Motion（明显可见的丝滑滚屏展开 + 轻量物理手感）
+| Token | 色值 | 角色与对比度说明 |
+| --- | --- | --- |
+| `--bg` / `--bg-subtle` / `--bg-elev` | `#151814` / `#1B2019` / `#222920` | 暖松星夜深绿灰主画布与层次面 |
+| `--text` / `--text-body` / `--text-muted` | `#F5F2EA` / `#D2CEC3` / `#A4A196` | 标题（16.01:1）、正文（11.39:1）、次文字（6.92:1 on `--bg`，5.77:1 on `--bg-elev`） |
+| `--accent` / `--accent-hover` / `--accent-on` | `#8CC67A` / `#A3D693` / `#121A10` | 鼠尾草柔绿主强调（8.93:1 on `--bg`；按钮字 8.87:1） |
+| `--mirror-bg` / `--mirror-on` | `linear-gradient(135deg, #ECC059 0%, #D9A234 100%)` / `#181308` | 暖金镜像按钮（起止色对比度 10.79:1 / 8.07:1） |
 
-- **清晰可见的滚屏逐层展开**：所有下屏区块与子元素采用 `[data-reveal]` + `[data-reveal-stagger]`（`opacity: 0; transform: translate3d(0, 32px, 0) scale(0.98)` → `opacity: 1; transform: none`，`540ms cubic-bezier(0.22, 1, 0.36, 1)`，子项 `70ms` 错落递增，`IntersectionObserver` `threshold: 0.12`, `rootMargin: "0px 0px -48px 0px"`），下滚时肉眼明显看到每个章节优雅舒展浮现；点击锚点与 `prefers-reduced-motion` 时即时呈现绝不空白。
-- **轻巧零负担**：零全屏 Canvas、零重型大光球、零常驻空转 rAF；仅保留 View Transitions 换肤、硬件加速滑动胶囊 Tab、柔和手绘角色微浮（`CSS keyframes` 低成本）、按压回弹与高清灯箱。
+- **透明底「缇卡」插画适配**：4 张粗蜡笔手绘「缇卡」角色插画均输出为透明底 Alpha WebP（`tika-{hero,download,guide,mascot}.webp`）；浅色画布自然落纸，深色模式通过柔和暖白描边贴纸轮廓呈现，避免生硬白块。
+- **防闪烁换肤**：首帧内联脚本读取 `localStorage("pm_theme")` 设定 `data-theme`，默认固定为 `light`；切换按钮配合 View Transitions API 圆心扩散与动态 `<meta name="theme-color">`（`#FDFBF5` / `#151814`）。
 
-## 5. Multi-Viewport Acceptance
+---
 
-- 严格验收 `1440×900`、`1280×800`、`768×1024`、`390×844` 亮/暗双主题零横向溢出（`scrollWidth <= innerWidth`）、0 报错、0 破图、0 顶栏重叠、0 快捷键渗字。
+## 2. Layout Architecture（唯一 64px 顶栏 × L2 左文右机 × 12 列 Bento）
+
+- **唯一 64px 吸顶顶栏（零重复浮动导航）**：
+  - 首屏零 `backdrop-filter` 合成开销，滚动后启用柔和毛玻璃与底边分隔线；
+  - 集成 1.7 KiB `icon-64.webp` 品牌徽标、`下载引导` / `使用引导` / `使用文档`（安全三角形双栏下拉菜单）/ `更新日志`、**`Aa` 5 档字体切换**、`/` 全站搜索、实时 **`★ Star`**、`EN/中文`、明暗换肤与移动抽屉。
+- **L2 黄金 55:45 左文右机首屏（`.hero-l2`）**：
+  - **左栏（叙事与转化）**：版本徽章、`星布喵 PetitMeow` 标题与定位承诺、**Split Download Pill**（左侧主钮直下 `arm64-v8a`，右侧下拉菜单一键选择 `arm64-v8a` / `x86_64` / `universal` 与三架构指南）+ `3 分钟快速上手`、轻辅助行（Mirror酱 / 一键复制 QQ 群号 / AGPL-3.0 免费承诺）以及 **4 项统一量词 KPI**（任务数 / 一键预设数 / 双精度视觉模型组数 / 本地 MCP 工具数，均由上游单源派生）。
+  - **右栏（真机舞台 + 互动缇卡）**：暖燕麦点阵画板承托 **5 张脱敏实拍竖屏截图**（默认首屏展示画面最饱满的 `app-home.webp`，零假状态栏、支持点击侧翼/拖拽/圆点切屏及全屏高清灯箱放大）；透明底「缇卡」立于舞台右下角，点击角色或气泡循环切换鼓励短句并触发轻弹反馈。
+- **12 列非对称治愈 Bento 拼图（`#features`）**：
+  - 桌面端以 12 列网格按 `7 + 5` / `5 + 7` 非对称排布 4 大核心卖点卡（5 场景自动钓鱼 + 迷你手机实拍、日常一条龙与离线工作台 + 缇卡插画、白线砍树赶海与全岛建图、三后端 + 5 端 Bot 远控 + 本地 MCP）；
+  - 下接 `#capabilities` **8 大分组完整任务守恒卡**（每组标记 `data-group-task-count`，全组求和严格等于上游 `interface.json` 任务总数）、四层架构条、三后端对照表、实时同步预设浏览器、安全护栏与精简贡献者头像墙（首页展示前 24 位，完整名单直达 `/docs/contributors/`）。
+
+---
+
+## 3. 5 档零浪费按需多字体体系 & SIL OFL 1.1 开源署名
+
+所有字体完全自托管于 `dist/assets/fonts/`，**未选中的字体 0 字节请求**：首帧脚本仅注入当前激活的 1 套内容哈希字体样式表 `font-<preset>.<8hex>.css`；中文显示字体按站点实际字频做 **2 层 `unicode-range` 切片（`core` 首屏高频字 + `ext` 长文扩展字）**，代码与等宽数字采用精简 **Geist Mono Latin（400/600）**，彻底移除所有未命中的 `latin-ext` 文件。
+
+| 档位 ID | 中文名称 | 字体组合 | 交付文件与特点 |
+| --- | --- | --- | --- |
+| `kuaile`（默认） | 元气甜圆 | ZCOOL KuaiLe（标题中文）+ Fredoka（标题拉丁）+ Nunito（正文拉丁） | `font-kuaile.<hash>.css` · 软萌治愈绘本招牌感 |
+| `marker` | 星布漫圆 | LXGW Marker Gothic（中文字形）+ Nunito（拉丁） | `font-marker.<hash>.css` · 绘本圆润清晰易读 |
+| `wenkai` | 温润手账 | LXGW WenKai（中文字形）+ Nunito（拉丁） | `font-wenkai.<hash>.css` · 温柔手账楷韵 |
+| `modern` | 极净大厂 | 精简 Geist Latin（400/600/700）+ 系统无衬线中文 | `font-modern.<hash>.css` · 现代几何高可读 |
+| `system` | 极速原生 | 纯 OS 原生字体栈（`system-ui` / PingFang SC / Microsoft YaHei） | **0 KB** 字体网络下载 |
+
+### SIL Open Font License 1.1 开源字体署名
+
+本站自托管子集化的全部第三方字体均遵循 **SIL Open Font License 1.1 (OFL-1.1)**：
+
+- **ZCOOL KuaiLe（站酷快乐体）** — Copyright ZCOOL / Hu XiaoBo Studio (via Google Fonts), SIL OFL 1.1
+- **Fredoka** — Copyright Milena Brandao (via Google Fonts), SIL OFL 1.1
+- **LXGW Marker Gothic（霞鹜漫黑）** — Copyright LXGW (落霞孤鹜), SIL OFL 1.1
+- **LXGW WenKai（霞鹜文楷）** — Copyright LXGW (落霞孤鹜), SIL OFL 1.1
+- **Nunito** — Copyright Vernon Adams, Cyreal & Jacques Le Bailly (via Google Fonts), SIL OFL 1.1
+- **Geist & Geist Mono** — Copyright Vercel Inc. (via `@fontsource/geist` & `@fontsource/geist-mono`), SIL OFL 1.1
+
+---
+
+## 4. 4px 栅格、外置描边 SVG Sprite、按路由分包与边缘加速
+
+- **严格 4px 间距网格**：全站 `margin*`、`padding*`、`gap`、`row-gap`、`column-gap` 像素值必须为 `4` 的整数倍（由门禁 4 对全部压缩产物 `dist/assets/*.css` 强制校验）。
+- **外置描边 SVG Sprite**：`src/data/icons.mjs` 统一以 `24×24` viewBox、`1.5px` 圆头圆角描边几何路径构建单一外部内容哈希文件 `/assets/icons.<8hex>.svg`（体积预算 `<= 16 KiB`，gzip 约 2.5 KiB），HTML 中零内联 `<svg class="sr-sprite">`，全站跨页共享 1 年 `immutable` 缓存。
+- **按路由 CSS 分包 + 内容哈希**：
+  - 公共基础包：`/assets/base.<hash>.css`（`fonts-and-tokens.css` + `chrome.css`）
+  - 路由专属包：`/assets/home.<hash>.css`、`/assets/download.<hash>.css`、`/assets/guide.<hash>.css`、`/assets/docs.<hash>.css`（各子页不加载首页专用的 `hero-and-preview.css`，文档页不加载首页/下载页组件样式）
+  - 公共交互脚本：`/assets/app.<hash>.js`（`core-ui.js` + `stage-and-data.js` + `release-sync.js`）
+- **LCP 与零布局抖动动效纪律**：
+  - 首屏关键图 `app-home.webp` 与 `tika-hero.webp` 在 `<head>` 声明 `rel="preload"` 且严禁 `loading="lazy"`；隐藏灯箱 `data-lb-img` 零静态 `src=` 防首页偷跑；
+  - 滑动胶囊指示条与核对清单进度条仅用 GPU `transform`（`translate3d` / `scaleX`）驱动，零 `width`/`height` 布局抖动、零 `box-shadow` 动画；滚屏揭示 `[data-reveal]` 带 IntersectionObserver + 轻量 scroll 兜底与 `prefers-reduced-motion` / `beforeprint` 即时展开，杜绝长截屏留白。
+- **Cloudflare 静态绕过与分级缓存**：
+  - `worker.config.json` 配置 `assets.runWorkerFirst: ["/*", "!/assets/*"]`，所有 `/assets/*` 静态文件直接由 Cloudflare 边缘 CDN 返回，绕开 Worker 计费与冷启动；
+  - `_headers` 与 `src/worker.mjs` 对 `/assets/fonts/*`、`/assets/*.css`、`/assets/*.js`、`/assets/icons.*.svg` 下发 `Cache-Control: public, max-age=31536000, immutable`；`/sync-state.json` 强制 `no-store`；`/api/github-live.json` 下发 `public, max-age=300, stale-while-revalidate=3600` 并配合前端 5 分钟 `sessionStorage` 缓存。
+
+---
+
+## 5. Multi-Viewport & Shift-Left Acceptance
+
+- **视口验收矩阵**：`1440×900`（亮/暗双主题及全页长截屏）、`1280×800`、`768×1024`、`390×844`（亮/暗双主题）以及 `/download/`、`/guide/`、`/docs/`、`/en/`，要求零横向溢出（`scrollWidth <= clientWidth`）、0 console/page error、0 破图、0 `/` 快捷键渗字、5 档字体与互动气泡实测可用。
+- **6 道 Shift-Left 自动化门禁（`npm test`）**：外置 Sprite 与符号完整性、HTML 体积与强缓存预算、逐路由零未定义/错配样式类、全量 4px 网格与任务总数守恒、LCP 零 lazy 与灯箱零偷跑、C1 亮/暗数学 WCAG AA 对比度门禁。

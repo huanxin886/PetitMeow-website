@@ -1,14 +1,17 @@
 /**
- * PetitMeow 官网全量自动化验收脚本（npm test · v3）。
+ * PetitMeow 官网全量自动化验收与 Shift-Left 质量门禁脚本（npm test · v4）。
  * 覆盖：
- * 1. 静态资产完整性（4 张蜡笔角色插画 + 5 张真机实拍 Android 截图 + App 图标 + 16 个自托管 Geist 字体）；
- * 2. 全站 HTML 0 死链、0 失效 #anchor、0 原始 GFM Alert、0 缺失 Reicon 符号、0 &amp; 锚点漏洞、0 空白复制钮；
- * 3. 首页专项红线：默认浅色主题 (data-theme="light")、无 .float-nav、无 日切 / 主题与风格、无 RSA-4096 / 38:87:D9:63、全部 5 张真机图引用完整；
- * 4. Markdown XSS、锚点防碰撞（Intro/Intro/Intro-1）、越界码点与 // / 反斜杠拦截单测；
- * 5. Release 选版、SHA256SUMS 解析与构建期 XSS 转义单测；
- * 6. dist/styles.css 4px 间距网格严格审计；
- * 7. search-zh/en.json、release.json、sitemap.xml、robots.txt 与 deploy.yml（含 environment: production）安全语法审计；
- * 8. Cloudflare Build Output v1 与 Worker（www 301、/api/github-live.json、独立降级 null 语义、分级缓存头）单测。
+ * 1. 新版高性能静态资产完整性（4 张透明底缇卡 WebP、5 张真机实拍截图、多尺寸轻量图标预算、
+ *    9 个自托管 OFL 字体子集 + 精简 Geist Latin 零 latin-ext + 4 套按需字体 CSS）；
+ * 2. 门禁 1：外置描边 SVG Sprite（/assets/icons.<8hex>.svg <= 16 KiB、0 内联 sr-sprite、0 悬空 #icon-*、符号 100% 存在）；
+ * 3. 全站 HTML 0 死链、0 失效 #anchor、0 原始 GFM Alert、0 &amp; 锚点漏洞、0 空白复制钮；
+ * 4. 门禁 2：首页中英文 raw HTML 体积预算（<= 95 KiB）与 dist/_headers 强缓存 / no-store 校验；
+ * 5. 门禁 3：内置路由页按实际加载 CSS 集合校验零未定义/错配样式类（精准拦截模板错写或分包遗漏）；
+ * 6. 门禁 4：dist/assets/*.css 全量 4px 间距网格严格审计（兼容压缩无尾分号）、首页任务总数守恒、src/templates 零硬编码 v0.3.11；
+ * 7. 门禁 5：首屏 LCP（app-home.webp / tika-hero.webp）零 lazy + head preload、灯箱 data-lb-img 零静态 src 偷跑；
+ * 8. 门禁 6：C1 Light / Dark 颜色 token 数学 WCAG AA（>= 4.5:1）对比度硬门禁；
+ * 9. 首页专项红线、下载页 3-ABI 完整引导、Markdown XSS / 锚点防碰撞、Release 选版与 XSS 转义、
+ *    单源同步防残留、deploy.yml 安全语法、Cloudflare Build Output v1（runWorkerFirst）与 Worker 单测。
  */
 
 import assert from "node:assert/strict";
@@ -18,13 +21,56 @@ import { fileURLToPath } from "node:url";
 import { ART_ASSETS, DOC_CATALOG, SCREEN_ASSETS } from "../src/data/site-data.mjs";
 import { compileMarkdown } from "./lib/markdown.mjs";
 import { normalizeReleases, parseSha256SumsForFile } from "./lib/releases.mjs";
-import { resolveUpstreamSourceDir } from "./lib/upstream-meta.mjs";
+import { loadUpstreamMeta, resolveUpstreamSourceDir } from "./lib/upstream-meta.mjs";
 import { renderHomePage } from "../src/templates/home.mjs";
 import workerModule from "../src/worker.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
 const DIST = path.join(ROOT, "dist");
+
+const KIB = 1024;
+const REQUIRED_CUSTOM_OFL_FONTS = [
+  "fredoka-600.woff2",
+  "nunito-500.woff2",
+  "nunito-700.woff2",
+  "zcool-kuaile-core.woff2",
+  "zcool-kuaile-ext.woff2",
+  "lxgw-marker-core.woff2",
+  "lxgw-marker-ext.woff2",
+  "lxgw-wenkai-core.woff2",
+  "lxgw-wenkai-ext.woff2",
+];
+const REQUIRED_GEIST_LATIN_FONTS = [
+  "geist-latin-400-normal.woff2",
+  "geist-latin-600-normal.woff2",
+  "geist-latin-700-normal.woff2",
+  "geist-mono-latin-400-normal.woff2",
+  "geist-mono-latin-600-normal.woff2",
+];
+const REQUIRED_FONT_CSS_PRESETS = ["kuaile", "marker", "wenkai", "modern"];
+
+// 门禁 3 极简白名单：仅放行纯 JS 钩子、状态前缀、路由体标记、代码语言标记与少量纯布局容器/默认变体类
+const ALLOWED_CLASS_PREFIXES = ["is-", "js-", "page-", "language-"];
+const ALLOWED_UNSTYLED_CLASSES = new Set([
+  "tnum",
+  "copy-label",
+  "font-trigger__label",
+  "star-pill__count",
+  "theme-btn",
+  "footer-brand",
+  "footer-col",
+  "hero-l2__copy",
+  "page-hero__copy",
+  "release-band",
+  "release-row__actions",
+  "wizard",
+  "wizard-body",
+  "docs-toc__inner",
+  "toc-item",
+  "toc-item--h2",
+  "callout--note",
+]);
 
 const failures = [];
 let passedChecks = 0;
@@ -47,13 +93,18 @@ async function checkAsync(label, fn) {
   }
 }
 
-async function fileExistsNonEmpty(p) {
+async function fileStat(p) {
   try {
     const info = await stat(p);
-    return info.isFile() && info.size > 0;
+    return info.isFile() ? info : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+async function fileExistsNonEmpty(p) {
+  const info = await fileStat(p);
+  return Boolean(info && info.size > 0);
 }
 
 async function walkHtmlFiles(dir) {
@@ -75,8 +126,172 @@ function resolveDistTarget(urlPath) {
   return path.join(DIST, rel);
 }
 
+/**
+ * 解析 Cloudflare `_headers` 文件为路由规则映射表（路径 -> 响应头行数组）。
+ */
+function parseHeadersFile(text) {
+  const rules = new Map();
+  let currentPath = null;
+  for (const rawLine of text.replace(/\r\n/g, "\n").split("\n")) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    if (/^\s+/.test(rawLine)) {
+      if (currentPath) rules.get(currentPath).push(trimmed);
+    } else {
+      currentPath = trimmed;
+      if (!rules.has(currentPath)) rules.set(currentPath, []);
+    }
+  }
+  return rules;
+}
+
+/**
+ * 括号感知 CSS 选择器类名提取器：
+ * 仅从规则选择器区间提取 `.class-name`，彻底排除注释、字符串、url()、声明体与 @keyframes 帧名。
+ */
+function extractCssSelectorClasses(cssText) {
+  const noComments = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  const noStrings = noComments.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)]*\)/g,
+    " ",
+  );
+  const classes = new Set();
+  const stack = [];
+  let buf = "";
+
+  for (let i = 0; i < noStrings.length; i++) {
+    const ch = noStrings[i];
+    if (ch === "{") {
+      const sel = buf.trim();
+      buf = "";
+      if (sel.startsWith("@")) {
+        if (/^@(?:-webkit-)?keyframes\b/i.test(sel)) {
+          stack.push("keyframes");
+        } else if (/^@(?:font-face|page)\b/i.test(sel)) {
+          stack.push("decl");
+        } else {
+          stack.push("at");
+        }
+      } else {
+        const parent = stack[stack.length - 1];
+        stack.push("decl");
+        if (parent !== "keyframes" && parent !== "decl") {
+          for (const m of sel.matchAll(/\.([a-zA-Z_-][a-zA-Z0-9_-]*)/g)) {
+            classes.add(m[1]);
+          }
+        }
+      }
+    } else if (ch === "}") {
+      buf = "";
+      stack.pop();
+    } else if (ch === ";") {
+      const parent = stack[stack.length - 1];
+      if (!parent || parent === "decl" || buf.trim().startsWith("@")) {
+        buf = "";
+      } else {
+        buf += ch;
+      }
+    } else {
+      buf += ch;
+    }
+  }
+  return classes;
+}
+
+/**
+ * 提取 HTML 中实际标签上的全部 class 名称（忽略 script / style 文本）。
+ */
+function extractHtmlClasses(html) {
+  const stripped = html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<style\b[\s\S]*?<\/style>/gi, "");
+  const classes = new Set();
+  for (const tagMatch of stripped.matchAll(/<[a-z][a-z0-9-]*\b[^>]*>/gi)) {
+    const clsMatch = tagMatch[0].match(/\bclass="([^"]+)"/i);
+    if (!clsMatch) continue;
+    for (const token of clsMatch[1].split(/\s+/)) {
+      if (token) classes.add(token);
+    }
+  }
+  return classes;
+}
+
+/**
+ * 提取页面 `<link rel="stylesheet">` 实际加载的站内路由 CSS（排除 noscript 与 fonts/@font-face CSS）。
+ */
+function extractLoadedRouteStylesheets(html) {
+  const stripped = html
+    .replace(/<script\b[\s\S]*?<\/script>/gi, "")
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, "");
+  const hrefs = [];
+  for (const linkMatch of stripped.matchAll(/<link\b[^>]*>/gi)) {
+    const tag = linkMatch[0];
+    if (!/\brel=["']stylesheet["']/i.test(tag)) continue;
+    const hrefMatch = tag.match(/\bhref=["']([^"']+)["']/i);
+    if (!hrefMatch) continue;
+    const href = hrefMatch[1];
+    if (href.startsWith("/assets/") && !href.startsWith("/assets/fonts/") && href.endsWith(".css")) {
+      hrefs.push(href);
+    }
+  }
+  return hrefs;
+}
+
+function isAllowedUnstyledClass(cls) {
+  if (ALLOWED_UNSTYLED_CLASSES.has(cls)) return true;
+  return ALLOWED_CLASS_PREFIXES.some((prefix) => cls.startsWith(prefix));
+}
+
+/**
+ * 标准 WCAG 2.1 sRGB 相对亮度与对比度计算。
+ */
+function parseHexRgb(hex) {
+  const raw = String(hex ?? "").trim();
+  const m = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  assert.ok(m, `Invalid hex color token: "${raw}"`);
+  const body =
+    m[1].length === 3
+      ? m[1]
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : m[1];
+  return [
+    parseInt(body.slice(0, 2), 16),
+    parseInt(body.slice(2, 4), 16),
+    parseInt(body.slice(4, 6), 16),
+  ];
+}
+
+function relativeLuminance(hex) {
+  const [r, g, b] = parseHexRgb(hex).map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(fgHex, bgHex) {
+  const l1 = relativeLuminance(fgHex);
+  const l2 = relativeLuminance(bgHex);
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+function parseCssCustomProperties(blockText) {
+  const vars = Object.create(null);
+  const cleaned = blockText.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const m of cleaned.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;{}]+)(?=[;}])/gi)) {
+    vars[m[1]] = m[2].trim();
+  }
+  return vars;
+}
+
+function extractGradientHexStops(value) {
+  return [...String(value ?? "").matchAll(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map((m) => m[0]);
+}
+
 async function run() {
-  // 1. 静态插画（4 张）、真机截图（5 张）、App 图标与 Geist 字体校验
+  // 1. 静态插画（4 张）、真机截图（5 张）、多尺寸超轻量品牌图标与自托管多字体校验
   for (const art of ART_ASSETS) {
     await checkAsync(`Art asset exists: ${art}`, async () => {
       assert.equal(await fileExistsNonEmpty(path.join(DIST, "assets", "art", art)), true);
@@ -89,18 +304,118 @@ async function run() {
     });
   }
 
-  await checkAsync("App icon exists", async () => {
-    assert.equal(await fileExistsNonEmpty(path.join(DIST, "assets", "icon.png")), true);
-  });
+  await checkAsync("Optimized multi-size brand icons & strict byte budgets", async () => {
+    const icon64 = await fileStat(path.join(DIST, "assets", "icon-64.webp"));
+    const fav32 = await fileStat(path.join(DIST, "assets", "favicon-32.png"));
+    const apple180 = await fileStat(path.join(DIST, "assets", "apple-touch-icon.png"));
+    const iconPng = await fileStat(path.join(DIST, "assets", "icon.png"));
 
-  await checkAsync("Self-hosted Geist & Geist Mono fonts (16 woff2)", async () => {
-    const files = (await readdir(path.join(DIST, "assets", "fonts"))).filter((f) =>
-      f.endsWith(".woff2"),
+    assert.ok(icon64 && icon64.size > 0, "dist/assets/icon-64.webp must exist");
+    assert.ok(
+      icon64.size <= 6 * KIB,
+      `icon-64.webp exceeds 6 KiB budget: ${icon64.size} bytes`,
     );
-    assert.equal(files.length, 16, `Expected 16 woff2 files, got ${files.length}`);
+
+    assert.ok(fav32 && fav32.size > 0, "dist/assets/favicon-32.png must exist");
+    assert.ok(
+      fav32.size <= 6 * KIB,
+      `favicon-32.png exceeds 6 KiB budget: ${fav32.size} bytes`,
+    );
+
+    assert.ok(apple180 && apple180.size > 0, "dist/assets/apple-touch-icon.png must exist");
+
+    assert.ok(iconPng && iconPng.size > 0, "dist/assets/icon.png must exist");
+    assert.ok(
+      iconPng.size <= 16 * KIB,
+      `icon.png exceeds 16 KiB budget: ${iconPng.size} bytes`,
+    );
   });
 
-  // 2. 全站 HTML 扫描
+  await checkAsync("Self-hosted multi-fonts (9 OFL subsets + trimmed Geist latin, 0 latin-ext, 4 font CSS)", async () => {
+    const fontsDir = path.join(DIST, "assets", "fonts");
+    const entries = await readdir(fontsDir);
+    const woffFiles = entries.filter((f) => f.endsWith(".woff2"));
+    const fontCssFiles = entries.filter((f) => /^font-[a-z]+\.[a-f0-9]{8}\.css$/i.test(f));
+
+    for (const req of REQUIRED_CUSTOM_OFL_FONTS) {
+      assert.ok(woffFiles.includes(req), `Missing custom OFL font subset: ${req}`);
+      assert.equal(await fileExistsNonEmpty(path.join(fontsDir, req)), true, `Empty font: ${req}`);
+    }
+    for (const req of REQUIRED_GEIST_LATIN_FONTS) {
+      assert.ok(woffFiles.includes(req), `Missing trimmed Geist latin font: ${req}`);
+      assert.equal(await fileExistsNonEmpty(path.join(fontsDir, req)), true, `Empty font: ${req}`);
+    }
+
+    const latinExtFiles = entries.filter((f) => f.includes("latin-ext"));
+    assert.deepEqual(
+      latinExtFiles,
+      [],
+      `Forbidden latin-ext font files in dist/assets/fonts: ${latinExtFiles.join(", ")}`,
+    );
+
+    for (const preset of REQUIRED_FONT_CSS_PRESETS) {
+      const matches = fontCssFiles.filter((f) =>
+        new RegExp(`^font-${preset}\\.[a-f0-9]{8}\\.css$`).test(f),
+      );
+      assert.equal(
+        matches.length,
+        1,
+        `Expected exactly 1 on-demand font CSS for "${preset}", got: ${matches.join(", ")}`,
+      );
+      const cssContent = await readFile(path.join(fontsDir, matches[0]), "utf8");
+      assert.ok(cssContent.length > 0, `Empty font CSS: ${matches[0]}`);
+      for (const m of cssContent.matchAll(/url\(["']?(\/assets\/fonts\/[^"')]+)["']?\)/g)) {
+        assert.equal(
+          await fileExistsNonEmpty(resolveDistTarget(m[1])),
+          true,
+          `${matches[0]} references missing font asset: ${m[1]}`,
+        );
+      }
+    }
+
+    // 同时核对 base.*.css 内联 @font-face（如 Geist Mono）引用的字体文件全部存在
+    const assetEntries = await readdir(path.join(DIST, "assets"));
+    const baseCssName = assetEntries.find((f) => /^base\.[a-f0-9]{8}\.css$/.test(f));
+    assert.ok(baseCssName, "Missing hashed dist/assets/base.<8hex>.css");
+    const baseCssContent = await readFile(path.join(DIST, "assets", baseCssName), "utf8");
+    for (const m of baseCssContent.matchAll(/url\(["']?(\/assets\/fonts\/[^"')]+)["']?\)/g)) {
+      assert.equal(
+        await fileExistsNonEmpty(resolveDistTarget(m[1])),
+        true,
+        `${baseCssName} references missing font asset: ${m[1]}`,
+      );
+    }
+  });
+
+  // 2. 门禁 1：外置描边 SVG Sprite & 符号完整性校验
+  let spriteFileName = "";
+  let spritePublicUrl = "";
+  let spriteSymbols = new Set();
+
+  await checkAsync("Gate 1: External stroked SVG sprite exists & <= 16 KiB", async () => {
+    const assetEntries = await readdir(path.join(DIST, "assets"));
+    const spriteFiles = assetEntries.filter((f) => /^icons\.[a-f0-9]{8}\.svg$/.test(f));
+    assert.equal(
+      spriteFiles.length,
+      1,
+      `Expected exactly 1 external sprite /assets/icons.<8hex>.svg, got: ${spriteFiles.join(", ")}`,
+    );
+    spriteFileName = spriteFiles[0];
+    spritePublicUrl = `/assets/${spriteFileName}`;
+    const spritePath = path.join(DIST, "assets", spriteFileName);
+    const info = await fileStat(spritePath);
+    assert.ok(info && info.size > 0, `${spritePublicUrl} must be non-empty`);
+    assert.ok(
+      info.size <= 16 * KIB,
+      `${spritePublicUrl} exceeds 16 KiB budget: ${info.size} bytes`,
+    );
+
+    const svgContent = await readFile(spritePath, "utf8");
+    spriteSymbols = new Set([...svgContent.matchAll(/<symbol\s+id="([^"]+)"/g)].map((m) => m[1]));
+    assert.ok(spriteSymbols.size >= 40, `Sprite contains too few symbols: ${spriteSymbols.size}`);
+  });
+
+  // 3. 全站 HTML 扫描（链接、锚点、Alert、外置 Sprite 引用、灯箱零偷跑、复制钮）
   const htmlFiles = await walkHtmlFiles(DIST);
   const expectedMinPages = 8 + DOC_CATALOG.length * 2 + 1;
   check(`HTML page count >= ${expectedMinPages}`, () => {
@@ -111,18 +426,20 @@ async function run() {
   for (const file of htmlFiles) {
     const content = await readFile(file, "utf8");
     const ids = new Set([...content.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-    const symbols = new Set([...content.matchAll(/<symbol\s+id="([^"]+)"/g)].map((m) => m[1]));
-    pageMap.set(file, { content, ids, symbols });
+    pageMap.set(file, { content, ids });
   }
 
   const brokenLinks = [];
   const brokenAnchors = [];
   const rawAlerts = [];
   const badIds = [];
+  const inlineSprites = [];
+  const bareIconUses = [];
   const missingSymbols = [];
   const emptyCopyBtns = [];
+  const lightboxStaticSrcs = [];
 
-  for (const [file, { content, ids, symbols }] of pageMap.entries()) {
+  for (const [file, { content, ids }] of pageMap.entries()) {
     const relFile = path.relative(DIST, file);
 
     const alertMatches = content.match(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/g);
@@ -132,8 +449,43 @@ async function run() {
       if (id.includes("&amp;") || /(^|-)amp(-|$)/.test(id)) badIds.push(`${relFile}#${id}`);
     }
 
-    for (const m of content.matchAll(/<use\s+href="#([^"]+)"/g)) {
-      if (!symbols.has(m[1])) missingSymbols.push(`${relFile}: missing #${m[1]}`);
+    // 门禁 1：严禁任何页面残存内联 <svg class="sr-sprite">
+    if (/<svg\b[^>]*class="[^"]*\bsr-sprite\b/i.test(content)) {
+      inlineSprites.push(relFile);
+    }
+
+    // 门禁 1：校验全部 <use href="..."> 指向当前外置 Sprite 且符号存在，严禁悬空裸 #icon-...
+    for (const m of content.matchAll(/<use\b[^>]*\bhref="([^"]+)"/g)) {
+      const href = m[1];
+      if (href.startsWith("#icon-")) {
+        bareIconUses.push(`${relFile}: bare ${href}`);
+        continue;
+      }
+      const extMatch = href.match(/^(\/assets\/icons\.[a-f0-9]{8}\.svg)#(icon-[a-z0-9-]+)$/);
+      if (!extMatch) {
+        missingSymbols.push(`${relFile}: invalid sprite ref "${href}"`);
+        continue;
+      }
+      const [, refUrl, symId] = extMatch;
+      if (spritePublicUrl && refUrl !== spritePublicUrl) {
+        missingSymbols.push(`${relFile}: stale sprite URL "${refUrl}" (expected "${spritePublicUrl}")`);
+      } else if (!spriteSymbols.has(symId)) {
+        missingSymbols.push(`${relFile}: missing symbol "${symId}" in ${spritePublicUrl}`);
+      }
+    }
+
+    // 门禁 5（部分）：灯箱 #screen-lightbox 内 data-lb-img 不得含静态 src=
+    if (content.includes('id="screen-lightbox"')) {
+      const lbImgTags = [...content.matchAll(/<img\b[^>]*\bdata-lb-img\b[^>]*>/gi)];
+      if (lbImgTags.length === 0) {
+        lightboxStaticSrcs.push(`${relFile}: missing data-lb-img inside #screen-lightbox`);
+      } else {
+        for (const tagMatch of lbImgTags) {
+          if (/\bsrc\s*=/i.test(tagMatch[0])) {
+            lightboxStaticSrcs.push(`${relFile}: data-lb-img must not have static src attribute`);
+          }
+        }
+      }
     }
 
     for (const m of content.matchAll(
@@ -188,16 +540,127 @@ async function run() {
   check("Zero broken #anchors", () => assert.deepEqual(brokenAnchors, []));
   check("Zero unrendered GFM alerts", () => assert.deepEqual(rawAlerts, []));
   check("Zero &amp; anchor slug bugs", () => assert.deepEqual(badIds, []));
-  check("All Reicon sprite <use> symbols exist", () => assert.deepEqual(missingSymbols, []));
+  check("Gate 1: Zero inline <svg class=\"sr-sprite\"> across site", () =>
+    assert.deepEqual(inlineSprites, []),
+  );
+  check("Gate 1: Zero dangling bare #icon-* references", () =>
+    assert.deepEqual(bareIconUses, []),
+  );
+  check("Gate 1: All external SVG sprite <use> symbols exist", () =>
+    assert.deepEqual(missingSymbols, []),
+  );
   check("All copy buttons contain icon & non-empty label", () =>
     assert.deepEqual(emptyCopyBtns, []),
   );
+  check("Gate 5: Lightbox data-lb-img has zero static src attributes", () =>
+    assert.deepEqual(lightboxStaticSrcs, []),
+  );
 
-  // 3. v3 首页专项验收红线
+  // 4. 门禁 2：首页体积硬预算（<= 95 KiB）与 _headers 强缓存策略审计
+  await checkAsync("Gate 2: Homepage HTML byte budget (<= 95 KiB) & _headers cache policy", async () => {
+    for (const homeRel of ["index.html", path.join("en", "index.html")]) {
+      const info = await fileStat(path.join(DIST, homeRel));
+      assert.ok(info && info.size > 0, `Missing ${homeRel}`);
+      assert.ok(
+        info.size <= 95 * KIB,
+        `${homeRel} exceeds 95 KiB raw budget: ${(info.size / KIB).toFixed(2)} KiB (${info.size} bytes)`,
+      );
+    }
+
+    const headersText = await readFile(path.join(DIST, "_headers"), "utf8");
+    const rules = parseHeadersFile(headersText);
+
+    const syncHeaders = rules.get("/sync-state.json") || [];
+    assert.ok(
+      syncHeaders.some((h) => /^Cache-Control:\s*no-store$/i.test(h)),
+      "dist/_headers must set Cache-Control: no-store for /sync-state.json",
+    );
+
+    for (const immRoute of [
+      "/assets/fonts/*",
+      "/assets/*.css",
+      "/assets/*.js",
+      "/assets/icons.*.svg",
+    ]) {
+      const routeHeaders = rules.get(immRoute) || [];
+      assert.ok(
+        routeHeaders.some((h) => /^Cache-Control:/i.test(h) && /\bimmutable\b/i.test(h)),
+        `dist/_headers must set immutable Cache-Control for ${immRoute}`,
+      );
+    }
+  });
+
+  // 5. 门禁 3：内置路由页零未定义/错配样式类（基于各页实际加载 CSS 集合）
+  await checkAsync("Gate 3: Zero undefined or mismatched CSS classes per route", async () => {
+    // 预先收集 src/styles/*.css 索引，便于缺失时精准指出是“拼写错”还是“路由分包漏打”
+    const srcStyleDir = path.join(ROOT, "src", "styles");
+    const srcStyleNames = (await readdir(srcStyleDir)).filter((f) => f.endsWith(".css"));
+    const srcStyleClassIndex = new Map();
+    for (const name of srcStyleNames) {
+      const rawCss = await readFile(path.join(srcStyleDir, name), "utf8");
+      srcStyleClassIndex.set(name, extractCssSelectorClasses(rawCss));
+    }
+
+    const routePages = [
+      "index.html",
+      path.join("en", "index.html"),
+      path.join("download", "index.html"),
+      path.join("en", "download", "index.html"),
+      path.join("guide", "index.html"),
+      path.join("en", "guide", "index.html"),
+      path.join("docs", "index.html"),
+      path.join("en", "docs", "index.html"),
+      path.join("docs", "manual", "index.html"),
+      path.join("en", "docs", "manual", "index.html"),
+      path.join("docs", "contributors", "index.html"),
+      "404.html",
+    ];
+
+    const loadedCssCache = new Map();
+    const classViolations = [];
+
+    for (const relPage of routePages) {
+      const html = await readFile(path.join(DIST, relPage), "utf8");
+      const cssHrefs = extractLoadedRouteStylesheets(html);
+      assert.ok(cssHrefs.length >= 2, `${relPage} must load base + page CSS (got: ${cssHrefs.join(", ")})`);
+
+      const loadedClasses = new Set();
+      for (const href of cssHrefs) {
+        if (!loadedCssCache.has(href)) {
+          const cssText = await readFile(resolveDistTarget(href), "utf8");
+          loadedCssCache.set(href, extractCssSelectorClasses(cssText));
+        }
+        for (const cls of loadedCssCache.get(href)) loadedClasses.add(cls);
+      }
+
+      const usedClasses = extractHtmlClasses(html);
+      for (const cls of [...usedClasses].sort()) {
+        if (loadedClasses.has(cls) || isAllowedUnstyledClass(cls)) continue;
+        const definedElsewhere = [];
+        for (const [srcName, srcSet] of srcStyleClassIndex.entries()) {
+          if (srcSet.has(cls)) definedElsewhere.push(srcName);
+        }
+        const hint =
+          definedElsewhere.length > 0
+            ? `defined only in [${definedElsewhere.join(", ")}] but not loaded by [${cssHrefs.join(", ")}]`
+            : "not defined in any src/styles/*.css";
+        classViolations.push(`${relPage}: .${cls} (${hint})`);
+      }
+    }
+
+    assert.deepEqual(
+      classViolations,
+      [],
+      `Undefined/mismatched CSS classes:\n${classViolations.join("\n")}`,
+    );
+  });
+
+  // 6. 首页专项验收红线 & 门禁 5（首屏 LCP 零 lazy + head preload）
   for (const homeRel of ["index.html", path.join("en", "index.html")]) {
-    await checkAsync(`Homepage v3 constraints: ${homeRel}`, async () => {
+    await checkAsync(`Homepage constraints & Gate 5 LCP preload/no-lazy: ${homeRel}`, async () => {
       const html = await readFile(path.join(DIST, homeRel), "utf8");
       assert.ok(html.includes('data-theme="light"'), `${homeRel} must default to light theme`);
+      assert.ok(html.includes('data-font="kuaile"'), `${homeRel} must default to kuaile font`);
       assert.equal(html.includes("float-nav"), false, `${homeRel} must not contain .float-nav`);
       assert.equal(html.includes("data-clock-reset"), false, `${homeRel} must not contain reset clock`);
       assert.equal(html.includes("距 06:00 日切"), false, `${homeRel} must not contain hero reset countdown`);
@@ -209,10 +672,35 @@ async function run() {
       for (const screen of SCREEN_ASSETS) {
         assert.ok(html.includes(`/assets/screens/${screen}`), `${homeRel} missing ${screen}`);
       }
+
+      // 门禁 5：<head> 必须预加载首屏 LCP 关键图，且 <img> 标签严禁 loading="lazy"
+      const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+      assert.ok(headMatch, `${homeRel} missing <head>`);
+      const preloadLinks = [...headMatch[1].matchAll(/<link\b[^>]*\brel=["']preload["'][^>]*>/gi)].map(
+        (m) => m[0],
+      );
+
+      for (const lcpAsset of ["app-home.webp", "tika-hero.webp"]) {
+        assert.ok(
+          preloadLinks.some((tag) => tag.includes(lcpAsset)),
+          `${homeRel} <head> missing rel="preload" for ${lcpAsset}`,
+        );
+        const imgTags = [...html.matchAll(/<img\b[^>]*>/gi)]
+          .map((m) => m[0])
+          .filter((tag) => tag.includes(lcpAsset));
+        assert.ok(imgTags.length >= 1, `${homeRel} missing <img> for ${lcpAsset}`);
+        for (const tag of imgTags) {
+          assert.equal(
+            /\bloading\s*=\s*["']?lazy["']?/i.test(tag),
+            false,
+            `${homeRel} LCP image ${lcpAsset} must not use loading="lazy": ${tag}`,
+          );
+        }
+      }
     });
   }
 
-  // 3b. 中英文下载页三架构选型与完整引导专项审计
+  // 7. 中英文下载页三架构选型与完整引导专项审计
   for (const dlRel of [path.join("download", "index.html"), path.join("en", "download", "index.html")]) {
     await checkAsync(`Download page 3-ABI & full guide audit: ${dlRel}`, async () => {
       const html = await readFile(path.join(DIST, dlRel), "utf8");
@@ -235,7 +723,7 @@ async function run() {
     });
   }
 
-  // 4. Markdown XSS、越界码点、协议相对 // & 反斜杠拦截、锚点碰撞单测
+  // 8. Markdown XSS、越界码点、协议相对 // & 反斜杠拦截、锚点碰撞单测
   check("Markdown XSS, slug collision & URL safety unit test", () => {
     const sample = [
       "## Main Interface & Task Queue",
@@ -275,7 +763,7 @@ async function run() {
     assert.equal(new Set(introIds).size, 3, `Slug collision detected: ${introIds.join(", ")}`);
   });
 
-  // 5. Release 选版、SHA256SUMS 解析与构建期 XSS 防护单测
+  // 9. Release 选版、SHA256SUMS 解析与构建期 XSS 防护单测
   check("Release normalization & build-time XSS escaping unit test", () => {
     const sums = "a".repeat(64) + "  PetitMeow-0.2.3-arm64-v8a.apk\n";
     assert.equal(parseSha256SumsForFile(sums, "PetitMeow-0.2.3-arm64-v8a.apk"), "a".repeat(64));
@@ -321,25 +809,137 @@ async function run() {
     assert.equal(rendered.includes("<script>alert(1)</script>"), false);
   });
 
-  // 6. CSS 4px 间距网格审计
-  await checkAsync("CSS 4px spacing grid audit (dist/styles.css)", async () => {
-    const css = await readFile(path.join(DIST, "styles.css"), "utf8");
-    const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  // 10. 门禁 4：全量 CSS 4px 间距网格审计（兼容压缩 CSS 无尾分号）、任务总数守恒 & 零硬编码 v0.3.11
+  await checkAsync("Gate 4: Full 4px spacing grid audit (dist/assets/*.css)", async () => {
+    const assetsDir = path.join(DIST, "assets");
+    const cssFiles = (await readdir(assetsDir)).filter((f) => f.endsWith(".css"));
+    assert.ok(
+      cssFiles.length >= 5,
+      `Expected >= 5 route CSS bundles in dist/assets/, got: ${cssFiles.join(", ")}`,
+    );
+
     const violations = [];
+    // 兼容压缩后块末无分号声明（如 padding:8px 16px}），并用负向前瞻避开 --*-gap 自定义变量
     const propRegex =
-      /\b(margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|gap|row-gap|column-gap)\s*:\s*([^;{}]+);/gi;
-    for (const m of stripped.matchAll(propRegex)) {
-      const prop = m[1];
-      const val = m[2].trim();
-      for (const pxMatch of val.matchAll(/(-?\d+(?:\.\d+)?)px\b/g)) {
-        const num = Number(pxMatch[1]);
-        if (num % 4 !== 0) violations.push(`${prop}: ${val} (${num}px)`);
+      /(?<![a-zA-Z0-9_-])(margin(?:-(?:top|right|bottom|left))?|padding(?:-(?:top|right|bottom|left))?|gap|row-gap|column-gap)\s*:\s*([^;{}]+)(?=[;}])/gi;
+
+    for (const file of cssFiles) {
+      const css = await readFile(path.join(assetsDir, file), "utf8");
+      const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const m of stripped.matchAll(propRegex)) {
+        const prop = m[1];
+        const val = m[2].trim();
+        for (const pxMatch of val.matchAll(/(-?\d+(?:\.\d+)?)px\b/g)) {
+          const num = Number(pxMatch[1]);
+          if (num % 4 !== 0) violations.push(`${file} -> ${prop}: ${val} (${num}px)`);
+        }
       }
     }
-    assert.deepEqual(violations, [], `4px violations:\n${violations.join("\n")}`);
+    assert.deepEqual(violations, [], `4px grid violations:\n${violations.join("\n")}`);
   });
 
-  // 7. JSON / XML / Workflow 合法性校验
+  await checkAsync("Gate 4: Task count conservation & zero hardcoded v0.3.11 in templates", async () => {
+    const upstreamDir = await resolveUpstreamSourceDir(ROOT);
+    const upstreamMeta = await loadUpstreamMeta(upstreamDir);
+    assert.ok(upstreamMeta.taskCount > 0, "upstreamMeta.taskCount must be positive");
+
+    for (const homeRel of ["index.html", path.join("en", "index.html")]) {
+      const html = await readFile(path.join(DIST, homeRel), "utf8");
+      const counts = [...html.matchAll(/\bdata-group-task-count="(\d+)"/g)].map((m) => Number(m[1]));
+      assert.ok(counts.length > 0, `${homeRel} missing data-group-task-count attributes`);
+      const sum = counts.reduce((acc, n) => acc + n, 0);
+      assert.equal(
+        sum,
+        upstreamMeta.taskCount,
+        `${homeRel} task group sum (${sum}) !== upstream meta.taskCount (${upstreamMeta.taskCount})`,
+      );
+    }
+
+    const templatesDir = path.join(ROOT, "src", "templates");
+    const templateFiles = (await readdir(templatesDir)).filter((f) => f.endsWith(".mjs"));
+    const hardcoded = [];
+    for (const tf of templateFiles) {
+      const text = await readFile(path.join(templatesDir, tf), "utf8");
+      if (text.includes("v0.3.11")) hardcoded.push(tf);
+    }
+    assert.deepEqual(hardcoded, [], `Hardcoded v0.3.11 found in src/templates/: ${hardcoded.join(", ")}`);
+  });
+
+  // 11. 门禁 6：C1 Light / Dark 核心配色数学 WCAG AA（>= 4.5:1）对比度校验
+  await checkAsync("Gate 6: Mathematical WCAG AA (>= 4.5:1) contrast audit (C1 Light & Dark)", async () => {
+    const tokensCss = await readFile(
+      path.join(ROOT, "src", "styles", "fonts-and-tokens.css"),
+      "utf8",
+    );
+    const lightBlockMatch = tokensCss.match(/:root,\s*:root\[data-theme="light"\]\s*\{([\s\S]*?)\}/);
+    const darkBlockMatch = tokensCss.match(/:root\[data-theme="dark"\]\s*\{([\s\S]*?)\}/);
+    assert.ok(lightBlockMatch, "Failed to parse C1 Light token block in fonts-and-tokens.css");
+    assert.ok(darkBlockMatch, "Failed to parse C1 Dark token block in fonts-and-tokens.css");
+
+    const lightVars = parseCssCustomProperties(lightBlockMatch[1]);
+    const darkVars = parseCssCustomProperties(darkBlockMatch[1]);
+    const contrastFailures = [];
+
+    const assertPair = (themeName, fgName, fgHex, bgName, bgHex) => {
+      assert.ok(fgHex, `${themeName} missing token ${fgName}`);
+      assert.ok(bgHex, `${themeName} missing token ${bgName}`);
+      const ratio = contrastRatio(fgHex, bgHex);
+      if (ratio < 4.5) {
+        contrastFailures.push(
+          `${themeName} ${fgName}(${fgHex}) on ${bgName}(${bgHex}) = ${ratio.toFixed(2)}:1 < 4.5:1`,
+        );
+      }
+    };
+
+    for (const [fg, bg] of [
+      ["--text", "--bg"],
+      ["--text-body", "--bg"],
+      ["--text-muted", "--bg"],
+      ["--text-muted", "--bg-subtle"],
+      ["--accent", "--bg"],
+      ["--accent-on", "--accent"],
+      ["--pastel-sky-ink", "--pastel-sky"],
+      ["--pastel-butter-ink", "--pastel-butter"],
+      ["--pastel-blush-ink", "--pastel-blush"],
+    ]) {
+      assertPair("C1 Light", fg, lightVars[fg], bg, lightVars[bg]);
+    }
+    const lightMirrorStops = extractGradientHexStops(lightVars["--mirror-bg"]);
+    assert.ok(
+      lightMirrorStops.length >= 2,
+      `C1 Light --mirror-bg must contain start & end hex stops: ${lightVars["--mirror-bg"]}`,
+    );
+    lightMirrorStops.forEach((stopHex, idx) => {
+      assertPair("C1 Light", "--mirror-on", lightVars["--mirror-on"], `--mirror-bg[${idx}]`, stopHex);
+    });
+
+    for (const [fg, bg] of [
+      ["--text", "--bg"],
+      ["--text-body", "--bg"],
+      ["--text-muted", "--bg"],
+      ["--text-muted", "--bg-elev"],
+      ["--accent", "--bg"],
+      ["--accent-on", "--accent"],
+    ]) {
+      assertPair("C1 Dark", fg, darkVars[fg], bg, darkVars[bg]);
+    }
+    const darkMirrorStops = extractGradientHexStops(darkVars["--mirror-bg"]);
+    assert.ok(
+      darkMirrorStops.length >= 2,
+      `C1 Dark --mirror-bg must contain start & end hex stops: ${darkVars["--mirror-bg"]}`,
+    );
+    darkMirrorStops.forEach((stopHex, idx) => {
+      assertPair("C1 Dark", "--mirror-on", darkVars["--mirror-on"], `--mirror-bg[${idx}]`, stopHex);
+    });
+
+    assert.deepEqual(
+      contrastFailures,
+      [],
+      `WCAG AA (< 4.5:1) contrast violations:\n${contrastFailures.join("\n")}`,
+    );
+  });
+
+  // 12. JSON / XML / 单源无残留 / Workflow 合法性校验
   for (const name of ["search-zh.json", "search-en.json"]) {
     await checkAsync(`Valid search index: ${name}`, async () => {
       const data = JSON.parse(await readFile(path.join(DIST, name), "utf8"));
@@ -356,7 +956,7 @@ async function run() {
     assert.ok(data.stars === null || Number.isFinite(Number(data.stars)));
   });
 
-  await checkAsync("Valid dist/sync-state.json & _headers no-store", async () => {
+  await checkAsync("Valid dist/sync-state.json schema & fingerprints", async () => {
     const state = JSON.parse(await readFile(path.join(DIST, "sync-state.json"), "utf8"));
     assert.equal(state.schemaVersion, 1);
     assert.match(state.docsFingerprint, /^[a-f0-9]{64}$/);
@@ -364,11 +964,6 @@ async function run() {
     assert.ok(state.trackedFileCount >= 10);
     assert.ok(state.trackedFiles && typeof state.trackedFiles === "object");
     assert.ok(state.latestStableTag || state.latestPrereleaseTag);
-    const headersText = await readFile(path.join(DIST, "_headers"), "utf8");
-    assert.ok(
-      headersText.includes("/sync-state.json\n  Cache-Control: no-store"),
-      "dist/_headers must set Cache-Control: no-store for /sync-state.json",
-    );
   });
 
   await checkAsync("Valid dist/sitemap.xml & robots.txt", async () => {
@@ -459,21 +1054,26 @@ async function run() {
     }
   });
 
-  // 8. Cloudflare Build Output v1 与 Worker 单测
-  await checkAsync("Cloudflare Build Output v1 structure", async () => {
+  // 13. Cloudflare Build Output v1（含静态绕过 Worker 边缘加速）与 Worker 单测
+  await checkAsync("Cloudflare Build Output v1 structure & runWorkerFirst bypass", async () => {
     const outRoot = path.join(ROOT, ".cloudflare", "output", "v1");
     const workerCfg = JSON.parse(
       await readFile(path.join(outRoot, "workers", "default", "worker.config.json"), "utf8"),
     );
     assert.equal(workerCfg.name, "petitmeow-website");
     assert.deepEqual(workerCfg.domains, ["petitmeow.cn", "www.petitmeow.cn"]);
+    assert.deepEqual(
+      workerCfg.assets?.runWorkerFirst,
+      ["/*", "!/assets/*"],
+      "worker.config.json must bypass Worker for static /assets/*",
+    );
     assert.equal(
       await fileExistsNonEmpty(path.join(outRoot, "workers", "default", "bundle", "worker.mjs")),
       true,
     );
   });
 
-  await checkAsync("Worker /api/github-live.json, partial degradation & cache headers test", async () => {
+  await checkAsync("Worker /api/github-live.json, SWR, partial degradation & hashed immutable headers test", async () => {
     const mockEnv = {
       ASSETS: {
         async fetch(req) {
@@ -522,7 +1122,26 @@ async function run() {
       mockEnv,
       mockCtx,
     );
-    assert.ok(fontRes.headers.get("cache-control")?.includes("immutable"));
+    assert.equal(fontRes.headers.get("cache-control"), "public, max-age=31536000, immutable");
+
+    // 校验带 8 位内容哈希的 CSS / JS / 外置 Sprite 全部下发 1 年 immutable 强缓存
+    for (const hashedPath of [
+      "/assets/base.a1b2c3d4.css",
+      "/assets/app.a1b2c3d4.js",
+      "/assets/icons.a1b2c3d4.svg",
+    ]) {
+      const hashedRes = await workerModule.fetch(
+        new Request(`https://petitmeow.cn${hashedPath}`),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(hashedRes.status, 200);
+      assert.equal(
+        hashedRes.headers.get("cache-control"),
+        "public, max-age=31536000, immutable",
+        `${hashedPath} must return immutable Cache-Control`,
+      );
+    }
 
     const syncStateRes = await workerModule.fetch(
       new Request("https://petitmeow.cn/sync-state.json"),
@@ -638,6 +1257,11 @@ async function run() {
       );
       assert.equal(partialRes.status, 200);
       assert.equal(seenAuthHeader, "Bearer test-token-value", "Worker must forward optional GITHUB_TOKEN");
+      assert.equal(
+        partialRes.headers.get("cache-control"),
+        "public, max-age=300, stale-while-revalidate=3600",
+        "Worker live release API must include stale-while-revalidate=3600",
+      );
       const body = await partialRes.json();
       assert.equal(body.stars, null, "stars must stay null when repo API fails");
       assert.equal(body.latest.tag, "v0.3.4");
@@ -651,6 +1275,18 @@ async function run() {
       assert.equal(body.latest.resourceLite.name, "pi-nomodels.zip");
       assert.equal(body.latest.resourceLite.sha256, "2".repeat(64));
       assert.equal(body.latestPrerelease.apk.sha256, "d".repeat(64));
+
+      // 直接验证主入口 /api/github-live.json 成功时返回含 stale-while-revalidate=3600 缓存头
+      const liveMainRes = await workerModule.fetch(
+        new Request("https://petitmeow.cn/api/github-live.json"),
+        { ...mockEnv, GITHUB_TOKEN: "test-token-value" },
+        mockCtx,
+      );
+      assert.equal(liveMainRes.status, 200);
+      assert.equal(
+        liveMainRes.headers.get("cache-control"),
+        "public, max-age=300, stale-while-revalidate=3600",
+      );
 
       // 全上游 403 限流降级测试：回退静态快照时必须强制 no-store 且剥离 ETag，防止边缘节点缓存陈旧快照
       globalThis.fetch = async () => new Response("rate limited", { status: 403 });
@@ -675,7 +1311,7 @@ async function run() {
   }
 
   console.log(
-    `[verify] ALL PASSED (${passedChecks} checks, ${htmlFiles.length} HTML pages audited, 0 broken links/anchors, 0 4px-grid violations).`,
+    `[verify] ALL PASSED (${passedChecks} checks, ${htmlFiles.length} HTML pages audited, 6 Shift-Left gates green).`,
   );
 }
 
