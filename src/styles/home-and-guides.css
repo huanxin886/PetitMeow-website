@@ -281,6 +281,12 @@
   gap: 24px;
   margin-bottom: 24px;
 }
+.release-band__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
 .release-list {
   margin: 0;
   padding: 0;

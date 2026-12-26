@@ -168,6 +168,11 @@
 .split-dl__item strong { font-family: var(--font-mono); font-size: 13px; }
 .split-dl__item .pastel-tag { margin-left: 4px; }
 .split-dl__sz { font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
+.split-dl__pre {
+  margin-top: 4px;
+  border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
 .split-dl__foot {
   margin-top: 4px;
   padding: 8px 12px;
@@ -595,6 +600,44 @@
   line-height: 1.65;
   color: var(--text-body);
 }
+.bento-card__link {
+  margin-top: 4px;
+  align-self: flex-start;
+}
+.bento-more-details {
+  margin-top: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+.bento-more-details__summary {
+  list-style: none;
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-body);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.bento-more-details__summary::-webkit-details-marker { display: none; }
+.bento-more-details__summary > span:nth-child(2) { flex: 1; min-width: 0; }
+.bento-more-details__chev {
+  color: var(--text-muted);
+  transition: transform var(--dur-mid) var(--ease-out);
+}
+.bento-more-details[open] .bento-more-details__chev {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+.bento-more-details__body {
+  padding: 0 24px 24px;
+  border-top: 1px solid var(--border);
+}
+.bento-more-details__body .cap-grid { margin-top: 20px; }
+.bento-more-details__body .arch-strip { margin-top: 28px; }
 .bento-chips {
   margin-top: 4px;
   display: flex;
@@ -650,6 +693,7 @@
     transform: translateY(-2px);
     border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
   }
+  .bento-more-details__summary:hover { color: var(--accent); }
 }
 
 /* ---- L2 Hero & Bento Responsive ---- */

@@ -101,32 +101,35 @@ function minifyJsConservative(js) {
 }
 
 /**
- * 拷贝自托管多字体 WOFF2，并按 4 套可下载字形预设生成独立的按需 CSS 文件（未选中字体 0 字节请求）。
+ * 拷贝自托管固定「元气甜圆」字体集（ZCOOL KuaiLe 2 层 CJK + Fredoka + Nunito + Geist Mono latin，共 7 个 WOFF2），
+ * 直接产出内联至 base.<hash>.css 的 @font-face 声明，省掉额外字体样式表请求。
  */
-async function buildSelfHostedMultiFonts() {
+async function buildSelfHostedFonts() {
   const outFonts = path.join(DIST, "assets", "fonts");
   await mkdir(outFonts, { recursive: true });
 
   const customFontsDir = path.join(ROOT, "src", "assets", "fonts");
   const ranges = JSON.parse(await readFile(path.join(customFontsDir, "font-ranges.json"), "utf8"));
 
-  // 1. 拷贝自定义 SIL OFL 1.1 子集字体（甜圆 / 漫圆 / 文楷 / Fredoka / Nunito）
-  const customFiles = (await readdir(customFontsDir)).filter((f) => f.endsWith(".woff2"));
+  // 1. 仅拷贝元气甜圆所需的 5 个 SIL OFL 1.1 子集字体
+  const customFiles = [
+    "zcool-kuaile-core.woff2",
+    "zcool-kuaile-ext.woff2",
+    "fredoka-600.woff2",
+    "nunito-500.woff2",
+    "nunito-700.woff2",
+  ];
   for (const file of customFiles) {
     await cp(path.join(customFontsDir, file), path.join(outFonts, file));
   }
 
-  // 2. 仅拷贝实际命中的精简 Geist latin（400/600/700）与 Geist Mono latin（400/600），彻底砍掉 8 个零命中 latin-ext
-  const geistDir = path.join(ROOT, "node_modules", "@fontsource", "geist", "files");
+  // 2. 仅拷贝等宽代码命中的 Geist Mono latin（400/600），彻底零多余字体
   const monoDir = path.join(ROOT, "node_modules", "@fontsource", "geist-mono", "files");
-  const geistFiles = [
-    [geistDir, "geist-latin-400-normal.woff2"],
-    [geistDir, "geist-latin-600-normal.woff2"],
-    [geistDir, "geist-latin-700-normal.woff2"],
+  const monoFiles = [
     [monoDir, "geist-mono-latin-400-normal.woff2"],
     [monoDir, "geist-mono-latin-600-normal.woff2"],
   ];
-  for (const [dir, file] of geistFiles) {
+  for (const [dir, file] of monoFiles) {
     await cp(path.join(dir, file), path.join(outFonts, file));
   }
 
@@ -134,45 +137,17 @@ async function buildSelfHostedMultiFonts() {
   const coreRange = ranges.coreRange;
   const extRange = ranges.extRange;
 
-  const presetCssRaw = {
-    kuaile: `
-      @font-face{font-family:"PM-KuaiLe";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/zcool-kuaile-core.woff2") format("woff2");unicode-range:${coreRange};}
-      @font-face{font-family:"PM-KuaiLe";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/zcool-kuaile-ext.woff2") format("woff2");unicode-range:${extRange};}
-      @font-face{font-family:"PM-Fredoka";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/fredoka-600.woff2") format("woff2");unicode-range:${latinRange};}
-      @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:400 600;font-display:swap;src:url("/assets/fonts/nunito-500.woff2") format("woff2");unicode-range:${latinRange};}
-      @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:700;font-display:swap;src:url("/assets/fonts/nunito-700.woff2") format("woff2");unicode-range:${latinRange};}
-    `,
-    marker: `
-      @font-face{font-family:"PM-Marker";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/lxgw-marker-core.woff2") format("woff2");unicode-range:${coreRange};}
-      @font-face{font-family:"PM-Marker";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/lxgw-marker-ext.woff2") format("woff2");unicode-range:${extRange};}
-      @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:400 600;font-display:swap;src:url("/assets/fonts/nunito-500.woff2") format("woff2");unicode-range:${latinRange};}
-      @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:700;font-display:swap;src:url("/assets/fonts/nunito-700.woff2") format("woff2");unicode-range:${latinRange};}
-    `,
-    wenkai: `
-      @font-face{font-family:"PM-WenKai";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/lxgw-wenkai-core.woff2") format("woff2");unicode-range:${coreRange};}
-      @font-face{font-family:"PM-WenKai";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/lxgw-wenkai-ext.woff2") format("woff2");unicode-range:${extRange};}
-      @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:400 600;font-display:swap;src:url("/assets/fonts/nunito-500.woff2") format("woff2");unicode-range:${latinRange};}
-      @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:700;font-display:swap;src:url("/assets/fonts/nunito-700.woff2") format("woff2");unicode-range:${latinRange};}
-    `,
-    modern: `
-      @font-face{font-family:"Geist";font-style:normal;font-weight:400;font-display:swap;src:url("/assets/fonts/geist-latin-400-normal.woff2") format("woff2");unicode-range:${latinRange};}
-      @font-face{font-family:"Geist";font-style:normal;font-weight:600;font-display:swap;src:url("/assets/fonts/geist-latin-600-normal.woff2") format("woff2");unicode-range:${latinRange};}
-      @font-face{font-family:"Geist";font-style:normal;font-weight:700;font-display:swap;src:url("/assets/fonts/geist-latin-700-normal.woff2") format("woff2");unicode-range:${latinRange};}
-    `,
-  };
-
-  const fontCssUrls = {};
-  for (const [preset, raw] of Object.entries(presetCssRaw)) {
-    const min = minifyCss(raw);
-    const h = shortHash(min);
-    const fname = `font-${preset}.${h}.css`;
-    await writeFile(path.join(outFonts, fname), min, "utf8");
-    fontCssUrls[preset] = `/assets/fonts/${fname}`;
-  }
+  const fontFacesCss = `
+    @font-face{font-family:"PM-KuaiLe";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/zcool-kuaile-core.woff2") format("woff2");unicode-range:${coreRange};}
+    @font-face{font-family:"PM-KuaiLe";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/zcool-kuaile-ext.woff2") format("woff2");unicode-range:${extRange};}
+    @font-face{font-family:"PM-Fredoka";font-style:normal;font-weight:400 700;font-display:swap;src:url("/assets/fonts/fredoka-600.woff2") format("woff2");unicode-range:${latinRange};}
+    @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:400 600;font-display:swap;src:url("/assets/fonts/nunito-500.woff2") format("woff2");unicode-range:${latinRange};}
+    @font-face{font-family:"PM-Nunito";font-style:normal;font-weight:700;font-display:swap;src:url("/assets/fonts/nunito-700.woff2") format("woff2");unicode-range:${latinRange};}
+  `;
 
   return {
-    fontCount: customFiles.length + geistFiles.length,
-    fontCssUrls,
+    fontCount: customFiles.length + monoFiles.length,
+    fontFacesCss,
   };
 }
 
@@ -182,16 +157,34 @@ async function copyStaticMedia(upstreamDir) {
   const outScreens = path.join(outAssets, "screens");
   await Promise.all([mkdir(outArt, { recursive: true }), mkdir(outScreens, { recursive: true })]);
 
+  const artUrls = {};
   for (const file of ART_ASSETS) {
     const src = path.join(ROOT, "src", "assets", "art", file);
     if (!(await exists(src))) throw new Error(`Required character illustration missing: ${src}`);
-    await cp(src, path.join(outArt, file));
+    const buf = await readFile(src);
+    const ext = path.extname(file);
+    const stem = path.basename(file, ext);
+    const hashedName = `${stem}.${shortHash(buf)}${ext}`;
+    await Promise.all([
+      writeFile(path.join(outArt, file), buf),
+      writeFile(path.join(outArt, hashedName), buf),
+    ]);
+    artUrls[file] = `/assets/art/${hashedName}`;
   }
 
+  const screenUrls = {};
   for (const file of SCREEN_ASSETS) {
     const src = path.join(ROOT, "src", "assets", "screens", file);
     if (!(await exists(src))) throw new Error(`Required real Android screenshot missing: ${src}`);
-    await cp(src, path.join(outScreens, file));
+    const buf = await readFile(src);
+    const ext = path.extname(file);
+    const stem = path.basename(file, ext);
+    const hashedName = `${stem}.${shortHash(buf)}${ext}`;
+    await Promise.all([
+      writeFile(path.join(outScreens, file), buf),
+      writeFile(path.join(outScreens, hashedName), buf),
+    ]);
+    screenUrls[file] = `/assets/screens/${hashedName}`;
   }
 
   // 超轻量多尺寸品牌图标：1.7 KiB 顶栏 WebP + 2.6 KiB Favicon + 10 KiB 兼容 icon.png（替代 284 KiB 原图）
@@ -211,12 +204,14 @@ async function copyStaticMedia(upstreamDir) {
     const src = (await exists(fallbackIcon)) ? fallbackIcon : upstreamIcon;
     await cp(src, path.join(outAssets, "icon.png"));
   }
+
+  return { art: artUrls, screens: screenUrls };
 }
 
 /**
  * 按路由拆分并安全压缩 CSS + 压缩 JS + 写入外置图标 Sprite，全部生成 8 位内容哈希文件名。
  */
-async function assembleHashedBundles(symbolMap) {
+async function assembleHashedBundles(symbolMap, fontFacesCss = "") {
   const outAssets = path.join(DIST, "assets");
   await mkdir(outAssets, { recursive: true });
 
@@ -244,7 +239,7 @@ async function assembleHashedBundles(symbolMap) {
     return `/assets/${name}`;
   };
 
-  const baseCss = await emitCss("base", `${tokensCss}\n${chromeCss}`);
+  const baseCss = await emitCss("base", `${fontFacesCss}\n${tokensCss}\n${chromeCss}`);
   const homeCss = await emitCss("home", `${heroCss}\n${homeGuideCss}`);
   const downloadBundleCss = await emitCss("download", `${homeGuideCss}\n${downloadCss}`);
   const guideCss = await emitCss("guide", homeGuideCss);
@@ -330,8 +325,8 @@ async function build() {
   await rm(DIST, { recursive: true, force: true });
   await mkdir(DIST, { recursive: true });
 
-  const [fontResult, symbolMap, release, meta, docsState, websiteHead] = await Promise.all([
-    buildSelfHostedMultiFonts(),
+  const [fontResult, symbolMap, release, meta, docsState, websiteHead, mediaUrls] = await Promise.all([
+    buildSelfHostedFonts(),
     loadIconSymbols(ROOT),
     loadReleaseSnapshot(ROOT),
     loadUpstreamMeta(upstreamDir),
@@ -340,10 +335,11 @@ async function build() {
     copyStaticMedia(upstreamDir),
   ]);
 
-  const bundles = await assembleHashedBundles(symbolMap);
+  const bundles = await assembleHashedBundles(symbolMap, fontResult.fontFacesCss);
   const assets = {
     ...bundles,
-    fonts: fontResult.fontCssUrls,
+    art: mediaUrls.art,
+    screens: mediaUrls.screens,
   };
   const spriteSvg = "";
   const docCatalog = getDocCatalog(meta);
@@ -569,6 +565,12 @@ async function build() {
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
       "/assets/icons.*.svg",
+      "  Cache-Control: public, max-age=31536000, immutable",
+      "",
+      "/assets/art/*.*.webp",
+      "  Cache-Control: public, max-age=31536000, immutable",
+      "",
+      "/assets/screens/*.*.webp",
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
       "/assets/art/*",

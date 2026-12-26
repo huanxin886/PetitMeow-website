@@ -285,7 +285,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
             <a class="btn-secondary" href="#abi-selection">${icon("cpu")}<span>${isEn ? "Compare 3 ABIs" : "对比三种架构"}</span></a>
           </div>
         </div>
-        ${renderArtFigure("tika-download.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding a smartphone" : "手绘粗蜡笔风缇卡举手机欢呼插画", "art-figure--page", { eager: true })}
+        ${renderArtFigure("tika-download.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding a smartphone" : "手绘粗蜡笔风缇卡举手机欢呼插画", "art-figure--page", { eager: true, assets })}
       </div>
     </section>
 
@@ -336,14 +336,20 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
             </table>
           </div>
 
-          <div class="dl-channel-note">
+          <div class="dl-channel-note" id="preview-channel">
             <div class="dl-channel-note__copy">
-              <strong>${isEn ? "Stable vs. Preview Channels" : "正式版（Stable）与预览版（Pre-release）通道说明"}</strong>
-              <p>${isEn ? "Above cards always track the latest Stable release for everyday reliability. When a newer Beta or nightly preview exists ahead of Stable, a dedicated preview download row appears automatically below." : "上方三张卡片始终追踪最新正式版（Stable），适合日常稳定挂机；当有更新于正式版的 Beta 或每日预览版发布时，下方会自动出现预览通道直下条。"}</p>
+              <strong>${isEn ? "Stable vs. Preview / Beta Channels" : "正式版（Stable）与预览 / 测试版（Beta / Preview）通道"}</strong>
+              <p>${isEn ? "Above cards always track the latest Stable release. Newer Beta or nightly preview builds appear directly below when ahead of Stable; you can also browse all Preview / Beta releases anytime via GitHub Releases or Mirror酱." : "上方三张卡片始终追踪最新正式版（Stable），适合日常稳定挂机；当有更新于正式版的 Beta 或每日预览版发布时，下方会自动出现直下条；即使正式版当前最新，也可随时从右侧通道浏览全部历史预览 / 测试版。"}</p>
             </div>
-            <div class="dl-channel-note__status" data-release-pre-empty${pre ? " hidden" : ""}>
-              <span class="pastel-tag pastel-tag--sky">${isEn ? "Stable is Latest" : "当前正式版即最新"}</span>
-              <span>${isEn ? "No newer pre-release ahead of current Stable." : "当前正式版已包含全部最新功能，暂无更新的预览版。"}</span>
+            <div class="dl-channel-note__side">
+              <div class="dl-channel-note__status" data-release-pre-empty${pre ? " hidden" : ""}>
+                <span class="pastel-tag pastel-tag--sky">${isEn ? "Stable is Latest" : "当前正式版即最新"}</span>
+                <span>${isEn ? "No newer pre-release ahead of current Stable." : "当前正式版已包含最新改动。"}</span>
+              </div>
+              <div class="dl-channel-links">
+                <a class="btn-secondary" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer">${icon("flask")}<span>${isEn ? "GitHub Preview / Beta Releases" : "GitHub 预览 / 测试版列表"}</span>${icon("arrow-up-right")}</a>
+                <a class="btn-secondary" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">${icon("flash")}<span>${isEn ? "Mirror酱 Beta Channel" : "Mirror酱测试通道"}</span>${icon("arrow-up-right")}</a>
+              </div>
             </div>
           </div>
 

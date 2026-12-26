@@ -125,58 +125,6 @@ export function formatModelSummary(meta, lang = "zh") {
 }
 
 /**
- * 网页端可自由切换的 5 档免费开源（SIL OFL 1.1）与原生字体预设（默认：kuaile 元气甜圆）。
- * 未选中的字体 0 字节请求，仅在访客点击切换时按需注入带内容哈希的独立字体样式表。
- */
-export const FONT_PRESETS = [
-  {
-    id: "kuaile",
-    zhShort: "甜圆",
-    enShort: "Sweet",
-    zhName: "元气甜圆（默认）",
-    enName: "Playful Sweet (Default)",
-    zhDesc: "站酷快乐体 + Fredoka · 软萌可爱招牌字",
-    enDesc: "ZCOOL KuaiLe + Fredoka · Playful rounded headings",
-  },
-  {
-    id: "marker",
-    zhShort: "漫圆",
-    enShort: "Comic",
-    zhName: "星布漫圆",
-    enName: "Starlight Comic",
-    zhDesc: "霞鹜漫黑 + Nunito · 绘本圆润清晰",
-    enDesc: "LXGW Marker Gothic + Nunito · Crisp cozy comic",
-  },
-  {
-    id: "wenkai",
-    zhShort: "文楷",
-    enShort: "Book",
-    zhName: "温润手账",
-    enName: "Warm Journal",
-    zhDesc: "霞鹜文楷 + Nunito · 温柔绘本楷韵",
-    enDesc: "LXGW WenKai + Nunito · Soft storybook serif feel",
-  },
-  {
-    id: "modern",
-    zhShort: "现代",
-    enShort: "Modern",
-    zhName: "极净大厂",
-    enName: "Modern Clean",
-    zhDesc: "精简 Geist · 现代几何高可读",
-    enDesc: "Geist Latin · Clean geometric precision",
-  },
-  {
-    id: "system",
-    zhShort: "原生",
-    enShort: "Native",
-    zhName: "极速原生（0 KB）",
-    enName: "Zero-KB Native",
-    zhDesc: "纯系统字体栈 · 零字体网络请求",
-    enDesc: "Pure OS system fonts · Zero font download",
-  },
-];
-
-/**
  * 5 张真机实拍脱敏 Android 客户端竖屏截图（统一 540×1102 WebP，零状态栏隐私）。
  * 将画面最饱满、顶部纯黑占比仅 0.3% 的 app-home.webp 排为首屏默认图，消除旧版黑框观感。
  */

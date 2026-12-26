@@ -318,7 +318,7 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
             <a class="btn-secondary" href="${prefix}/docs/manual/">${icon("book")}<span>${isEn ? "Read User Manual" : "阅读用户手册"}</span></a>
           </div>
         </div>
-        ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page", { eager: true })}
+        ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page", { eager: true, assets })}
       </div>
     </section>
 
@@ -375,7 +375,7 @@ export function renderNotFoundPage({ release = null, meta = null, spriteSvg = ""
             <button type="button" class="btn-secondary" data-search-open>${icon("search")}<span>搜索全站（/）</span></button>
           </div>
         </div>
-        ${renderArtFigure("tika-mascot.webp", "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page", { eager: true })}
+        ${renderArtFigure("tika-mascot.webp", "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page", { eager: true, assets })}
       </div>
     </section>
   `;

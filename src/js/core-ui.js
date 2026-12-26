@@ -162,137 +162,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     4. 顶栏 & 移动抽屉 5 档多字体按需切换（未选字体保持 0 字节加载）
-     ------------------------------------------------------------------------ */
-  function initFontPicker() {
-    const picker = document.querySelector("[data-font-picker]");
-    const trigger = picker?.querySelector("[data-font-trigger]");
-    const menu = picker?.querySelector("[data-font-menu]");
-    const currentLabels = Array.from(document.querySelectorAll("[data-font-current]"));
-    const choiceBtns = Array.from(document.querySelectorAll("[data-font-choice]"));
-    if (!picker && choiceBtns.length === 0) return;
-
-    const SAFE_FONT_ID_RE = /^[a-z0-9-]+$/i;
-    let isOpen = false;
-
-    function openMenu() {
-      if (!picker || !trigger || !menu || isOpen) return;
-      isOpen = true;
-      picker.classList.add("is-open");
-      menu.hidden = false;
-      trigger.setAttribute("aria-expanded", "true");
-    }
-
-    function closeMenu(restoreFocus = false) {
-      if (!picker || !trigger || !menu || !isOpen) return;
-      isOpen = false;
-      picker.classList.remove("is-open");
-      menu.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      if (restoreFocus) trigger.focus({ preventScroll: true });
-    }
-
-    function ensureFontStylesheet(fontId) {
-      if (!fontId || fontId === "system" || !SAFE_FONT_ID_RE.test(fontId)) return;
-      if (document.head.querySelector(`link[data-pm-font="${fontId}"]`)) return;
-      const href = window.__PM_ASSETS__?.fonts?.[fontId];
-      if (!href) return;
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = href;
-      link.dataset.pmFont = fontId;
-      document.head.appendChild(link);
-    }
-
-    function syncFontUI(fontId) {
-      let shortLabel = "";
-      choiceBtns.forEach((btn) => {
-        const active = btn.dataset.fontChoice === fontId;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-checked", String(active));
-        if (active && !shortLabel && btn.dataset.fontShort) {
-          shortLabel = btn.dataset.fontShort;
-        }
-      });
-      if (shortLabel) {
-        currentLabels.forEach((el) => {
-          el.textContent = shortLabel;
-        });
-      }
-    }
-
-    function applyFont(fontId, sourceBtn) {
-      if (!fontId || !SAFE_FONT_ID_RE.test(fontId)) return;
-      ensureFontStylesheet(fontId);
-      root.dataset.font = fontId;
-      try {
-        localStorage.setItem("pm_font", fontId);
-      } catch {
-        // 隐私模式或存储受限时退化为当前会话生效
-      }
-      syncFontUI(fontId);
-      closeMenu(false);
-
-      const fullTitle = choiceBtns
-        .find((b) => b.dataset.fontChoice === fontId)
-        ?.querySelector(".font-opt__title")
-        ?.textContent?.trim();
-      const displayName = fullTitle || sourceBtn?.dataset.fontShort || fontId;
-      showToast(isEn ? `Font switched: ${displayName}` : `已切换字体：${displayName}`);
-    }
-
-    // 刷新页面恢复用户记忆字体时，立即同步顶栏和移动抽屉的选中状态与短标签
-    syncFontUI(root.dataset.font || "kuaile");
-
-    if (picker && trigger && menu) {
-      const menuChoices = Array.from(menu.querySelectorAll("[data-font-choice]"));
-
-      trigger.addEventListener("click", () => {
-        if (isOpen) closeMenu(false);
-        else openMenu();
-      });
-
-      trigger.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          openMenu();
-          (menuChoices.find((b) => b.classList.contains("is-active")) || menuChoices[0])?.focus();
-        }
-      });
-
-      menu.addEventListener("keydown", (e) => {
-        if (menuChoices.length === 0) return;
-        const curIdx = menuChoices.indexOf(document.activeElement);
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          menuChoices[(curIdx + 1 + menuChoices.length) % menuChoices.length]?.focus();
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          menuChoices[(curIdx - 1 + menuChoices.length) % menuChoices.length]?.focus();
-        }
-      });
-
-      document.addEventListener("click", (e) => {
-        if (isOpen && !picker.contains(e.target)) closeMenu(false);
-      });
-
-      document.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && isOpen && modalStack.length === 0) {
-          e.preventDefault();
-          closeMenu(true);
-        }
-      });
-    }
-
-    choiceBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        applyFont(btn.dataset.fontChoice || "", btn);
-      });
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     5. 首页 L2 Hero 分裂下载胶囊（3-ABI 架构快速下拉）
+     4. 首页 L2 Hero 分裂下载胶囊（3-ABI 架构快速下拉 + 预览通道）
      ------------------------------------------------------------------------ */
   function initSplitDownload() {
     const wraps = Array.from(document.querySelectorAll("[data-split-dl]"));
@@ -696,12 +566,16 @@
 
     const openBtns = document.querySelectorAll("[data-search-open]");
     const closeBtns = modal.querySelectorAll("[data-search-close]");
+    const chipsWrap = modal.querySelector("[data-search-chips]");
+    const chipBtns = Array.from(modal.querySelectorAll("[data-search-chip]"));
     const emptyText = resultsEl.dataset.emptyText || "";
     const noResultText = resultsEl.dataset.noresultText || "";
 
     let indexData = null;
     let selectedIndex = -1;
     let lastTrigger = null;
+    let closeTimer = 0;
+    let isSearchOpen = false;
 
     async function ensureIndex() {
       if (indexData) return indexData;
@@ -721,20 +595,22 @@
       p.textContent = message;
       resultsEl.appendChild(p);
       selectedIndex = -1;
+      if (chipsWrap) chipsWrap.hidden = Boolean(input.value.trim());
     }
 
-    function updateSelection(nextIdx) {
+    function updateSelection(nextIdx, shouldScroll = true) {
       const items = resultsEl.querySelectorAll(".search-result");
       if (items.length === 0) return;
       selectedIndex = (nextIdx + items.length) % items.length;
       items.forEach((el, idx) => {
         el.classList.toggle("is-selected", idx === selectedIndex);
-        if (idx === selectedIndex) el.scrollIntoView({ block: "nearest" });
+        if (shouldScroll && idx === selectedIndex) el.scrollIntoView({ block: "nearest" });
       });
     }
 
     function renderMatches(query) {
       const q = query.trim().toLowerCase();
+      if (chipsWrap) chipsWrap.hidden = Boolean(q);
       if (!q) {
         clearResults(emptyText);
         return;
@@ -766,6 +642,7 @@
       top.forEach(({ item }, idx) => {
         const a = document.createElement("a");
         a.className = idx === 0 ? "search-result is-selected" : "search-result";
+        a.style.setProperty("--sr-i", String(idx));
         a.href = item.url;
         a.setAttribute("role", "option");
 
@@ -784,6 +661,9 @@
         exc.textContent = item.excerpt;
 
         a.append(head, exc);
+        a.addEventListener("pointerenter", () => {
+          if (finePointer.matches) updateSelection(idx, false);
+        });
         a.addEventListener("click", () => closeSearch(false));
         resultsEl.appendChild(a);
       });
@@ -791,25 +671,39 @@
     }
 
     function closeSearch(restoreFocus = true) {
-      if (modal.hidden) return;
-      modal.hidden = true;
+      if (!isSearchOpen) return;
+      isSearchOpen = false;
+      clearTimeout(closeTimer);
+      modal.classList.remove("is-open");
       popModal("search");
       if (restoreFocus && lastTrigger && typeof lastTrigger.focus === "function") {
         lastTrigger.focus({ preventScroll: true });
       }
+      if (reducedMotion.matches) {
+        modal.hidden = true;
+      } else {
+        closeTimer = window.setTimeout(() => {
+          if (!isSearchOpen) modal.hidden = true;
+        }, 160);
+      }
     }
 
     async function openSearch(triggerEl, openedBySlash = false) {
-      if (!modal.hidden) return;
+      if (isSearchOpen) return;
+      clearTimeout(closeTimer);
+      isSearchOpen = true;
       lastTrigger = triggerEl || document.activeElement;
       modal.hidden = false;
       pushModal({ id: "search", container: dialog, close: closeSearch });
-      // 在下一帧聚焦输入框，并在 `/` 唤起时清掉任何偶发渗入的前导 `/`
+      // 在下一帧同步激活弹性入场过渡并聚焦输入框，同时清除偶发前导 `/`
       requestAnimationFrame(() => {
+        if (!isSearchOpen) return;
+        modal.classList.add("is-open");
         if (openedBySlash && input.value === "/") {
           input.value = "";
           clearResults(emptyText);
         }
+        if (chipsWrap) chipsWrap.hidden = Boolean(input.value.trim());
         input.focus();
         if (!openedBySlash) input.select();
       });
@@ -819,6 +713,14 @@
 
     openBtns.forEach((btn) => btn.addEventListener("click", () => openSearch(btn)));
     closeBtns.forEach((btn) => btn.addEventListener("click", () => closeSearch(true)));
+    chipBtns.forEach((chip) => {
+      chip.addEventListener("click", async () => {
+        input.value = chip.dataset.searchChip || "";
+        await ensureIndex();
+        renderMatches(input.value);
+        input.focus();
+      });
+    });
 
     input.addEventListener("input", () => renderMatches(input.value));
     input.addEventListener("keydown", (e) => {
@@ -846,11 +748,11 @@
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
           e.preventDefault();
-          if (modal.hidden) openSearch(document.activeElement, false);
+          if (!isSearchOpen) openSearch(document.activeElement, false);
           else closeSearch(true);
           return;
         }
-        if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !editable && modal.hidden) {
+        if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !editable && !isSearchOpen) {
           e.preventDefault();
           e.stopPropagation();
           openSearch(document.activeElement, true);
@@ -872,7 +774,6 @@
   };
 
   initThemeToggle();
-  initFontPicker();
   initSplitDownload();
   initMegaMenu();
   initDrawerPair("nav-drawer", "[data-drawer-open]", "[data-drawer-close]", "[data-drawer]", ".mobile-drawer__panel");

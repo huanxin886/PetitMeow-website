@@ -8,7 +8,6 @@
 
 import {
   DOC_GROUPS,
-  FONT_PRESETS,
   ISSUES_URL,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
@@ -23,10 +22,11 @@ import {
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 
-export function renderArtFigure(filename, alt, modifierClass = "", { eager = false } = {}) {
+export function renderArtFigure(filename, alt, modifierClass = "", { eager = false, assets = null } = {}) {
   const cls = modifierClass ? `art-figure ${modifierClass}` : "art-figure";
   const loadAttrs = eager ? 'fetchpriority="high"' : 'loading="lazy"';
-  return `<figure class="${cls}"><img src="/assets/art/${escapeHtml(filename)}" alt="${escapeHtml(alt)}" width="480" height="480" decoding="async" ${loadAttrs}></figure>`;
+  const src = assets?.art?.[filename] || `/assets/art/${filename}`;
+  return `<figure class="${cls}"><img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" width="480" height="480" decoding="async" ${loadAttrs}></figure>`;
 }
 
 export function getAltLangPath(currentPath, lang) {
@@ -104,34 +104,6 @@ function renderDocsMegaMenu(lang, release, meta, activeNav = "") {
   </div>`;
 }
 
-function renderFontPicker(lang) {
-  const isEn = lang === "en";
-  const items = FONT_PRESETS.map((f, idx) => {
-    const name = isEn ? f.enName : f.zhName;
-    const desc = isEn ? f.enDesc : f.zhDesc;
-    const shortLabel = isEn ? f.enShort : f.zhShort;
-    return `<button type="button" class="font-opt${idx === 0 ? " is-active" : ""}" role="menuitemradio" aria-checked="${idx === 0 ? "true" : "false"}" data-font-choice="${f.id}" data-font-short="${escapeHtml(shortLabel)}">
-      <span class="font-opt__body">
-        <span class="font-opt__title">${escapeHtml(name)}</span>
-        <span class="font-opt__desc">${escapeHtml(desc)}</span>
-      </span>
-      <span class="font-opt__check">${icon("check")}</span>
-    </button>`;
-  }).join("");
-
-  return `<div class="font-picker" data-font-picker>
-    <button type="button" class="font-trigger" data-font-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="font-menu" title="${isEn ? "Switch website font" : "切换网页字体风格"}">
-      <span class="font-trigger__aa" aria-hidden="true">Aa</span>
-      <span class="font-trigger__label" data-font-current>${isEn ? "Sweet" : "甜圆"}</span>
-      ${icon("chevron-down", "font-trigger__chev")}
-    </button>
-    <div class="font-menu" id="font-menu" data-font-menu role="menu" hidden>
-      <div class="font-menu__head">${isEn ? "Choose Website Font (Zero Extra Bloat)" : "切换网站字体（未选字体 0 字节加载）"}</div>
-      ${items}
-    </div>
-  </div>`;
-}
-
 export function renderPage({
   lang = "zh",
   title,
@@ -170,16 +142,11 @@ export function renderPage({
   const baseCssHref = assets?.baseCss || "/styles.css";
   const pageCssHref = assets?.pageCss?.[pageCssKey] || "";
   const appJsHref = assets?.appJs || "/app.js";
-  const fontMap = assets?.fonts || {};
   const iconSpriteUrl = assets?.iconSprite || "";
 
-  // 防闪烁主题 + 按需多字体初始化脚本：首屏仅注入当前选中的 1 套字体样式表（默认 kuaile 元气甜圆）
-  const safeFontMapJson = JSON.stringify(fontMap).replace(/</g, "\\u003c");
+  // 防闪烁主题初始化脚本（固定「元气甜圆」字体直接内置于 base.css，零额外字体样式表请求）
   const safeSpriteJson = JSON.stringify(iconSpriteUrl).replace(/</g, "\\u003c");
-  const initScript = `<script>(function(){var d=document.documentElement,fm=${safeFontMapJson};window.__PM_ASSETS__={sprite:${safeSpriteJson},fonts:fm};try{var th=localStorage.getItem('pm_theme');d.dataset.theme=th==='dark'?'dark':'light';}catch(e){d.dataset.theme='light';}var f='kuaile';try{var sf=localStorage.getItem('pm_font');if(sf&&(sf==='system'||fm[sf]))f=sf;}catch(e){}d.dataset.font=f;if(f!=='system'&&fm[f]){var l=document.createElement('link');l.rel='stylesheet';l.href=fm[f];l.dataset.pmFont=f;document.head.appendChild(l);}})();</script>`;
-  const noscriptFontLink = fontMap.kuaile
-    ? `<noscript><link rel="stylesheet" href="${escapeHtml(fontMap.kuaile)}"></noscript>`
-    : "";
+  const initScript = `<script>(function(){var d=document.documentElement;window.__PM_ASSETS__={sprite:${safeSpriteJson}};try{var th=localStorage.getItem('pm_theme');d.dataset.theme=th==='dark'?'dark':'light';}catch(e){d.dataset.theme='light';}})();</script>`;
 
   const mobileDocsLinks = catalog
     .map((d) => {
@@ -188,10 +155,15 @@ export function renderPage({
     })
     .join("");
 
-  const mobileFontChips = FONT_PRESETS.map((f, idx) => {
-    const shortLabel = isEn ? f.enShort : f.zhShort;
-    return `<button type="button" class="drawer-font-chip${idx === 0 ? " is-active" : ""}" data-font-choice="${f.id}" data-font-short="${escapeHtml(shortLabel)}">${escapeHtml(shortLabel)}</button>`;
-  }).join("");
+  const quickSearchTopics = isEn
+    ? ["Shizuku", "Fishing", "Woodcutting", "Calibration", "MCP"]
+    : ["Shizuku", "自动钓鱼", "白线砍树", "实机校准", "MCP"];
+  const quickSearchChipsHtml = quickSearchTopics
+    .map(
+      (kw) =>
+        `<button type="button" class="search-chip" data-search-chip="${escapeHtml(kw)}">${escapeHtml(kw)}</button>`,
+    )
+    .join("");
 
   const footerDocLinks = catalog
     .slice(0, 6)
@@ -202,7 +174,7 @@ export function renderPage({
     .join("");
 
   return `<!DOCTYPE html>
-<html lang="${t.langCode}" data-theme="light" data-font="kuaile" data-lang="${lang}">
+<html lang="${t.langCode}" data-theme="light" data-lang="${lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -223,7 +195,6 @@ export function renderPage({
   <meta property="og:image" content="${SITE_ORIGIN}/assets/art/tika-hero.webp">
   <meta name="twitter:card" content="summary_large_image">
   ${initScript}
-  ${noscriptFontLink}
   <link rel="stylesheet" href="${escapeHtml(baseCssHref)}">
   ${pageCssHref ? `<link rel="stylesheet" href="${escapeHtml(pageCssHref)}">` : ""}
   ${extraHead}
@@ -249,7 +220,6 @@ export function renderPage({
       </nav>
 
       <div class="header-actions">
-        ${renderFontPicker(lang)}
         <button type="button" class="search-trigger" data-search-open aria-label="${escapeHtml(t.searchLabel)}">
           ${icon("search")}
           <span class="search-trigger__label">${escapeHtml(t.searchLabel)}</span>
@@ -286,10 +256,6 @@ export function renderPage({
         </button>
       </div>
       <div class="mobile-drawer__body">
-        <div class="drawer-font-box">
-          <span class="drawer-font-box__label">${isEn ? "Website Font" : "网页字体风格"}</span>
-          <div class="drawer-font-chips">${mobileFontChips}</div>
-        </div>
         <a class="drawer-link" href="${downloadHref}">${escapeHtml(t.navDownload)}</a>
         <a class="drawer-link" href="${guideHref}">${escapeHtml(t.navGuide)}</a>
         <a class="drawer-link" href="${docsHref}">${escapeHtml(t.navDocs)}</a>
@@ -388,9 +354,13 @@ export function renderPage({
     <div class="search-modal__backdrop" data-search-close></div>
     <div class="search-modal__dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.searchLabel)}">
       <div class="search-modal__input-row">
-        ${icon("search")}
+        <span class="search-modal__ico" aria-hidden="true">${icon("search")}</span>
         <input type="search" class="search-modal__input" data-search-input placeholder="${escapeHtml(t.searchPlaceholder)}" autocomplete="off" spellcheck="false">
         <button type="button" class="icon-btn" data-search-close aria-label="${escapeHtml(t.menuCloseLabel)}">${icon("xmark")}</button>
+      </div>
+      <div class="search-modal__chips" data-search-chips>
+        <span class="search-modal__chips-label">${isEn ? "Popular:" : "热门检索："}</span>
+        ${quickSearchChipsHtml}
       </div>
       <div class="search-modal__results" data-search-results role="listbox" data-empty-text="${escapeHtml(t.searchEmpty)}" data-noresult-text="${escapeHtml(t.searchNoResult)}">
         <p class="search-modal__empty">${escapeHtml(t.searchEmpty)}</p>

@@ -366,7 +366,7 @@ function withSecurityHeaders(response, pathname) {
       headers.set("Cache-Control", "no-store");
     } else if (
       pathname.startsWith("/assets/fonts/") ||
-      /^\/assets\/[^/]+\.[a-f0-9]{8}\.(?:css|js|svg)$/i.test(pathname)
+      /^\/assets\/(?:[^/]+\/)?[^/]+\.[a-f0-9]{8}\.(?:css|js|svg|webp|png)$/i.test(pathname)
     ) {
       headers.set("Cache-Control", "public, max-age=31536000, immutable");
     } else if (pathname.startsWith("/assets/")) {

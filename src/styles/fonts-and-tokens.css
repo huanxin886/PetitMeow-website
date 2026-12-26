@@ -122,33 +122,6 @@
   --shadow-phone-wing: 0 12px 28px rgba(0, 0, 0, 0.38);
 }
 
-/* ---- 5-Mode Multi-Font Switching (:root[data-font]) ---- */
-:root[data-font="kuaile"] {
-  --font-display: "PM-Fredoka", "PM-KuaiLe", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-sans: "PM-Nunito", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --display-weight: 600;
-}
-:root[data-font="marker"] {
-  --font-display: "PM-Nunito", "PM-Marker", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-sans: "PM-Nunito", "PM-Marker", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --display-weight: 700;
-}
-:root[data-font="wenkai"] {
-  --font-display: "PM-Nunito", "PM-WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
-  --font-sans: "PM-Nunito", "PM-WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --display-weight: 700;
-}
-:root[data-font="modern"] {
-  --font-display: "Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --font-sans: "Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
-  --display-weight: 700;
-}
-:root[data-font="system"] {
-  --font-display: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --font-sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --display-weight: 700;
-}
-
 /* ---- View Transitions API 圆心扩散换肤 ---- */
 ::view-transition-old(root),
 ::view-transition-new(root) {

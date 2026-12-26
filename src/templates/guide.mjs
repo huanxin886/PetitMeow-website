@@ -192,7 +192,7 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg = "", as
             <a class="btn-secondary" href="${prefix}/download/">${icon("download")}<span>${isEn ? "Download APK First" : "还没安装？先下载 APK"}</span></a>
           </div>
         </div>
-        ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika explaining the setup guide" : "手绘粗蜡笔风缇卡讲解使用引导插画", "art-figure--page", { eager: true })}
+        ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika explaining the setup guide" : "手绘粗蜡笔风缇卡讲解使用引导插画", "art-figure--page", { eager: true, assets })}
       </div>
     </section>
 
