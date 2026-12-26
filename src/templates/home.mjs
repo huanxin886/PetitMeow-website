@@ -281,15 +281,13 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
           <div class="hero-helper-row">
             <a class="helper-pill helper-pill--honey" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
               ${icon("flash")}
-              <span>${isEn ? "Mirror酱 Fast CDN" : "国内高速 Mirror酱"}</span>
+              <span>${isEn ? "Mirror酱 CDN" : "国内高速 Mirror酱"}</span>
               ${icon("arrow-up-right")}
             </a>
-            <span class="helper-dot" aria-hidden="true">·</span>
             <a class="helper-link" href="${escapeHtml(previewHref)}">
               ${icon("flask")}
-              <span>${isEn ? "Preview / Beta Channel" : "预览 / 测试版通道"}</span>
+              <span>${isEn ? "Preview / Beta" : "预览版通道"}</span>
             </a>
-            <span class="helper-dot" aria-hidden="true">·</span>
             <button
               type="button"
               class="helper-link tnum"
@@ -299,7 +297,6 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
               ${icon("message-circle")}
               <span class="copy-label">${isEn ? `QQ ${QQ_COMMUNITY_GROUP}` : `交流群 ${QQ_COMMUNITY_GROUP}`}</span>
             </button>
-            <span class="helper-dot" aria-hidden="true">·</span>
             <span class="helper-muted">${isEn ? "AGPL-3.0 Free" : "AGPL-3.0 免费"}</span>
           </div>
 
@@ -319,6 +316,10 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
 
         ${renderL2PhoneStage(lang, screens, assets)}
       </div>
+      <a class="hero-scroll-cue" href="#features">
+        <span>${isEn ? "Explore features" : "向下探索功能拼图"}</span>
+        ${icon("chevron-down")}
+      </a>
     </section>
 
     <section class="section section--tinted" id="features" data-reveal>

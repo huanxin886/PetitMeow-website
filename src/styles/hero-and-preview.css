@@ -5,16 +5,37 @@
 
 /* ---- L2 Split Hero (55:45 黄金比例双栏) ---- */
 .hero-l2 {
+  position: relative;
   overflow-x: clip;
-  padding-top: 40px;
-  padding-bottom: 64px;
+  min-height: calc(100svh - var(--header-h));
+  padding-top: clamp(24px, 3svh, 40px);
+  padding-bottom: clamp(24px, 3svh, 44px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(16px, 2.4svh, 28px);
   background: radial-gradient(ellipse 65% 420px at 78% 36%, var(--accent-soft), transparent 70%);
+}
+.hero-scroll-cue {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform 180ms var(--ease-out);
+}
+.hero-scroll-cue .ico {
+  transition: transform 200ms var(--ease-out);
 }
 
 .hero-l2__grid {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  gap: 40px;
+  gap: clamp(24px, 3vw, 44px);
   align-items: center;
 }
 
@@ -22,7 +43,7 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 20px;
+  gap: clamp(16px, 1.9svh, 20px);
   min-width: 0;
 }
 
@@ -100,7 +121,7 @@
   min-height: 48px;
   padding: 8px 16px 8px 20px;
   border-radius: 9999px 0 0 9999px;
-  font-size: 15px;
+  font-size: clamp(14px, 1.1vw, 15px);
   font-weight: 600;
   color: var(--accent-on);
   transition: background-color var(--dur-fast) var(--ease-out);
@@ -187,16 +208,17 @@
 
 .hero-guide-btn {
   min-height: 48px;
-  padding: 8px 20px;
+  padding: 8px 16px;
+  white-space: nowrap;
 }
 .hero-guide-btn .ico { color: var(--pastel-butter-ink); }
 
-/* ---- Lightweight Helper Row ---- */
+/* ---- Lightweight Helper Row (零孤立圆点，窄宽自然对齐换行) ---- */
 .hero-helper-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 8px 12px;
   font-size: 13px;
   color: var(--text-muted);
 }
@@ -209,6 +231,7 @@
   border-radius: 9999px;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   transition: background-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
 }
 .helper-pill--honey {
@@ -216,7 +239,6 @@
   color: var(--pastel-butter-ink);
 }
 .helper-pill:active { transform: scale(0.97); }
-.helper-dot { color: var(--border-strong); }
 .helper-link {
   display: inline-flex;
   align-items: center;
@@ -226,13 +248,18 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-body);
+  white-space: nowrap;
   transition: color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
 .helper-link.is-copied {
   color: var(--accent);
   background: var(--accent-soft);
 }
-.helper-muted { font-size: 13px; color: var(--text-muted); }
+.helper-muted {
+  font-size: 13px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
 
 /* ---- 4 Uniform KPI Metrics Bar ---- */
 .l2-stats {
@@ -264,9 +291,10 @@
 
 /* ---- Right Oat-Linen Dotted Phone Stage + Transparent Interactive Tika ---- */
 .l2-stage {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
-  padding: 28px 24px 24px;
+  padding: 24px 20px 20px;
   border-radius: 28px;
   border: 1px solid var(--border);
   background-color: var(--bg-tray);
@@ -289,7 +317,7 @@
 .triptych {
   position: relative;
   width: 100%;
-  height: clamp(368px, 44vh, 432px);
+  height: clamp(328px, 44svh, 444px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -390,17 +418,17 @@
 .triptych__arrow--next { right: 4px; }
 .triptych__arrow:active { transform: translateY(-50%) scale(0.95); }
 
-  .stage-controls {
-    position: relative;
-    z-index: 6;
-    width: 100%;
-    padding-right: 172px;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    text-align: left;
-  }
+.stage-controls {
+  position: relative;
+  z-index: 6;
+  width: 100%;
+  padding-right: clamp(132px, 31cqi, 172px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  text-align: left;
+}
 .trip-bar {
   display: flex;
   flex-wrap: wrap;
@@ -518,7 +546,7 @@
   transform: translate3d(0, -10px, 0) rotate(-3deg);
 }
 .art-figure--stage-tika {
-  width: 172px;
+  width: clamp(128px, 31cqi, 172px);
 }
 
 /* ---- 12-Col Asymmetric Cozy Bento Grid (#features) ---- */
@@ -660,7 +688,7 @@
   align-items: center;
 }
 .mini-phone {
-  width: 144px;
+  width: clamp(116px, 11vw, 144px);
   max-width: 100%;
   aspect-ratio: 540 / 1102;
   border-radius: 20px;
@@ -678,6 +706,8 @@
 @media (hover: hover) and (pointer: fine) {
   .split-dl__main:hover,
   .split-dl__caret:hover { background: var(--accent-hover); }
+  .hero-scroll-cue:hover { color: var(--accent); background: var(--accent-soft); }
+  .hero-scroll-cue:hover .ico { transform: translateY(2px); }
   .split-dl__item:hover { background: var(--bg-subtle); }
   .split-dl__foot:hover { text-decoration: underline; text-underline-offset: 4px; }
   .helper-pill--honey:hover { filter: brightness(0.96); }
@@ -696,8 +726,27 @@
   .bento-more-details__summary:hover { color: var(--accent); }
 }
 
-/* ---- L2 Hero & Bento Responsive ---- */
-@media (max-width: 1040px) {
+/* ---- L2 Hero & Bento Adaptive Breakpoints ---- */
+@media (max-width: 1140px) and (min-width: 961px) {
+  .split-dl__main { padding: 8px 12px 8px 16px; }
+  .split-dl__caret { width: 38px; }
+  .hero-guide-btn { padding: 8px 12px; font-size: 13px; }
+  .hero-helper-row { gap: 8px; font-size: 12px; }
+  .helper-pill,
+  .helper-link,
+  .helper-muted { font-size: 12px; }
+  .helper-pill { padding: 4px 8px; }
+  .helper-link { padding: 4px; }
+}
+
+@media (max-width: 960px) {
+  .hero-l2 {
+    min-height: auto;
+    display: block;
+    padding-top: 28px;
+    padding-bottom: 56px;
+  }
+  .hero-scroll-cue { display: none; }
   .hero-l2__grid {
     grid-template-columns: 1fr;
     gap: 32px;
@@ -710,7 +759,7 @@
   .hero-actions { justify-content: center; }
   .hero-helper-row { justify-content: center; }
   .l2-stats { max-width: 640px; }
-  .l2-stage { max-width: 680px; width: 100%; margin: 0 auto; }
+  .l2-stage { max-width: 640px; width: 100%; margin: 0 auto; }
 }
 
 @media (max-width: 900px) {
@@ -725,7 +774,6 @@
   .hero-l2 { padding-top: 24px; padding-bottom: 48px; }
   .hero-actions { width: 100%; flex-direction: column; }
   .hero-helper-row { gap: 8px 12px; }
-  .helper-dot { display: none; }
   .split-dl { width: 100%; }
   .split-dl__main { flex: 1; justify-content: center; }
   .hero-guide-btn { width: 100%; }
