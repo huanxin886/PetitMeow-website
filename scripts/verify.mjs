@@ -36,19 +36,11 @@ const REQUIRED_CUSTOM_OFL_FONTS = [
   "nunito-700.woff2",
   "zcool-kuaile-core.woff2",
   "zcool-kuaile-ext.woff2",
-  "lxgw-marker-core.woff2",
-  "lxgw-marker-ext.woff2",
-  "lxgw-wenkai-core.woff2",
-  "lxgw-wenkai-ext.woff2",
 ];
-const REQUIRED_GEIST_LATIN_FONTS = [
-  "geist-latin-400-normal.woff2",
-  "geist-latin-600-normal.woff2",
-  "geist-latin-700-normal.woff2",
+const REQUIRED_GEIST_MONO_FONTS = [
   "geist-mono-latin-400-normal.woff2",
   "geist-mono-latin-600-normal.woff2",
 ];
-const REQUIRED_FONT_CSS_PRESETS = ["kuaile", "marker", "wenkai", "modern"];
 
 // 门禁 3 极简白名单：仅放行纯 JS 钩子、状态前缀、路由体标记、代码语言标记与少量纯布局容器/默认变体类
 const ALLOWED_CLASS_PREFIXES = ["is-", "js-", "page-", "language-"];
@@ -331,20 +323,25 @@ async function run() {
     );
   });
 
-  await checkAsync("Self-hosted multi-fonts (9 OFL subsets + trimmed Geist latin, 0 latin-ext, 4 font CSS)", async () => {
+  await checkAsync("Self-hosted locked kuaile fonts (5 OFL + 2 Geist Mono, 0 unused/latin-ext)", async () => {
     const fontsDir = path.join(DIST, "assets", "fonts");
     const entries = await readdir(fontsDir);
     const woffFiles = entries.filter((f) => f.endsWith(".woff2"));
-    const fontCssFiles = entries.filter((f) => /^font-[a-z]+\.[a-f0-9]{8}\.css$/i.test(f));
 
     for (const req of REQUIRED_CUSTOM_OFL_FONTS) {
       assert.ok(woffFiles.includes(req), `Missing custom OFL font subset: ${req}`);
       assert.equal(await fileExistsNonEmpty(path.join(fontsDir, req)), true, `Empty font: ${req}`);
     }
-    for (const req of REQUIRED_GEIST_LATIN_FONTS) {
-      assert.ok(woffFiles.includes(req), `Missing trimmed Geist latin font: ${req}`);
+    for (const req of REQUIRED_GEIST_MONO_FONTS) {
+      assert.ok(woffFiles.includes(req), `Missing Geist Mono latin font: ${req}`);
       assert.equal(await fileExistsNonEmpty(path.join(fontsDir, req)), true, `Empty font: ${req}`);
     }
+
+    assert.equal(
+      woffFiles.length,
+      REQUIRED_CUSTOM_OFL_FONTS.length + REQUIRED_GEIST_MONO_FONTS.length,
+      `Expected exactly 7 woff2 files (zero unused fonts), got: ${woffFiles.join(", ")}`,
+    );
 
     const latinExtFiles = entries.filter((f) => f.includes("latin-ext"));
     assert.deepEqual(
@@ -353,31 +350,14 @@ async function run() {
       `Forbidden latin-ext font files in dist/assets/fonts: ${latinExtFiles.join(", ")}`,
     );
 
-    for (const preset of REQUIRED_FONT_CSS_PRESETS) {
-      const matches = fontCssFiles.filter((f) =>
-        new RegExp(`^font-${preset}\\.[a-f0-9]{8}\\.css$`).test(f),
-      );
-      assert.equal(
-        matches.length,
-        1,
-        `Expected exactly 1 on-demand font CSS for "${preset}", got: ${matches.join(", ")}`,
-      );
-      const cssContent = await readFile(path.join(fontsDir, matches[0]), "utf8");
-      assert.ok(cssContent.length > 0, `Empty font CSS: ${matches[0]}`);
-      for (const m of cssContent.matchAll(/url\(["']?(\/assets\/fonts\/[^"')]+)["']?\)/g)) {
-        assert.equal(
-          await fileExistsNonEmpty(resolveDistTarget(m[1])),
-          true,
-          `${matches[0]} references missing font asset: ${m[1]}`,
-        );
-      }
-    }
-
-    // 同时核对 base.*.css 内联 @font-face（如 Geist Mono）引用的字体文件全部存在
+    // 核对 base.*.css 内联全部 @font-face（PM-KuaiLe / PM-Fredoka / PM-Nunito / Geist Mono）且引用字体文件 100% 存在
     const assetEntries = await readdir(path.join(DIST, "assets"));
     const baseCssName = assetEntries.find((f) => /^base\.[a-f0-9]{8}\.css$/.test(f));
     assert.ok(baseCssName, "Missing hashed dist/assets/base.<8hex>.css");
     const baseCssContent = await readFile(path.join(DIST, "assets", baseCssName), "utf8");
+    for (const fam of ["PM-KuaiLe", "PM-Fredoka", "PM-Nunito", "Geist Mono"]) {
+      assert.ok(baseCssContent.includes(fam), `${baseCssName} missing @font-face for ${fam}`);
+    }
     for (const m of baseCssContent.matchAll(/url\(["']?(\/assets\/fonts\/[^"')]+)["']?\)/g)) {
       assert.equal(
         await fileExistsNonEmpty(resolveDistTarget(m[1])),
@@ -581,6 +561,8 @@ async function run() {
       "/assets/*.css",
       "/assets/*.js",
       "/assets/icons.*.svg",
+      "/assets/art/*.*.webp",
+      "/assets/screens/*.*.webp",
     ]) {
       const routeHeaders = rules.get(immRoute) || [];
       assert.ok(
@@ -660,7 +642,7 @@ async function run() {
     await checkAsync(`Homepage constraints & Gate 5 LCP preload/no-lazy: ${homeRel}`, async () => {
       const html = await readFile(path.join(DIST, homeRel), "utf8");
       assert.ok(html.includes('data-theme="light"'), `${homeRel} must default to light theme`);
-      assert.ok(html.includes('data-font="kuaile"'), `${homeRel} must default to kuaile font`);
+      assert.equal(html.includes("data-font-picker"), false, `${homeRel} must not contain font switcher`);
       assert.equal(html.includes("float-nav"), false, `${homeRel} must not contain .float-nav`);
       assert.equal(html.includes("data-clock-reset"), false, `${homeRel} must not contain reset clock`);
       assert.equal(html.includes("距 06:00 日切"), false, `${homeRel} must not contain hero reset countdown`);
@@ -670,30 +652,36 @@ async function run() {
       assert.equal(html.includes("RSA-4096"), false, `${homeRel} must not contain RSA-4096`);
       assert.equal(html.includes("38:87:D9:63"), false, `${homeRel} must not expose cert hex`);
       for (const screen of SCREEN_ASSETS) {
-        assert.ok(html.includes(`/assets/screens/${screen}`), `${homeRel} missing ${screen}`);
+        const stem = screen.replace(/\.webp$/i, "");
+        const re = new RegExp(`/assets/screens/${stem}\\.[a-f0-9]{8}\\.webp`);
+        assert.ok(re.test(html), `${homeRel} missing content-hashed screen ${screen}`);
       }
 
-      // 门禁 5：<head> 必须预加载首屏 LCP 关键图，且 <img> 标签严禁 loading="lazy"
+      // 门禁 5：<head> 必须预加载首屏 LCP 关键图（均须内容哈希防旧缓存），且 <img> 标签严禁 loading="lazy"
       const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
       assert.ok(headMatch, `${homeRel} missing <head>`);
       const preloadLinks = [...headMatch[1].matchAll(/<link\b[^>]*\brel=["']preload["'][^>]*>/gi)].map(
         (m) => m[0],
       );
 
-      for (const lcpAsset of ["app-home.webp", "tika-hero.webp"]) {
+      for (const [dir, stem] of [
+        ["screens", "app-home"],
+        ["art", "tika-hero"],
+      ]) {
+        const assetRe = new RegExp(`/assets/${dir}/${stem}\\.[a-f0-9]{8}\\.webp`);
         assert.ok(
-          preloadLinks.some((tag) => tag.includes(lcpAsset)),
-          `${homeRel} <head> missing rel="preload" for ${lcpAsset}`,
+          preloadLinks.some((tag) => assetRe.test(tag)),
+          `${homeRel} <head> missing hashed rel="preload" for ${dir}/${stem}.<8hex>.webp`,
         );
         const imgTags = [...html.matchAll(/<img\b[^>]*>/gi)]
           .map((m) => m[0])
-          .filter((tag) => tag.includes(lcpAsset));
-        assert.ok(imgTags.length >= 1, `${homeRel} missing <img> for ${lcpAsset}`);
+          .filter((tag) => assetRe.test(tag));
+        assert.ok(imgTags.length >= 1, `${homeRel} missing hashed <img> for ${dir}/${stem}.<8hex>.webp`);
         for (const tag of imgTags) {
           assert.equal(
             /\bloading\s*=\s*["']?lazy["']?/i.test(tag),
             false,
-            `${homeRel} LCP image ${lcpAsset} must not use loading="lazy": ${tag}`,
+            `${homeRel} LCP image ${stem} must not use loading="lazy": ${tag}`,
           );
         }
       }

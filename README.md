@@ -51,10 +51,8 @@ Self-hosted font subsets bundled in `src/assets/fonts/` and `dist/assets/fonts/`
 
 - **ZCOOL KuaiLe（站酷快乐体）** — ZCOOL / Hu XiaoBo Studio (Google Fonts), SIL OFL 1.1
 - **Fredoka** — Milena Brandao (Google Fonts), SIL OFL 1.1
-- **LXGW Marker Gothic（霞鹜漫黑）** — LXGW, SIL OFL 1.1
-- **LXGW WenKai（霞鹜文楷）** — LXGW, SIL OFL 1.1
 - **Nunito** — Vernon Adams, Cyreal & Jacques Le Bailly (Google Fonts), SIL OFL 1.1
-- **Geist & Geist Mono** — Vercel Inc. (`@fontsource/geist`, `@fontsource/geist-mono`), SIL OFL 1.1
+- **Geist Mono** — Vercel Inc. (`@fontsource/geist-mono`), SIL OFL 1.1
 
 ## License
 
