@@ -29,7 +29,7 @@ function resolveArtUrl(file, assets) {
 }
 
 /**
- * 渲染 L2 右侧暖燕麦点阵手机舞台（主屏挺立 + 后屏 -5.5° 倾斜叠放 + 透明底可点击互动缇卡）。
+ * 渲染 L2 右侧无框星轨悬浮手机舞台（主屏挺立 + 后屏 -5.5° 倾斜叠放 + 三层防抖透明底缇卡）。
  */
 function renderL2PhoneStage(lang, screens, assets) {
   const isEn = lang === "en";
@@ -80,7 +80,6 @@ function renderL2PhoneStage(lang, screens, assets) {
       ];
 
   return `<div class="l2-stage">
-    <span class="stage-sparkle stage-sparkle--tl" aria-hidden="true">${icon("sparkle")}</span>
     <div class="triptych" data-triptych>
       <div class="triptych__world" data-trip-world>
         <div class="triptych__rig" data-trip-rig>
@@ -111,7 +110,9 @@ function renderL2PhoneStage(lang, screens, assets) {
     <div class="tika-stage-anchor" data-tika-widget data-tika-phrases="${escapeHtml(JSON.stringify(phrases))}">
       <div class="tika-bubble" data-tika-bubble aria-live="polite">${escapeHtml(phrases[0])}</div>
       <button type="button" class="tika-mascot-btn" data-tika-btn aria-label="${isEn ? "Say hi to Tika" : "点点缇卡切换互动短句"}">
-        ${renderArtFigure("tika-hero.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika welcoming you to PetitMeow" : "粗蜡笔手绘缇卡托腮欢迎插画", "art-figure--stage-tika", { eager: true, assets })}
+        <span class="tika-hover">
+          ${renderArtFigure("tika-hero.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika welcoming you to PetitMeow" : "粗蜡笔手绘缇卡托腮欢迎插画", "art-figure--stage-tika", { eager: true, assets })}
+        </span>
       </button>
     </div>
   </div>`;
@@ -316,15 +317,16 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
 
         ${renderL2PhoneStage(lang, screens, assets)}
       </div>
-      <a class="hero-scroll-cue" href="#features">
+      <a class="hero-scroll-cue" href="#features" data-scroll-cue>
+        <span class="scroll-cue__dot" aria-hidden="true"></span>
         <span>${isEn ? "Explore features" : "向下探索功能拼图"}</span>
-        ${icon("chevron-down")}
+        <span class="scroll-cue__chevrons" aria-hidden="true">${icon("chevron-down")}${icon("chevron-down")}</span>
       </a>
     </section>
 
-    <section class="section section--tinted" id="features" data-reveal>
+    <section class="section section--tinted" id="features">
       <div class="wrap">
-        <div class="bento-head">
+        <div class="bento-head" data-reveal>
           <div class="section-head">
             <div class="section-kicker">${isEn ? `Core Capabilities · ${m.groupCount} Groups / ${m.taskCount} Tasks` : `核心能力拼图 · ${m.groupCount} 大分组 ${m.taskCount} 项任务`}</div>
             <h2 class="section-title">${isEn ? "Cozy Automation Built Around Your Daily Play" : "一目了然的治愈功能拼图"}</h2>
@@ -333,49 +335,81 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
         </div>
 
         <div class="bento-grid">
-          <article class="bento-card bento-card--leaf bento-span-7" data-reveal style="--stagger-i:0">
-            <div class="bento-card__copy">
-              <span class="pastel-tag pastel-tag--sky">${isEn ? `Flagship · ${groupCountMap.periodic || 5} Fishing Scenes` : `旗舰核心 · ${groupCountMap.periodic || 5} 场景钓鱼`}</span>
-              <h3 class="bento-card__title">${isEn ? "5-Scene Auto Fishing & 30 Hz Bite Hook" : "全能自动钓鱼 & 30 Hz 极速提竿"}</h3>
-              <p class="bento-card__desc">${isEn ? "Fixed, coastal, river, pond & bazaar bridge fishing with audio bite fusion, auto-cooking recovery & UID-masked catch album." : "覆盖定点、海岸、河道、鱼塘与星空街市绕桥；支持敲击音效混音提竿、缺体力自动做菜与炫彩自动截存。"}</p>
+          <article class="bento-card bento-span-7" data-reveal style="--stagger-i:0">
+            <div class="bento-card__surface bento-card--leaf">
+              <div class="bento-card__copy">
+                <span class="pastel-tag pastel-tag--sky">${isEn ? `Flagship · ${groupCountMap.periodic || 5} Fishing Scenes` : `旗舰核心 · ${groupCountMap.periodic || 5} 场景钓鱼`}</span>
+                <h3 class="bento-card__title">${isEn ? "5-Scene Auto Fishing & 30 Hz Bite Hook" : "全能自动钓鱼 & 30 Hz 极速提竿"}</h3>
+                <p class="bento-card__desc">${isEn ? "Fixed, coastal, river, pond & bazaar bridge fishing with audio bite fusion, auto-cooking recovery & UID-masked catch album." : "覆盖定点、海岸、河道、鱼塘与星空街市绕桥；支持敲击音效混音提竿、缺体力自动做菜与炫彩自动截存。"}</p>
+                <div class="bento-chips">
+                  <span class="bento-chip">${isEn ? "5 Cast Strategies" : "5 套抛竿策略"}</span>
+                  <span class="bento-chip tnum">${isEn ? `${visionPairs} ONNX Pairs` : `${visionPairs} 组双精度模型`}</span>
+                  <span class="bento-chip">${isEn ? "UID Masking" : "UID 自动遮黑"}</span>
+                </div>
+              </div>
+              <div class="bento-card__media">
+                <div class="mini-phone">
+                  <img src="${escapeHtml(settingsScreenUrl)}" alt="${isEn ? "Settings & model options preview" : "设置与视觉模型选项实机画面"}" width="540" height="1102" loading="lazy" decoding="async">
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-span-5" data-reveal style="--stagger-i:1">
+            <div class="bento-card__surface bento-card--honey">
+              <div class="bento-card__top">
+                <span class="pastel-tag pastel-tag--butter">${isEn ? "Daily & Workbenches" : "日常 & 离线工作台"}</span>
+                ${renderArtFigure("tika-mascot.webp", isEn ? "Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手", "art-figure--bento", { assets })}
+              </div>
+              <h3 class="bento-card__title">${isEn ? "Daily Routine + Hybrid Flower & Recipe Tools" : "日常一条龙 + 杂交花 / 食谱工作台"}</h3>
+              <p class="bento-card__desc">${isEn ? `${groupCountMap.routine || 13} daily tasks with zero paid-tap risk; built-in flower solver, recipe calculator & multi-account catch ledger.` : `${groupCountMap.routine || 13} 项日常领奖严防误触付费项；内置杂交花排布求解、菜谱售价试算与多账号渔获账本。`}</p>
               <div class="bento-chips">
-                <span class="bento-chip">${isEn ? "5 Cast Strategies" : "5 套抛竿策略"}</span>
-                <span class="bento-chip tnum">${isEn ? `${visionPairs} ONNX Pairs` : `${visionPairs} 组双精度模型`}</span>
-                <span class="bento-chip">${isEn ? "UID Masking" : "UID 自动遮黑"}</span>
-              </div>
-            </div>
-            <div class="bento-card__media">
-              <div class="mini-phone">
-                <img src="${escapeHtml(settingsScreenUrl)}" alt="${isEn ? "Settings & model options preview" : "设置与视觉模型选项实机画面"}" width="540" height="1102" loading="lazy" decoding="async">
+                <span class="bento-chip">${isEn ? "17 Neighbors" : "17 位友邻对话"}</span>
+                <span class="bento-chip">${isEn ? "ZIP Backup" : "全量 ZIP 备份"}</span>
+                <span class="bento-chip">${isEn ? "24 Rhythm Charts" : "24 首节奏谱面"}</span>
               </div>
             </div>
           </article>
 
-          <article class="bento-card bento-card--honey bento-span-5" data-reveal style="--stagger-i:1">
-            <div class="bento-card__top">
-              <span class="pastel-tag pastel-tag--butter">${isEn ? "Daily & Workbenches" : "日常 & 离线工作台"}</span>
-              ${renderArtFigure("tika-mascot.webp", isEn ? "Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手", "art-figure--bento", { assets })}
+          <article class="bento-card bento-span-5" data-reveal style="--stagger-i:2">
+            <div class="bento-card__surface bento-card--blush">
+              <div class="bento-card__top">
+                <span class="pastel-tag pastel-tag--blush">${isEn ? "Gathering & Minimap" : "采集与全岛建图"}</span>
+                ${renderArtFigure("tika-guide.webp", isEn ? "Tika reading an island guide" : "粗蜡笔手绘缇卡翻阅地图引导", "art-figure--bento", { assets })}
+              </div>
+              <h3 class="bento-card__title">${isEn ? "White-Line Woodcutting, Beachcombing & Minimap" : "白线砍树、双道赶海与悬浮小地图"}</h3>
+              <p class="bento-card__desc">${isEn ? "Low-angle orchard chopping & flower picking, snowball-safe beachcombing with tongs, plus interactive FloatingX island panorama editor." : "沿白线低视角摇果砍树与采花、防涉水屏蔽雪球赶海，支持全岛全景建图与透明悬浮小地图编辑。"}</p>
+              <div class="bento-chips">
+                <span class="bento-chip">${isEn ? "Low-Angle Chopping" : "低视角白线砍树"}</span>
+                <span class="bento-chip">${isEn ? "Snowball-Safe" : "防涉水雪球"}</span>
+                <span class="bento-chip">${isEn ? "Floating Minimap" : "悬浮小地图"}</span>
+              </div>
             </div>
-            <h3 class="bento-card__title">${isEn ? "Daily Routine + Hybrid Flower & Recipe Tools" : "日常一条龙 + 杂交花 / 食谱工作台"}</h3>
-            <p class="bento-card__desc">${isEn ? `${groupCountMap.routine || 13} daily tasks with zero paid-tap risk; built-in flower solver, recipe calculator & multi-account catch ledger.` : `${groupCountMap.routine || 13} 项日常领奖严防误触付费项；内置杂交花排布求解、菜谱售价试算与多账号渔获账本。`}</p>
-            <div class="bento-chips">
-              <span class="bento-chip">${isEn ? "17 Neighbors" : "17 位友邻对话"}</span>
-              <span class="bento-chip">${isEn ? "ZIP Backup" : "全量 ZIP 备份"}</span>
-              <span class="bento-chip">${isEn ? "24 Rhythm Charts" : "24 首节奏谱面"}</span>
-            </div>
-          </article>
-
-          <article class="bento-card bento-card--blush bento-span-5" data-reveal style="--stagger-i:2">
-            <span class="pastel-tag pastel-tag--blush">${isEn ? "Gathering & Minimap" : "采集与全岛建图"}</span>
-            <h3 class="bento-card__title">${isEn ? "White-Line Woodcutting, Beachcombing & Minimap" : "白线砍树、双道赶海与悬浮小地图"}</h3>
-            <p class="bento-card__desc">${isEn ? "Low-angle orchard chopping & flower picking, snowball-safe beachcombing with tongs, plus interactive FloatingX island panorama editor." : "沿白线低视角摇果砍树与采花、防涉水屏蔽雪球赶海，支持全岛全景建图与透明悬浮小地图编辑。"}</p>
           </article>
 
           <article class="bento-card bento-span-7" data-reveal style="--stagger-i:3">
-            <span class="pastel-tag pastel-tag--neutral">${isEn ? `3 Backends · 5 Remote Bots · ${m.mcpToolCount} MCP` : `三后端 · 5 端 Bot 远控 · ${m.mcpToolCount} 项 MCP`}</span>
-            <h3 class="bento-card__title">${isEn ? "Off-Screen Virtual Display, Hardware Stop & Remote Bots" : "Shizuku 息屏挂机、硬件急停与多端远程控制"}</h3>
-            <p class="bento-card__desc">${isEn ? "Run off-screen via Shizuku or Root (plus Accessibility fallback) with 1-frame calibration, 300ms dual-volume stop, dual opt-in privacy & opt-in QQ / Telegram / WeChat Bot commands." : "支持 Shizuku / Root 后台虚拟屏与无障碍模式；具备单帧四角校准、双音量 300ms 硬件急停、默认零遥测与 5 端 Bot 双向指令。"}</p>
-            <a class="text-link bento-card__link" href="${prefix}/guide/#backend-wizard">${isEn ? "Compare 3 Backends & Setup Wizard" : "对比三后端与交互式配置向导"}${icon("arrow-right")}</a>
+            <div class="bento-card__surface bento-card--split">
+              <div class="bento-card__copy">
+                <span class="pastel-tag pastel-tag--neutral">${isEn ? `3 Backends · 5 Remote Bots · ${m.mcpToolCount} MCP` : `三后端 · 5 端 Bot 远控 · ${m.mcpToolCount} 项 MCP`}</span>
+                <h3 class="bento-card__title">${isEn ? "Off-Screen Virtual Display, Hardware Stop & Remote Bots" : "Shizuku 息屏挂机、硬件急停与多端远程控制"}</h3>
+                <p class="bento-card__desc">${isEn ? "Run off-screen via Shizuku or Root (plus Accessibility fallback) with 1-frame calibration, 300ms dual-volume stop, dual opt-in privacy & opt-in QQ / Telegram / WeChat Bot commands." : "支持 Shizuku / Root 后台虚拟屏与无障碍模式；具备单帧四角校准、双音量 300ms 硬件急停、默认零遥测与 5 端 Bot 双向指令。"}</p>
+                <a class="text-link bento-card__link" href="${prefix}/guide/#backend-wizard">${isEn ? "Compare 3 Backends & Setup Wizard" : "对比三后端与交互式配置向导"}${icon("arrow-right")}</a>
+              </div>
+              <dl class="bento-specs">
+                <div class="bento-spec">
+                  <dt>${isEn ? "Shizuku 720P Off-Screen" : "Shizuku 720P 息屏"}</dt>
+                  <dd>${isEn ? "Wireless debugging virtual display, zero PC needed" : "本机无线调试独立虚拟屏，息屏切后台照常挂机"}</dd>
+                </div>
+                <div class="bento-spec">
+                  <dt>${isEn ? "Root & Accessibility" : "Root 虚拟屏 + 无障碍兜底"}</dt>
+                  <dd>${isEn ? "Root 720P/1080P or zero-privilege foreground fallback" : "支持 Root 高清虚拟屏，不便提权亦可无障碍直跑"}</dd>
+                </div>
+                <div class="bento-spec">
+                  <dt>${isEn ? "300ms Stop & 5 Bots" : "双音量 300ms 急停 & 5 端 Bot"}</dt>
+                  <dd>${isEn ? "RAII TouchGuard + opt-in QQ / TG / Discord / KOOK / WeChat" : "RAII 防卡键 + 可选 QQ / TG / Discord / KOOK / 微信远控"}</dd>
+                </div>
+              </dl>
+            </div>
           </article>
         </div>
 

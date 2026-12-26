@@ -143,8 +143,9 @@ function parseHeadersFile(text) {
  */
 function extractCssSelectorClasses(cssText) {
   const noComments = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+  // 优先整体剥离带引号的 url("...") / url('...')（防止 SVG data URI 内嵌 url(%23n) 的括号截断并破坏引号配对）
   const noStrings = noComments.replace(
-    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)]*\)/g,
+    /url\(\s*"(?:\\.|[^"\\])*"\s*\)|url\(\s*'(?:\\.|[^'\\])*'\s*\)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\((?:\\.|[^)"'])*\)/gi,
     " ",
   );
   const classes = new Set();

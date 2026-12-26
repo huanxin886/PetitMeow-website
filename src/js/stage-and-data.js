@@ -1,8 +1,8 @@
 /**
  * PetitMeow 官网前端核心交互模块（二）：
- * - 5 张真机实拍竖屏手机三台扇面舞台（单 pointerId 拖拽、侧翼点击、外部/中央点击全屏灯箱、零 FSL 几何缓存）；
- * - 首页 L2 舞台透明底「缇卡」互动气泡（短句循环切换 + 轻弹跳反馈，自动遵循 reduced-motion）；
- * - 零强制同步布局（FSL）吸顶顶栏毛玻璃 + ResizeObserver 缓存进度的返回顶部环；
+ * - 5 张真机实拍竖屏手机双机叠放舞台（1:1 阻尼跟手拖拽、10px 方向滞回锁定、Apple flick 切张、out<->stack 无残影瞬移、灯箱）；
+ * - 首页 L2 舞台透明底「缇卡」可中断 WAAPI 弹跳 + 气泡原点轻弹（自动遵循 reduced-motion）；
+ * - 零强制同步布局（FSL）单 rAF 滚动驱动：吸顶毛玻璃、底部 Scroll Cue 滚离淡出、ResizeObserver 缓存进度的返回顶部环；
  * - 防留白滚动逐层展开（IO + 轻量 rAF passive scroll 兜底 + 全部展开即解绑 + beforeprint 全展开）；
  * - 读写分离的滑动胶囊 Tab、纯 GPU scaleX 核对清单进度条、FAQ、外置 Sprite 复制按钮、TOC 高亮。
  * （实时 GitHub Star 与 Release 全字段水合已拆分至 release-sync.js）
@@ -14,12 +14,11 @@
   const PM = window.__PM__ || {};
   const isEn = Boolean(PM.isEn);
   const reducedMotion = PM.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)");
-  const finePointer = PM.finePointer || window.matchMedia("(hover: hover) and (pointer: fine)");
   const showToast = PM.showToast || (() => {});
   const openLightbox = PM.openLightbox || (() => {});
 
   /* ------------------------------------------------------------------------
-     1. 真机 5 屏竖屏手机展示舞台（单 pointerId 拖拽 + 零空转 rAF + 灯箱）
+     1. 真机 5 屏竖屏手机展示舞台（1:1 阻尼拖拽 + out<->stack 瞬移防残影 + 灯箱）
      ------------------------------------------------------------------------ */
   function initRealPhoneStage() {
     const stage = document.querySelector("[data-triptych]");
@@ -57,8 +56,27 @@
       });
     }
 
-    function applySlots() {
+    // 防残影瞬移状态：追踪 out <-> stack 跳变卡，双 rAF 后安全清除 .is-instant（零 FSL）
+    const pendingInstant = new Set();
+    let instantRaf1 = 0;
+    let instantRaf2 = 0;
+
+    function clearPendingInstantSchedule() {
+      if (instantRaf1) {
+        cancelAnimationFrame(instantRaf1);
+        instantRaf1 = 0;
+      }
+      if (instantRaf2) {
+        cancelAnimationFrame(instantRaf2);
+        instantRaf2 = 0;
+      }
+    }
+
+    function applySlots(allowInstantWrap = true) {
+      clearPendingInstantSchedule();
+
       cards.forEach((card, idx) => {
+        const prevSlot = card.dataset.slot || "";
         const dist = (idx - activeIdx + N) % N;
         const slot =
           dist === 0
@@ -68,6 +86,18 @@
               : dist === N - 1
                 ? "out"
                 : "stack";
+        const isWrapJump =
+          allowInstantWrap &&
+          ((prevSlot === "out" && slot === "stack") || (prevSlot === "stack" && slot === "out"));
+
+        if (isWrapJump) {
+          card.classList.add("is-instant");
+          pendingInstant.add(card);
+        } else if (pendingInstant.delete(card)) {
+          // 连续快切时若该卡重新进入可见过渡槽位，立刻恢复 CSS transition
+          card.classList.remove("is-instant");
+        }
+
         card.dataset.slot = slot;
         const visible = dist === 0 || dist === 1;
         card.setAttribute("aria-hidden", String(!visible));
@@ -75,12 +105,24 @@
         const zoomBtn = card.querySelector("[data-phone-zoom]");
         if (zoomBtn) zoomBtn.tabIndex = slot === "center" ? 0 : -1;
       });
+
+      if (pendingInstant.size > 0) {
+        instantRaf1 = requestAnimationFrame(() => {
+          instantRaf1 = 0;
+          instantRaf2 = requestAnimationFrame(() => {
+            instantRaf2 = 0;
+            pendingInstant.forEach((card) => card.classList.remove("is-instant"));
+            pendingInstant.clear();
+          });
+        });
+      }
+
       updateMeta();
     }
 
     function goTo(next) {
       activeIdx = ((next % N) + N) % N;
-      applySlots();
+      applySlots(true);
     }
 
     prevBtns.forEach((b) => b.addEventListener("click", () => goTo(activeIdx - 1)));
@@ -108,43 +150,176 @@
       });
     });
 
-    // 绑定单一 pointerId 处理水平拖拽，配合 pointercancel 防多指/系统手势冲突
+    // Apple 级 1:1 阻尼跟手拖拽：10px 方向滞回锁定，仅在锁定水平拖拽时 capture，绝不抢占纵向滚屏或破坏卡片 click
+    const LOCK_THRESHOLD = 10;
+    const FLIP_DIST = 45;
+    const FLICK_VELOCITY = 0.15;
+    const MAX_DRAG_OFFSET = 56;
+
     let activePointerId = null;
+    let hasCapture = false;
+    let dragAxis = "";
     let dragStartX = 0;
+    let dragStartY = 0;
+    let lastMoveX = 0;
+    let lastMoveTime = 0;
+    let velocity = 0;
+    let dragOffset = 0;
+    let dragRaf = 0;
     let didDrag = false;
+    let didDragResetTimer = 0;
+
+    function rubberband(dx) {
+      const abs = Math.abs(dx);
+      const damped = (MAX_DRAG_OFFSET * (abs * 0.36)) / (MAX_DRAG_OFFSET + abs * 0.36);
+      return dx < 0 ? -damped : damped;
+    }
+
+    function paintDragOffset() {
+      dragRaf = 0;
+      if (dragAxis !== "x" || reducedMotion.matches) return;
+      rig.style.transform = `translate3d(${dragOffset.toFixed(1)}px, 0, 0)`;
+    }
+
+    function releaseDragState(pointerId, dx, commit) {
+      if (dragRaf) {
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
+      }
+
+      const wasHorizontal = dragAxis === "x";
+      const captured = hasCapture;
+      const now = performance.now();
+      const recentFlick = wasHorizontal && Math.abs(velocity) > FLICK_VELOCITY && now - lastMoveTime < 100;
+
+      activePointerId = null;
+      hasCapture = false;
+      dragAxis = "";
+      dragOffset = 0;
+
+      if (captured) {
+        try {
+          world.releasePointerCapture?.(pointerId);
+        } catch {
+          // 指针已自然释放时忽略
+        }
+      }
+
+      if (wasHorizontal) {
+        rig.classList.remove("is-dragging");
+        rig.style.transform = "";
+        rig.style.willChange = "";
+
+        // 宏任务末尾自动复位 didDrag，避免拖出容器未触发 click 时误吞下一次点击
+        clearTimeout(didDragResetTimer);
+        didDragResetTimer = window.setTimeout(() => {
+          didDrag = false;
+        }, 0);
+
+        if (commit && (Math.abs(dx) > FLIP_DIST || recentFlick)) {
+          const step = recentFlick ? (velocity < 0 ? 1 : -1) : dx < 0 ? 1 : -1;
+          goTo(activeIdx + step);
+        }
+      }
+
+      velocity = 0;
+    }
 
     world.addEventListener("pointerdown", (e) => {
       if (activePointerId !== null) return;
       if (e.button && e.button !== 0) return;
       if (e.target.closest("button")) return;
       activePointerId = e.pointerId;
+      hasCapture = false;
+      dragAxis = "";
       dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      lastMoveX = e.clientX;
+      lastMoveTime = performance.now();
+      velocity = 0;
+      dragOffset = 0;
       didDrag = false;
+      clearTimeout(didDragResetTimer);
     });
-    window.addEventListener(
+
+    world.addEventListener(
       "pointermove",
       (e) => {
         if (e.pointerId !== activePointerId) return;
-        if (Math.abs(e.clientX - dragStartX) > 12) didDrag = true;
+        const dx = e.clientX - dragStartX;
+        const dy = e.clientY - dragStartY;
+
+        if (!dragAxis) {
+          const absX = Math.abs(dx);
+          const absY = Math.abs(dy);
+          if (absX <= LOCK_THRESHOLD && absY <= LOCK_THRESHOLD) return;
+          if (absY >= absX) {
+            // 纵向滚屏意图优先：立即让出本次手势
+            activePointerId = null;
+            return;
+          }
+          dragAxis = "x";
+          didDrag = true;
+          try {
+            world.setPointerCapture?.(e.pointerId);
+            hasCapture = true;
+          } catch {
+            hasCapture = false;
+          }
+          rig.classList.add("is-dragging");
+          if (!reducedMotion.matches) {
+            rig.style.willChange = "transform";
+          }
+        }
+
+        if (dragAxis !== "x") return;
+
+        const now = performance.now();
+        const dt = now - lastMoveTime;
+        if (dt > 0) {
+          const instantV = (e.clientX - lastMoveX) / dt;
+          velocity = velocity * 0.35 + instantV * 0.65;
+          lastMoveX = e.clientX;
+          lastMoveTime = now;
+        }
+
+        if (!reducedMotion.matches) {
+          dragOffset = rubberband(dx);
+          if (!dragRaf) dragRaf = requestAnimationFrame(paintDragOffset);
+        }
       },
       { passive: true },
     );
-    const endDrag = (e, commit) => {
+
+    world.addEventListener("pointerup", (e) => {
       if (e.pointerId !== activePointerId) return;
-      const dx = e.clientX - dragStartX;
-      activePointerId = null;
-      if (commit && Math.abs(dx) > 45) goTo(activeIdx + (dx < 0 ? 1 : -1));
-    };
-    window.addEventListener("pointerup", (e) => endDrag(e, true));
+      releaseDragState(e.pointerId, e.clientX - dragStartX, true);
+    });
+    world.addEventListener("pointercancel", (e) => {
+      if (e.pointerId !== activePointerId) return;
+      releaseDragState(e.pointerId, 0, false);
+    });
+    world.addEventListener("lostpointercapture", (e) => {
+      if (e.pointerId !== activePointerId) return;
+      releaseDragState(e.pointerId, e.clientX - dragStartX, false);
+    });
+    // 未进入 capture 前若指针移出 world 后松手，兜底回收状态避免悬挂
+    window.addEventListener("pointerup", (e) => {
+      if (e.pointerId === activePointerId && !hasCapture) {
+        releaseDragState(e.pointerId, e.clientX - dragStartX, true);
+      }
+    });
     window.addEventListener("pointercancel", (e) => {
-      endDrag(e, false);
-      didDrag = false;
+      if (e.pointerId === activePointerId && !hasCapture) {
+        releaseDragState(e.pointerId, 0, false);
+      }
     });
 
-    // 只响应可见槽位卡片：直接按 dataset.slot 判断，杜绝 getComputedStyle() 触发同步样式计算
+    // 只响应可见槽位卡片：直接按 dataset.slot 判断，杜绝同步样式计算
     world.addEventListener("click", (e) => {
       if (didDrag) {
         didDrag = false;
+        clearTimeout(didDragResetTimer);
         return;
       }
       if (e.target.closest("[data-phone-zoom]")) return;
@@ -157,80 +332,11 @@
       }
     });
 
-    // 事件驱动轻盈 2D 微视差（上限 ±4px X / ±3px Y），杜绝 3D 透视导致截图文字发虚，pointerenter/resize 缓存舞台坐标零 FSL
-    let tiltRaf = 0;
-    let nextTx = 0;
-    let nextTy = 0;
-    let stageRect = null;
-    const cacheStageRect = () => {
-      const rect = stage.getBoundingClientRect();
-      stageRect = {
-        absLeft: rect.left + window.scrollX,
-        absTop: rect.top + window.scrollY,
-        width: rect.width,
-        height: rect.height,
-      };
-    };
-
-    const applyTilt = () => {
-      tiltRaf = 0;
-      if (reducedMotion.matches) {
-        rig.style.transform = "";
-        return;
-      }
-      rig.style.transform =
-        nextTx === 0 && nextTy === 0
-          ? ""
-          : `translate3d(${nextTx.toFixed(1)}px, ${nextTy.toFixed(1)}px, 0)`;
-    };
-
-    stage.addEventListener(
-      "pointerenter",
-      () => {
-        if (finePointer.matches && !reducedMotion.matches) cacheStageRect();
-      },
-      { passive: true },
-    );
-    window.addEventListener(
-      "resize",
-      () => {
-        if (finePointer.matches && !reducedMotion.matches) cacheStageRect();
-      },
-      { passive: true },
-    );
-
-    stage.addEventListener(
-      "pointermove",
-      (e) => {
-        if (!finePointer.matches || reducedMotion.matches) return;
-        if (!stageRect) cacheStageRect();
-        if (stageRect.width <= 0 || stageRect.height <= 0) return;
-        const nx = ((e.pageX - stageRect.absLeft) / stageRect.width - 0.5) * 2;
-        const ny = ((e.pageY - stageRect.absTop) / stageRect.height - 0.5) * 2;
-        nextTx = Math.max(-4, Math.min(4, nx * 4));
-        nextTy = Math.max(-3, Math.min(3, ny * 3));
-        if (!tiltRaf) tiltRaf = requestAnimationFrame(applyTilt);
-      },
-      { passive: true },
-    );
-    stage.addEventListener("pointerleave", () => {
-      nextTx = 0;
-      nextTy = 0;
-      if (!tiltRaf) tiltRaf = requestAnimationFrame(applyTilt);
-    });
-    reducedMotion.addEventListener("change", () => {
-      if (reducedMotion.matches) {
-        nextTx = 0;
-        nextTy = 0;
-        rig.style.transform = "";
-      }
-    });
-
-    applySlots();
+    applySlots(false);
   }
 
   /* ------------------------------------------------------------------------
-     2. 首页 L2 舞台透明底「缇卡」互动气泡（循环短句 + 轻弹跳反馈）
+     2. 首页 L2 舞台透明底「缇卡」互动气泡（可中断 WAAPI 弹跳 + 气泡原点轻弹）
      ------------------------------------------------------------------------ */
   function initTikaWidget() {
     const widget = document.querySelector("[data-tika-widget]");
@@ -238,6 +344,8 @@
     const btn = widget.querySelector("[data-tika-btn]");
     const bubble = widget.querySelector("[data-tika-bubble]");
     if (!btn || !bubble) return;
+
+    const artEl = btn.querySelector(".art-figure") || btn;
 
     let phrases = [];
     try {
@@ -253,30 +361,59 @@
     const currentText = (bubble.textContent || "").trim();
     let idx = phrases.indexOf(currentText);
     if (idx < 0) idx = 0;
-    let animTimer = 0;
+
+    let activeHopAnim = null;
+    let activeBubbleAnim = null;
+
+    function cancelActiveAnims() {
+      activeHopAnim?.cancel();
+      activeBubbleAnim?.cancel();
+      activeHopAnim = null;
+      activeBubbleAnim = null;
+    }
 
     function cyclePhrase() {
       idx = (idx + 1) % phrases.length;
       bubble.textContent = phrases[idx];
       if (reducedMotion.matches) return;
-      clearTimeout(animTimer);
-      btn.classList.add("is-hop");
-      bubble.classList.add("is-pop");
-      animTimer = window.setTimeout(() => {
-        btn.classList.remove("is-hop");
-        bubble.classList.remove("is-pop");
-      }, 260);
+
+      cancelActiveAnims();
+
+      if (typeof artEl.animate === "function") {
+        activeHopAnim = artEl.animate(
+          [
+            { transform: "translate3d(0,0,0) rotate(0deg) scale(1)" },
+            { transform: "translate3d(0,-10px,0) rotate(-3deg) scale(1.04)", offset: 0.38 },
+            { transform: "translate3d(0,0,0) rotate(0deg) scale(1)" },
+          ],
+          { duration: 480, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+        );
+      }
+
+      if (typeof bubble.animate === "function") {
+        activeBubbleAnim = bubble.animate(
+          [
+            { opacity: 0.35, transform: "scale(0.95) translate3d(0,4px,0)" },
+            { opacity: 1, transform: "scale(1) translate3d(0,0,0)" },
+          ],
+          { duration: 240, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+        );
+      }
     }
 
     btn.addEventListener("click", cyclePhrase);
     bubble.addEventListener("click", cyclePhrase);
+    reducedMotion.addEventListener("change", () => {
+      if (reducedMotion.matches) cancelActiveAnims();
+    });
   }
 
   /* ------------------------------------------------------------------------
-     3. 唯一吸顶顶栏滚动毛玻璃 & 返回顶部进度环（零 FSL：缓存 maxScroll）
+     3. 吸顶顶栏毛玻璃、底部 Scroll Cue 淡出 & 返回顶部进度环（单 rAF，零 FSL）
      ------------------------------------------------------------------------ */
   function initScrollChrome() {
     const header = document.querySelector("[data-site-header]");
+    const scrollCue = document.querySelector("[data-scroll-cue]");
     const bttBtn = document.querySelector("[data-back-to-top]");
     const ring = bttBtn?.querySelector(".btt-btn__progress");
     const CIRC = 125.66;
@@ -298,6 +435,7 @@
       // rAF 内只读 window.scrollY 并统一写入，绝不在修改 classList 后读 scrollHeight
       const y = window.scrollY;
       header?.classList.toggle("is-scrolled", y > 16);
+      scrollCue?.classList.toggle("is-hidden", y > 72);
       if (bttBtn) {
         const ratio = Math.min(1, Math.max(0, y / cachedMaxScroll));
         bttBtn.classList.toggle("is-visible", y > 280);
