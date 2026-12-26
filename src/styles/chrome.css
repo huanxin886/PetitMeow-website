@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Single 64px Sticky Header, Aa Multi-Font Picker, Safe-Triangle Mega-Menu,
-   Mobile Drawer, Global Search Modal, Fullscreen Lightbox & Footer
+   Single 64px Sticky Header, Safe-Triangle Mega-Menu, Mobile Drawer,
+   Global Search Modal, Fullscreen Lightbox, Footer & Back-to-Top Ring
    ========================================================================== */
 
 /* ---- Unique Clean 64px Sticky Header (首屏零 backdrop-filter，滚动后激活毛玻璃) ---- */
@@ -15,6 +15,7 @@
 }
 .site-header.is-scrolled {
   background: var(--glass-strong);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   border-bottom-color: var(--border);
 }
@@ -173,7 +174,6 @@
   overflow: hidden;
   z-index: 120;
 }
-.mega-panel[hidden] { display: none; }
 
 .mega-panel__left {
   padding: 12px;
@@ -237,7 +237,6 @@
 
 /* ---- Mobile Navigation Drawer ---- */
 .mobile-drawer { position: fixed; inset: 0; z-index: 150; }
-.mobile-drawer[hidden] { display: none; }
 .mobile-drawer__backdrop { position: absolute; inset: 0; background: var(--overlay-scrim); }
 .mobile-drawer__panel {
   position: absolute;
@@ -272,7 +271,7 @@
 .drawer-sublink { padding: 8px 12px; border-radius: var(--radius-sm); font-size: 14px; color: var(--text-body); }
 .drawer-foot { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
 
-/* ---- Global Search Modal (可打断弹性入场 / 快速退场 / 聚焦强调线 / 阶梯结果动效) ---- */
+/* ---- Global Search Modal (可打断弹性入场 / 快速退场 / 聚焦强调线 / 矮视口可滚) ---- */
 .search-modal {
   position: fixed;
   inset: 0;
@@ -282,11 +281,11 @@
   justify-content: center;
   padding: 80px 16px 24px;
 }
-.search-modal[hidden] { display: none; }
 .search-modal__backdrop {
   position: fixed;
   inset: 0;
   background: var(--overlay-scrim);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   opacity: 0;
   transition: opacity 150ms var(--ease-out);
@@ -299,6 +298,8 @@
   position: relative;
   width: 100%;
   max-width: 640px;
+  max-height: calc(100vh - 104px);
+  max-height: calc(100dvh - 104px);
   background: var(--bg-elev);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-xl);
@@ -367,7 +368,6 @@
   border-bottom: 1px solid var(--border);
   background: var(--bg-subtle);
 }
-.search-modal__chips[hidden] { display: none; }
 .search-modal__chips-label {
   font-size: 12px;
   font-weight: 600;
@@ -385,7 +385,14 @@
   transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
 }
 .search-chip:active { transform: scale(0.96); }
-.search-modal__results { max-height: 400px; overflow-y: auto; padding: 12px; }
+.search-modal__results {
+  flex: 1;
+  min-height: 0;
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 12px;
+}
+.search-modal__results:empty { display: none; }
 .search-modal__empty { margin: 0; padding: 32px 16px; text-align: center; font-size: 14px; color: var(--text-muted); }
 .search-result {
   position: relative;
@@ -415,8 +422,13 @@
   justify-content: center;
   padding: 24px 16px;
 }
-.lightbox[hidden] { display: none; }
-.lightbox__backdrop { position: fixed; inset: 0; background: var(--overlay-scrim); backdrop-filter: blur(8px); }
+.lightbox__backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-scrim);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
 .lightbox__dialog {
   position: relative;
   width: min(640px, 100%);
@@ -445,6 +457,8 @@
   justify-content: center;
   min-height: 0;
   flex: 1;
+  touch-action: none;
+  user-select: none;
 }
 .lightbox__img {
   max-height: 68vh;
@@ -452,6 +466,7 @@
   border-radius: 20px;
   border: 4px solid var(--phone-bezel);
   box-shadow: var(--shadow-phone);
+  -webkit-user-drag: none;
 }
 .lightbox__nav {
   position: absolute;
@@ -491,13 +506,9 @@
 .footer-col a { font-size: 14px; color: var(--text-muted); transition: color var(--dur-fast) var(--ease-out); }
 .footer-copy-link {
   padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--text-muted);
-  font: inherit;
   font-size: 14px;
   text-align: left;
-  cursor: pointer;
   transition: color var(--dur-fast) var(--ease-out);
 }
 .footer-bottom {
@@ -596,6 +607,28 @@
 
   .page-title { font-size: 28px; }
   .section-title { font-size: 24px; }
-  .contributors-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .contributors-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px; }
+}
+
+@media (max-width: 640px), (max-height: 640px) {
+  .search-modal {
+    padding: 16px;
+  }
+  .search-modal__dialog {
+    max-height: calc(100vh - 32px);
+    max-height: calc(100dvh - 32px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .site-header.is-scrolled {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .search-modal__backdrop,
+  .lightbox__backdrop {
+    background: rgba(21, 24, 20, 0.88);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

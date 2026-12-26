@@ -14,6 +14,17 @@
   const PM = window.__PM__ || {};
   const isEn = Boolean(PM.isEn);
   const reducedMotion = PM.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)");
+  const setUseIcon =
+    PM.setUseIcon ||
+    ((useEl, iconNameOrHref) => {
+      if (!useEl || !iconNameOrHref) return;
+      useEl.setAttribute(
+        "href",
+        iconNameOrHref.includes("#")
+          ? iconNameOrHref
+          : `${window.__PM_ASSETS__?.sprite || ""}#icon-${iconNameOrHref}`,
+      );
+    });
 
   const RELEASES_URL = "https://github.com/huanxin886/PetitMeow/releases";
   const GH_REPO_API = "https://api.github.com/repos/huanxin886/PetitMeow";
@@ -24,7 +35,9 @@
   const CACHE_KEY_REPO = "pm_gh_repo_v1";
 
   const hasReleaseNodes = Boolean(
-    document.querySelector("[data-release-apk-link], [data-release-history-tbody], [data-release-list]"),
+    document.querySelector(
+      "[data-release-apk-link], [data-release-history-tbody], [data-release-split-pre-link]",
+    ),
   );
 
   const SAFE_URL_RE = /^https:\/\/github\.com\/huanxin886\/PetitMeow\/[^\s"'<>]+$/;
@@ -33,6 +46,7 @@
   const SHA256_RE = /^[a-f0-9]{64}$/i;
 
   let activeVerifyArch = "arm64-v8a";
+  let starAnimRaf = 0;
   let currentArchFilenames = {
     "arm64-v8a": "",
     x86_64: "",
@@ -76,7 +90,6 @@
   }
 
   function createDownloadIconNode() {
-    const spriteUrl = window.__PM_ASSETS__?.sprite || "";
     const span = document.createElement("span");
     span.className = "ico";
     span.setAttribute("aria-hidden", "true");
@@ -88,7 +101,7 @@
     svg.setAttribute("fill", "none");
     svg.setAttribute("focusable", "false");
     const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `${spriteUrl}#icon-download`);
+    setUseIcon(use, "download");
     svg.appendChild(use);
     span.appendChild(svg);
     return span;
@@ -96,6 +109,10 @@
 
   function animateStarNodes(targetStars) {
     if (typeof targetStars !== "number" || !Number.isFinite(targetStars) || targetStars < 0) return;
+    if (starAnimRaf) {
+      cancelAnimationFrame(starAnimRaf);
+      starAnimRaf = 0;
+    }
     const nodes = Array.from(document.querySelectorAll("[data-gh-stars-prefix]"));
     if (nodes.length === 0) return;
 
@@ -124,9 +141,13 @@
       const p = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - p, 3);
       setVal(Math.round(startStars + (targetStars - startStars) * eased));
-      if (p < 1) requestAnimationFrame(step);
+      if (p < 1) {
+        starAnimRaf = requestAnimationFrame(step);
+      } else {
+        starAnimRaf = 0;
+      }
     };
-    requestAnimationFrame(step);
+    starAnimRaf = requestAnimationFrame(step);
   }
 
   function syncVerifyCommandsForArch(archKey) {
@@ -163,7 +184,7 @@
         tabs.forEach((t) => {
           const on = t.dataset.verifyArchTab === key;
           t.classList.toggle("is-active", on);
-          t.setAttribute("aria-selected", String(on));
+          t.setAttribute("aria-pressed", String(on));
         });
         syncVerifyCommandsForArch(key);
       });
@@ -203,9 +224,10 @@
   function syncArchCardAndSha(archKey, asset, tag, dateStr, releasePageUrl) {
     const validAsset = Boolean(asset && isSafeRepoUrl(asset.url) && SAFE_ASSET_RE.test(asset.name || ""));
     const sizeStr = validAsset ? formatBytesClient(asset.size) : "";
-    if (validAsset) {
-      currentArchFilenames[archKey] = asset.name;
-    }
+    const prevDomName =
+      document.querySelector(`[data-release-arch-name="${archKey}"]`)?.textContent?.trim() || "";
+    const prevFileName = currentArchFilenames[archKey] || prevDomName;
+    currentArchFilenames[archKey] = validAsset ? asset.name : "";
 
     document.querySelectorAll(`[data-release-arch-name="${archKey}"]`).forEach((el) => {
       el.textContent = validAsset ? asset.name : `PetitMeow-${archKey}.apk`;
@@ -221,6 +243,10 @@
       if (validAsset) {
         a.setAttribute("href", asset.url);
         a.hidden = false;
+      } else if (a.dataset.fallbackHref) {
+        // 首页分裂菜单项缺架构包时重置为安全引导地址，与 SSR 回退行为完全一致
+        a.setAttribute("href", a.dataset.fallbackHref);
+        a.hidden = false;
       } else {
         a.hidden = true;
       }
@@ -233,10 +259,17 @@
       a.hidden = validAsset;
     });
 
-    const validSha =
+    const incomingSha =
       validAsset && typeof asset.sha256 === "string" && SHA256_RE.test(asset.sha256)
         ? asset.sha256.toLowerCase()
         : "";
+    const existingSha =
+      document.querySelector(`[data-release-arch-sha-val="${archKey}"]`)?.textContent?.trim() || "";
+    // 浏览器直连 GitHub 兜底若缺少 asset.digest 且文件名未变，保留 SSR 已渲染的合法 SHA-256
+    const keepExistingSha =
+      validAsset && !incomingSha && prevFileName === asset.name && SHA256_RE.test(existingSha);
+    const validSha = incomingSha || (keepExistingSha ? existingSha.toLowerCase() : "");
+
     document.querySelectorAll(`[data-release-arch-sha-row="${archKey}"]`).forEach((row) => {
       row.hidden = !validSha;
     });
@@ -252,124 +285,69 @@
     if (!Array.isArray(history) || history.length === 0) return;
 
     const tbody = document.querySelector("[data-release-history-tbody]");
-    if (tbody) {
-      const frag = document.createDocumentFragment();
-      history.slice(0, 8).forEach((r) => {
-        if (!r || !SAFE_TAG_RE.test(r.tag || "")) return;
-        const tr = document.createElement("tr");
+    if (!tbody) return;
 
-        const tdTag = document.createElement("td");
-        tdTag.className = "col-key tnum";
-        const tagLink = document.createElement("a");
-        tagLink.setAttribute("href", isSafeRepoUrl(r.htmlUrl) ? r.htmlUrl : RELEASES_URL);
-        tagLink.setAttribute("target", "_blank");
-        tagLink.setAttribute("rel", "noopener noreferrer");
-        const strong = document.createElement("strong");
-        strong.textContent = r.tag;
-        tagLink.appendChild(strong);
-        tdTag.appendChild(tagLink);
+    const frag = document.createDocumentFragment();
+    history.slice(0, 8).forEach((r) => {
+      if (!r || !SAFE_TAG_RE.test(r.tag || "")) return;
+      const tr = document.createElement("tr");
 
-        const tdKind = document.createElement("td");
-        tdKind.textContent = r.prerelease
-          ? isEn
-            ? "Preview"
-            : "预览版"
-          : isEn
-            ? "Release"
-            : "正式版";
+      const tdTag = document.createElement("td");
+      tdTag.className = "col-key tnum";
+      const tagLink = document.createElement("a");
+      tagLink.setAttribute("href", isSafeRepoUrl(r.htmlUrl) ? r.htmlUrl : RELEASES_URL);
+      tagLink.setAttribute("target", "_blank");
+      tagLink.setAttribute("rel", "noopener noreferrer");
+      const strong = document.createElement("strong");
+      strong.textContent = r.tag;
+      tagLink.appendChild(strong);
+      tdTag.appendChild(tagLink);
 
-        const tdDate = document.createElement("td");
-        tdDate.className = "tnum";
-        tdDate.textContent = typeof r.publishedAt === "string" ? r.publishedAt.slice(0, 10) : "";
+      const tdKind = document.createElement("td");
+      tdKind.textContent = r.prerelease
+        ? isEn
+          ? "Preview"
+          : "预览版"
+        : isEn
+          ? "Release"
+          : "正式版";
 
-        const tdAssets = document.createElement("td");
-        const abiEntries = [
-          { label: "arm64-v8a", asset: r.apk },
-          { label: "x86_64", asset: r.apkX86_64 },
-          { label: "universal", asset: r.apkUniversal },
-        ].filter((item) => item.asset && isSafeRepoUrl(item.asset.url));
+      const tdDate = document.createElement("td");
+      tdDate.className = "tnum";
+      tdDate.textContent = typeof r.publishedAt === "string" ? r.publishedAt.slice(0, 10) : "";
 
-        if (abiEntries.length === 0) {
-          tdAssets.textContent = "—";
-        } else {
-          const wrap = document.createElement("div");
-          wrap.className = "history-abi-links";
-          abiEntries.forEach(({ label, asset }) => {
-            const a = document.createElement("a");
-            a.className = "history-abi-pill tnum";
-            a.setAttribute("href", asset.url);
-            if (typeof asset.name === "string" && SAFE_ASSET_RE.test(asset.name)) {
-              a.setAttribute("title", asset.name);
-            }
-            const sz = formatBytesClient(asset.size);
-            a.appendChild(document.createTextNode(sz ? `${label} (${sz})` : label));
-            a.appendChild(createDownloadIconNode());
-            wrap.appendChild(a);
-          });
-          tdAssets.appendChild(wrap);
-        }
+      const tdAssets = document.createElement("td");
+      const abiEntries = [
+        { label: "arm64-v8a", asset: r.apk },
+        { label: "x86_64", asset: r.apkX86_64 },
+        { label: "universal", asset: r.apkUniversal },
+      ].filter((item) => item.asset && isSafeRepoUrl(item.asset.url));
 
-        tr.append(tdTag, tdKind, tdDate, tdAssets);
-        frag.appendChild(tr);
-      });
-      if (frag.childNodes.length > 0) {
-        tbody.replaceChildren(frag);
+      if (abiEntries.length === 0) {
+        tdAssets.textContent = "—";
+      } else {
+        const wrap = document.createElement("div");
+        wrap.className = "history-abi-links";
+        abiEntries.forEach(({ label, asset }) => {
+          const a = document.createElement("a");
+          a.className = "history-abi-pill tnum";
+          a.setAttribute("href", asset.url);
+          if (typeof asset.name === "string" && SAFE_ASSET_RE.test(asset.name)) {
+            a.setAttribute("title", asset.name);
+          }
+          const sz = formatBytesClient(asset.size);
+          a.appendChild(document.createTextNode(sz ? `${label} (${sz})` : label));
+          a.appendChild(createDownloadIconNode());
+          wrap.appendChild(a);
+        });
+        tdAssets.appendChild(wrap);
       }
-    }
 
-    const homeList = document.querySelector("[data-release-list]");
-    if (homeList) {
-      const frag = document.createDocumentFragment();
-      history.slice(0, 4).forEach((r) => {
-        if (!r || !SAFE_TAG_RE.test(r.tag || "")) return;
-        const li = document.createElement("li");
-        li.className = "release-row is-revealed";
-
-        const main = document.createElement("div");
-        main.className = "release-row__main";
-
-        const tagLink = document.createElement("a");
-        tagLink.className = "release-row__tag tnum";
-        tagLink.setAttribute("href", isSafeRepoUrl(r.htmlUrl) ? r.htmlUrl : RELEASES_URL);
-        tagLink.setAttribute("target", "_blank");
-        tagLink.setAttribute("rel", "noopener noreferrer");
-        tagLink.textContent = r.tag;
-
-        const kind = document.createElement("span");
-        kind.className = "release-row__kind";
-        kind.textContent = r.prerelease
-          ? isEn
-            ? "Preview"
-            : "预览版"
-          : isEn
-            ? "Release"
-            : "正式版";
-
-        const date = document.createElement("span");
-        date.className = "release-row__date tnum";
-        date.textContent = typeof r.publishedAt === "string" ? r.publishedAt.slice(0, 10) : "";
-
-        main.append(tagLink, kind, date);
-
-        const actions = document.createElement("div");
-        actions.className = "release-row__actions";
-        if (r.apk && isSafeRepoUrl(r.apk.url)) {
-          const dl = document.createElement("a");
-          dl.className = "text-link tnum";
-          dl.setAttribute("href", r.apk.url);
-          const sz = formatBytesClient(r.apk.size);
-          const base = isEn ? "APK" : "下载 APK";
-          dl.appendChild(document.createTextNode(sz ? `${base} (${sz})` : base));
-          dl.appendChild(createDownloadIconNode());
-          actions.appendChild(dl);
-        }
-
-        li.append(main, actions);
-        frag.appendChild(li);
-      });
-      if (frag.childNodes.length > 0) {
-        homeList.replaceChildren(frag);
-      }
+      tr.append(tdTag, tdKind, tdDate, tdAssets);
+      frag.appendChild(tr);
+    });
+    if (frag.childNodes.length > 0) {
+      tbody.replaceChildren(frag);
     }
   }
 
@@ -393,14 +371,12 @@
     const releasePageUrl = isSafeRepoUrl(latest.htmlUrl) ? latest.htmlUrl : RELEASES_URL;
 
     document.querySelectorAll("[data-release-apk-link]").forEach((a) => a.setAttribute("href", apk.url));
+    // 首页主下载胶囊仅写包体积，与 SSR 严格幂等避免首屏 CTA 跳宽 CLS
+    document.querySelectorAll("[data-release-apk-size]").forEach((el) => {
+      el.textContent = sizeStr || latest.tag;
+    });
     document.querySelectorAll("[data-release-apk-meta]").forEach((el) => {
       el.textContent = metaStr;
-    });
-    document.querySelectorAll("[data-release-apk-name]").forEach((el) => {
-      el.textContent = apk.name;
-    });
-    document.querySelectorAll("[data-release-apk-sub]").forEach((el) => {
-      el.textContent = [latest.tag, sizeStr, dateStr].filter(Boolean).join(" · ");
     });
     document.querySelectorAll("[data-release-latest-tag]").forEach((el) => {
       el.textContent = latest.tag;
@@ -410,11 +386,6 @@
     });
     document.querySelectorAll("[data-release-latest-page]").forEach((a) => {
       a.setAttribute("href", releasePageUrl);
-    });
-    document.querySelectorAll("[data-release-summary]").forEach((el) => {
-      el.textContent = isEn
-        ? `Current build ${latest.tag}${dateStr ? ` · Published ${dateStr}` : ""} · Synced directly with GitHub Releases.`
-        : `当前最新构建 ${latest.tag}${dateStr ? ` · 发布于 ${dateStr}` : ""} · 自动同步自 GitHub Releases。`;
     });
 
     // 全量更新三架构卡片与三架构 SHA-256 校验行
@@ -447,7 +418,7 @@
       "[data-release-reslite-fallback]",
     );
 
-    // 同步双通道最新预发布版（当存在且不同于主正式版时展示）
+    // 同步双通道最新预发布版（含首页分裂菜单双向同步）
     const pre =
       data.latestPrerelease &&
       data.latestPrerelease.tag !== latest.tag &&
@@ -455,6 +426,19 @@
       isSafeRepoUrl(data.latestPrerelease.apk.url)
         ? data.latestPrerelease
         : null;
+    const splitPreSize = pre ? formatBytesClient(pre.apk.size) : "";
+    document.querySelectorAll("[data-release-split-pre-link]").forEach((a) => {
+      a.setAttribute("href", pre ? pre.apk.url : a.dataset.fallbackHref || RELEASES_URL);
+    });
+    document.querySelectorAll("[data-release-split-pre-tag]").forEach((el) => {
+      el.textContent = pre ? pre.tag : el.dataset.fallbackTag || "Beta";
+    });
+    document.querySelectorAll("[data-release-split-pre-size]").forEach((el) => {
+      el.textContent = pre
+        ? splitPreSize || pre.tag
+        : el.dataset.fallbackSize || (isEn ? "Channel" : "查看");
+    });
+
     document.querySelectorAll("[data-release-pre-wrap]").forEach((el) => {
       el.hidden = !pre;
     });
@@ -662,7 +646,10 @@
         if (res.ok) {
           const data = await res.json();
           if (data && typeof data === "object") {
-            writeSessionCache(CACHE_KEY_WORKER, data);
+            // 仅缓存真正的实时 Worker 响应，不将限流降级快照锁入 sessionStorage
+            if (data.source === "worker-github-live") {
+              writeSessionCache(CACHE_KEY_WORKER, data);
+            }
             handleWorkerPayload(data);
           }
         }
@@ -671,26 +658,30 @@
       }
     }
 
-    // 仅包含发行节点的页面在 Worker 遭遇限流回退静态快照时，浏览器直连 GitHub Releases API 补拉实时版本
+    // 降级直连 GitHub Releases / Repo API 时并行拉取，省去 1 次串行公网 RTT
+    const fallbackTasks = [];
+
     if (hasReleaseNodes && !gotLiveReleases) {
       const cached = readSessionCache(CACHE_KEY_RELEASES);
       if (cached) {
         applyReleaseHydration(cached);
       } else {
-        try {
-          const res = await fetch(GH_RELEASES_API, {
+        fallbackTasks.push(
+          fetch(GH_RELEASES_API, {
             headers: { Accept: "application/vnd.github+json" },
-          });
-          if (res.ok) {
-            const normalized = normalizeClientReleases(await res.json());
-            if (normalized) {
-              writeSessionCache(CACHE_KEY_RELEASES, normalized);
-              applyReleaseHydration(normalized);
-            }
-          }
-        } catch {
-          // 离线或 GitHub 直连受限时保留页面构建期静态快照
-        }
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((raw) => {
+              const normalized = raw ? normalizeClientReleases(raw) : null;
+              if (normalized) {
+                writeSessionCache(CACHE_KEY_RELEASES, normalized);
+                applyReleaseHydration(normalized);
+              }
+            })
+            .catch(() => {
+              // 离线或 GitHub 直连受限时保留页面构建期静态快照
+            }),
+        );
       }
     }
 
@@ -699,21 +690,26 @@
       if (typeof cachedRepo?.stars === "number") {
         animateStarNodes(cachedRepo.stars);
       } else {
-        try {
-          const res = await fetch(GH_REPO_API, {
+        fallbackTasks.push(
+          fetch(GH_REPO_API, {
             headers: { Accept: "application/vnd.github+json" },
-          });
-          if (res.ok) {
-            const repo = await res.json();
-            if (typeof repo?.stargazers_count === "number") {
-              writeSessionCache(CACHE_KEY_REPO, { stars: repo.stargazers_count });
-              animateStarNodes(repo.stargazers_count);
-            }
-          }
-        } catch {
-          // 离线或 GitHub 直连受限时保留现有 Star 文本
-        }
+          })
+            .then((res) => (res.ok ? res.json() : null))
+            .then((repo) => {
+              if (typeof repo?.stargazers_count === "number") {
+                writeSessionCache(CACHE_KEY_REPO, { stars: repo.stargazers_count });
+                animateStarNodes(repo.stargazers_count);
+              }
+            })
+            .catch(() => {
+              // 离线或 GitHub 直连受限时保留现有 Star 文本
+            }),
+        );
       }
+    }
+
+    if (fallbackTasks.length > 0) {
+      await Promise.all(fallbackTasks);
     }
   }
 

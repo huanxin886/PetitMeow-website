@@ -27,11 +27,19 @@ export const ART_ASSETS = [
   "tika-mascot.webp",
 ];
 
+export const SCREEN_ASSETS = [
+  "app-home.webp",
+  "app-themes.webp",
+  "app-settings.webp",
+  "app-tasks.webp",
+  "app-diagnostics.webp",
+];
+
 /**
  * 构建期未传入 upstreamMeta 时的结构兜底（仅用于孤立单测，正式构建一律由 upstream-meta.mjs 实时派生）。
  */
 export const DEFAULT_UPSTREAM_META = {
-  version: "0.4.2",
+  version: "0.4.4",
   taskCount: 48,
   groupCount: 8,
   presetCount: 8,
@@ -59,6 +67,24 @@ export const DEFAULT_UPSTREAM_META = {
   },
 };
 
+const CJK_RE = /[\u4e00-\u9fff]/;
+
+function humanizeId(id) {
+  return String(id || "")
+    .replace(/[_-]+/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+}
+
+/**
+ * 合并构建期 upstreamMeta 与默认兜底结构（供全站数据模块与模板统一复用）。
+ */
+export function resolveMeta(meta) {
+  return meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
+}
+
 /**
  * 从 manifest.json 派生双精度 ONNX 视觉模型组数（排除 OCR 与 _int8 伴生文件）。
  */
@@ -72,10 +98,6 @@ export function countVisionModelPairs(meta) {
       !item.fileName.endsWith("_int8.onnx"),
   );
   return baseVision.length > 0 ? baseVision.length : 9;
-}
-
-function resolveMeta(meta) {
-  return meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
 }
 
 /**
@@ -121,7 +143,7 @@ export function formatModelSummary(meta, lang = "zh") {
     parts.push(lang === "en" ? "ONNX vision models" : "ONNX 视觉模型");
   }
 
-  return parts.join(lang === "en" ? " + " : " + ");
+  return parts.join(" + ");
 }
 
 /**
@@ -132,40 +154,35 @@ export function getAppScreens(meta) {
   const m = resolveMeta(meta);
   return [
     {
-      key: "home",
-      file: "app-home.webp",
+      file: SCREEN_ASSETS[0],
       zhTitle: "首页概览与后台虚拟屏",
       enTitle: "Home Overview & Virtual Display",
       zhCaption: "Shizuku 已授权、720P 息屏后台模式与服务就绪状态",
       enCaption: "Shizuku authorized, 720P background display & service readiness",
     },
     {
-      key: "themes",
-      file: "app-themes.webp",
+      file: SCREEN_ASSETS[1],
       zhTitle: "4 套主题风格与纯黑 OLED",
       enTitle: "4 UI Themes & Pure-Black OLED",
       zhCaption: "经典暖石蓝 / Arc 精密视界 / 星屿暖纸 / 自定义主题编辑器即时切换",
       enCaption: "Switch between Warm Stone, Arc Precision, Warm Paper & Custom Theme Editor",
     },
     {
-      key: "settings",
-      file: "app-settings.webp",
+      file: SCREEN_ASSETS[2],
       zhTitle: "硬件急停 · MCP · AI 与三后端",
       enTitle: "Emergency Stop · MCP · AI & Backends",
       zhCaption: `双音量硬件急停、Mirror酱高速更新、本地 MCP（${m.mcpToolCount} 工具）与独立 BYOK AI`,
-      enCaption: `Hardware emergency stop, Mirror酱 fast updates, opt-in local MCP (${m.mcpToolCount} tools) & BYOK AI`,
+      enCaption: `Hardware emergency stop, MirrorChyan fast updates, opt-in local MCP (${m.mcpToolCount} tools) & BYOK AI`,
     },
     {
-      key: "tasks",
-      file: "app-tasks.webp",
+      file: SCREEN_ASSETS[3],
       zhTitle: "任务编排与实时指标",
       enTitle: "Task Queue & Live Metrics",
       zhCaption: `日常领奖一条龙、离线运行与 ${m.taskCount} 项任务快捷编排`,
       enCaption: `Daily claims pipeline, offline execution & ${m.taskCount}-task queue`,
     },
     {
-      key: "diagnostics",
-      file: "app-diagnostics.webp",
+      file: SCREEN_ASSETS[4],
       zhTitle: "运行诊断与离线调试包",
       enTitle: "Run Diagnostics & Debug Bundle",
       zhCaption: "多维日志排障视图、UID 遮黑检视与一键导出脱敏 ZIP",
@@ -173,9 +190,6 @@ export function getAppScreens(meta) {
     },
   ];
 }
-
-export const APP_SCREENS = getAppScreens();
-export const SCREEN_ASSETS = APP_SCREENS.map((s) => s.file);
 
 /**
  * 文档路由映射表：将上游 PetitMeow 仓库的 Markdown 文件映射为站内稳定 URL。
@@ -441,97 +455,84 @@ export function getFeatureGroups(meta, lang = "zh") {
     }));
 
   const extras = (Array.isArray(m.groups) ? m.groups : [])
-    .filter((g) => g?.name && !knownIds.has(g.name) && (Number(g.count) || 0) > 0)
-    .map((g, idx) => ({
-      id: g.name,
-      icon: "layers",
-      tint: tints[idx % tints.length],
-      count: Number(g.count) || 0,
-      title: g.label || g.name,
-      desc: isEn
-        ? `Upstream synced task group "${g.label || g.name}" (${Number(g.count) || 0} tasks).`
-        : `实时同步自上游主仓的「${g.label || g.name}」分组（共 ${Number(g.count) || 0} 项任务）。`,
-    }));
+    .filter((g) => g?.name && !knownIds.has(g.name) && (countByGroup[g.name] || 0) > 0)
+    .map((g, idx) => {
+      const count = countByGroup[g.name] || 0;
+      const rawLabel = g.label || g.name;
+      const title = isEn && CJK_RE.test(rawLabel) ? humanizeId(g.name) : rawLabel;
+      return {
+        id: g.name,
+        icon: "layers",
+        tint: tints[idx % tints.length],
+        count,
+        title,
+        desc: isEn
+          ? `Upstream synced task group "${title}" (${count} tasks).`
+          : `实时同步自上游主仓的「${title}」分组（共 ${count} 项任务）。`,
+      };
+    });
 
   return [...known, ...extras];
 }
 
 /**
- * 按 interface.json preset.name 索引的双语补充文案（护栏与英文译文）。
- * 真正的预设顺序、中文名、简介与任务链完全由 buildPresets(meta) 从上游 interface.json 实时生成；
- * 若上游新增未知 preset，自动平滑渲染其 label/description/tasks，无需手工修改官网。
+ * 按 interface.json preset.name 索引的双语补充文案（参数亮点与英文译文）。
+ * 真正的预设顺序、中文名、简介完全由 buildPresets(meta) 从上游 interface.json 实时生成；
+ * 若上游新增未知 preset，自动平滑渲染并保证英文页零中文泄漏。
  */
-export const PRESET_I18N_EXTRAS = {
+const PRESET_I18N_EXTRAS = {
   DailyClaims: {
     enName: "Daily Claims Suite",
     enSummary: "Chains mail, events, footprints, encyclopedia, bazaar daily, and redeem codes in one pass.",
-    zhParams: "内置 11 个公测码 + 自定义码；首尾启停默认取消勾选",
-    enParams: "11 built-in gift codes + custom codes; start/stop unchecked by default",
-    zhGuardrail: "活动领取严格屏蔽「购买 / 充值 / 前往 / 解锁 / 兑换 / 抽取 / 祈愿」按钮，零误氪风险。",
-    enGuardrail: "Event claims strictly block purchase, top-up, unlock, exchange, and gacha buttons.",
+    zhParams: (m) => `内置 ${m.redeemCodeCount} 个公测码 + 自定义码；首尾启停默认取消勾选`,
+    enParams: (m) => `${m.redeemCodeCount} built-in gift codes + custom codes; start/stop unchecked by default`,
   },
   FixedFishing: {
     enName: "Fixed-Spot Fishing",
     enSummary: "Auto-aims water, casts, detects bites via ONNX fusion, feeds hunger, and reels smoothly.",
     zhParams: "默认 20 竿 · ONNX 鱼影与抛竿圈识别 · 零饥饿补食 · 渔获 OCR",
     enParams: "20 casts default · ONNX fish-shadow & cast-ring detection · auto-eat · catch OCR",
-    zhGuardrail: "WaitBite 18 FPS（<2,000 px 守门快筛）与 Reel 26 FPS 动态窗，自动按后端切换 45/115ms 或 85/195ms 脉冲。",
-    enGuardrail: "18 FPS WaitBite gatekeeper & 26 FPS dynamic Reel window; auto-tunes 45/115ms vs 85/195ms pulse.",
   },
   CoastalFishing: {
     enName: "Coastal Patrol Fishing",
     enSummary: "Patrols coastline from anywhere on the island with 2D contour pure pursuit, ONNX fish/coastal detection, and closed-loop tracking.",
     zhParams: "默认 20 条或 15 分钟上限 · 自动寻海 + 海岸分割与 ONNX 鱼影融合 · 遇礁石/栈桥自动掉头",
     enParams: "20 fish or 15 min cap · auto reach coast + ONNX coastal/fish fusion · auto turn-around",
-    zhGuardrail: "无缓存岛屿时静默走等高线沙滩巡逻，Shizuku/Root 多指并发，无障碍自动降级分段单指。",
-    enGuardrail: "Works without panorama cache; uses multi-touch on Shizuku/Root and degrades gracefully on Accessibility.",
   },
   CoastalPatrolAcceptance: {
     enName: "Coastal Patrol Acceptance (Patrol Only)",
     enSummary: "Zero-interference patrol acceptance profile: forces patrol-only mode without casting or map localization to validate shoreline tracking.",
     zhParams: "强制仅巡海不钓鱼 · 关闭大地图定位与自动补食 · 海岸语义分割紧贴海边往返",
     enParams: "Patrol-only without fishing · map localization & auto-eat disabled · semantic shoreline patrol",
-    zhGuardrail: "专为连续巡海与绕障回归验证设计，日常钓鱼请选用「海岸巡逻海钓」预设。",
-    enGuardrail: "Dedicated to uninterrupted shoreline patrol & obstacle-avoidance checks; use CoastalFishing for real fishing.",
   },
   CoastalPickup: {
     enName: "Timed Beachcombing",
     enSummary: "Two-lane beach sweep picking shells and coral branches while triggering tongs automatically.",
     zhParams: "默认 5 分钟 / 1 轮 · 仅拾取贝壳珊瑚 · 联动钳子赶海",
     enParams: "5 min / 1 loop default · shells & coral only · auto tongs synergy",
-    zhGuardrail: "语义门控主动屏蔽雪球等非目标交互项，离线基准保持 0 误触发。",
-    enGuardrail: "Semantic gate blocks snowballs and junk prompts with 0 false positives in offline benchmarks.",
   },
   ExplorationFull: {
     enName: "Always-On Exploration",
     enSummary: "Companion assist while you play manually, dispatching 9 high-frequency actions across 11 priority tiers.",
     zhParams: "默认开 9 项：节拍 / 对话 / 吃食 / 收线 / 拾取 / 跳跃 / 钳子 / 捕虫 / 烹饪",
     enParams: "9 enabled by default: rhythm, dialogue, eat, reel, pickup, jump, tongs, bug, cooking",
-    zhGuardrail: "足迹与图鉴自动领取默认关闭；遇分支对话自动暂停，节拍演奏针对 30 FPS 专门调优。",
-    enGuardrail: "Footprints & encyclopedia auto-claim stay off; pauses on dialogue choices and tunes rhythm for 30 FPS.",
   },
   AutoWoodcutting: {
     enName: "White-Line Woodcutting & Fruit",
     enSummary: "Follows laid white-line routes to shake fruit trees first and chop timber without needing full island mapping.",
     zhParams: "沿白线依次到站砍树 · 遇摇树提示优先摇果 · 免建图即开即用",
     enParams: "Follows white-line path · shakes fruit before chopping · no panorama map required",
-    zhGuardrail: "运行前请先装备斧头；也可结合小地图编辑器白名单与岛屿缓存灵活规划采伐区。",
-    enGuardrail: "Equip an axe beforehand; also supports minimap include_zones when combined with island caches.",
   },
   InlandLakeFishing: {
     enName: "Inland Pond Line Fishing",
     enSummary: "Follows white-line or paved paths around inland ponds to spot fish shadows, cast, and reel automatically.",
     zhParams: "可选白线或铺路沿塘巡逻 · 默认 15 分钟或 20 条停止 · ONNX 鱼影识别",
     enParams: "White-line or paved pond patrol · 15 min or 20 fish default cap · ONNX fish detection",
-    zhGuardrail: "适配内陆鱼塘单岸线与多光照水面，支持双音量键 300ms 硬件急停与 RAII 抬手保护。",
-    enGuardrail: "Tuned for inland pond shorelines and varied lighting, guarded by 300ms emergency stop and RAII TouchGuard.",
   },
 };
 
-function humanizePresetId(id) {
-  return String(id || "")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .trim();
+function resolvePresetParam(val, meta) {
+  return typeof val === "function" ? val(meta) : val || "";
 }
 
 /**
@@ -542,18 +543,19 @@ export function buildPresets(meta) {
   const rawPresets = Array.isArray(m.presets) ? m.presets : [];
 
   if (rawPresets.length === 0) {
-    return Object.entries(PRESET_I18N_EXTRAS).map(([id, extra]) => ({
-      id,
-      zhName: id,
-      enName: extra.enName || humanizePresetId(id),
-      zhSummary: extra.zhParams || "",
-      enSummary: extra.enSummary || "",
-      tasks: [],
-      zhParams: extra.zhParams || "",
-      enParams: extra.enParams || "",
-      zhGuardrail: extra.zhGuardrail || "",
-      enGuardrail: extra.enGuardrail || "",
-    }));
+    return Object.entries(PRESET_I18N_EXTRAS).map(([id, extra]) => {
+      const zhParams = resolvePresetParam(extra.zhParams, m);
+      const enParams = resolvePresetParam(extra.enParams, m);
+      return {
+        id,
+        zhName: id,
+        enName: extra.enName || humanizeId(id),
+        zhSummary: zhParams,
+        enSummary: extra.enSummary || enParams,
+        zhParams,
+        enParams,
+      };
+    });
   }
 
   return rawPresets.map((p) => {
@@ -565,22 +567,18 @@ export function buildPresets(meta) {
       taskCount > 0
         ? `Includes ${taskCount} queued task(s) synced from interface.json`
         : "Synced from upstream interface.json defaults";
+    const zhParams = resolvePresetParam(extra.zhParams, m) || defaultZhParams;
+    const enParams = resolvePresetParam(extra.enParams, m) || defaultEnParams;
+    const safeEnDesc = p.description && !CJK_RE.test(p.description) ? p.description : "";
 
     return {
       id: p.name,
       zhName: p.label || p.name,
-      enName: extra.enName || humanizePresetId(p.name),
-      zhSummary: p.description || extra.zhParams || "",
-      enSummary: extra.enSummary || p.description || "",
-      tasks: Array.isArray(p.tasks) ? p.tasks : [],
-      zhParams: extra.zhParams || defaultZhParams,
-      enParams: extra.enParams || defaultEnParams,
-      zhGuardrail:
-        extra.zhGuardrail ||
-        "内置 RAII TouchGuard 退出必抬手与双音量键 300ms 硬件急停保护，纯视觉零注入。",
-      enGuardrail:
-        extra.enGuardrail ||
-        "Protected by RAII TouchGuard and 300ms dual-volume hardware emergency stop; pure vision only.",
+      enName: extra.enName || humanizeId(p.name),
+      zhSummary: p.description || zhParams,
+      enSummary: extra.enSummary || safeEnDesc || defaultEnParams,
+      zhParams,
+      enParams,
     };
   });
 }
@@ -591,7 +589,6 @@ export function buildPresets(meta) {
 export const BACKENDS = [
   {
     id: "shizuku",
-    recommended: true,
     zhName: "Shizuku（无线调试）",
     enName: "Shizuku (Wireless Debugging)",
     zhTag: "推荐",
@@ -627,7 +624,6 @@ export const BACKENDS = [
   },
   {
     id: "root",
-    recommended: false,
     zhName: "Root（Magisk / KernelSU）",
     enName: "Root (Magisk / KernelSU)",
     zhTag: "已 Root 机",
@@ -663,7 +659,6 @@ export const BACKENDS = [
   },
   {
     id: "accessibility",
-    recommended: false,
     zhName: "无障碍 + MediaProjection",
     enName: "Accessibility + MediaProjection",
     zhTag: "免提权兜底",
@@ -743,8 +738,6 @@ export function getChecklistItems(meta) {
   ];
 }
 
-export const CHECKLIST_ITEMS = getChecklistItems();
-
 /**
  * 常见问题 FAQ（引导页折叠手风琴，模型清单与锚点数量动态派生自 manifest.json）。
  */
@@ -779,14 +772,12 @@ export function getFaqItems(meta) {
     },
     {
       zhQ: "有官方 QQ 群或 Mirror酱高速下载源吗？",
-      enQ: "Are there official QQ groups or a Mirror酱 fast download source?",
+      enQ: "Are there official QQ groups or a MirrorChyan fast download source?",
       zhA: "PetitMeow 软件本体永久开源免费（AGPL-3.0-only），所有官方版本均在 GitHub Releases（huanxin886/PetitMeow）免费提供下载。同时项目已接入官方认证的第三方 Mirror酱高速下载源（rid=PetitMeow），适合访问 GitHub 较慢的用户按需选用，应用内「设置 → 更新检查」亦可填入 CDK 实现高速更新。官方仅设两个免费 QQ 群：交流群 152598498（日常交流与答疑，免费开放）、开发群 1139544355（技术协作，入群需通过 GitHub 验证），无任何付费群，谨防倒卖。",
-      enA: "PetitMeow is permanently free and open source under AGPL-3.0-only, with every official build published for free on GitHub Releases (huanxin886/PetitMeow). We also support the officially certified third-party Mirror酱 fast download source (rid=PetitMeow) for users who want CN CDN acceleration — you can also enter your CDK in Settings → Check for Updates for fast in-app updates. There are only two free official QQ groups: Community Group 152598498 (open) and Developer Group 1139544355 (GitHub verification required) — no paid groups ever.",
+      enA: "PetitMeow is permanently free and open source under AGPL-3.0-only, with every official build published for free on GitHub Releases (huanxin886/PetitMeow). We also support the officially certified third-party MirrorChyan fast download source (rid=PetitMeow) for users who want CN CDN acceleration — you can also enter your CDK in Settings → Check for Updates for fast in-app updates. There are only two free official QQ groups: Community Group 152598498 (open) and Developer Group 1139544355 (GitHub verification required) — no paid groups ever.",
     },
   ];
 }
-
-export const FAQ_ITEMS = getFaqItems();
 
 /**
  * 界面文案字典（动态结合 release 最新版本号与 upstreamMeta 贡献者数）。
@@ -816,12 +807,12 @@ export function getUiText(lang = "zh", release = null, meta = null) {
       switchLang: "中文",
       switchLangLabel: "切换到简体中文",
       themeToggleLabel: "Toggle light/dark theme",
+      navMenuLabel: "Navigation menu",
       menuOpenLabel: "Open navigation menu",
       menuCloseLabel: "Close navigation menu",
+      closeModalLabel: "Close",
       skipToContent: "Skip to content",
       copy: "Copy",
-      copied: "Copied",
-      copyAnchor: "Copy section link",
       tocTitle: "On this page",
       tocOpen: "Contents",
       prevDoc: "Previous",
@@ -850,7 +841,7 @@ export function getUiText(lang = "zh", release = null, meta = null) {
         { href: ISSUES_URL, title: "GitHub Issues", desc: "Official bug reports & device calibration submissions", icon: "bug", external: true },
       ],
       footerNotice:
-        "Independent open-source project (AGPL-3.0-only) · Free forever via GitHub Releases · Optional Mirror酱 fast CDN download · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No paid groups.",
+        "Independent open-source project (AGPL-3.0-only) · Free forever via GitHub Releases · Optional MirrorChyan fast CDN download · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No paid groups.",
       footerDisclaimer:
         "PetitMeow is not affiliated with, endorsed by, or connected to Petit Planet, miHoYo/HoYoverse, or upstream reference authors.",
       footerThanksLabel: "Acknowledgements",
@@ -863,8 +854,8 @@ export function getUiText(lang = "zh", release = null, meta = null) {
 
   return {
     langCode: "zh-CN",
-    brandName: "PetitMeow",
-    brandSub: "星布喵",
+    brandName: "星布喵",
+    brandSub: "PetitMeow",
     navDownload: "下载引导",
     navGuide: "使用引导",
     navDocs: "使用文档",
@@ -877,12 +868,12 @@ export function getUiText(lang = "zh", release = null, meta = null) {
     switchLang: "EN",
     switchLangLabel: "Switch to English",
     themeToggleLabel: "切换深浅主题",
+    navMenuLabel: "导航菜单",
     menuOpenLabel: "打开导航菜单",
     menuCloseLabel: "关闭导航菜单",
+    closeModalLabel: "关闭",
     skipToContent: "跳至主要内容",
     copy: "复制",
-    copied: "已复制",
-    copyAnchor: "复制本节链接",
     tocTitle: "本页目录",
     tocOpen: "目录",
     prevDoc: "上一篇",
@@ -921,8 +912,3 @@ export function getUiText(lang = "zh", release = null, meta = null) {
     footerCommunityTitle: "开源与社区",
   };
 }
-
-export const UI_TEXT = {
-  zh: getUiText("zh"),
-  en: getUiText("en"),
-};

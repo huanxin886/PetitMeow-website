@@ -1,17 +1,17 @@
 /**
- * PetitMeow 官网全量自动化验收与 Shift-Left 质量门禁脚本（npm test · v4）。
+ * PetitMeow 官网全量自动化验收与 Shift-Left 质量门禁脚本（npm test · v5）。
  * 覆盖：
- * 1. 新版高性能静态资产完整性（4 张透明底缇卡 WebP、5 张真机实拍截图、多尺寸轻量图标预算、
- *    9 个自托管 OFL 字体子集 + 精简 Geist Latin 零 latin-ext + 4 套按需字体 CSS）；
+ * 1. 新版高性能静态资产完整性（仅 8 位内容哈希的 4 张透明底缇卡 WebP + 5 张真机实拍截图、
+ *    1200×630 暖燕麦内容哈希 OG 封面、多尺寸轻量图标预算、固定 7 个自托管 WOFF2 零 latin-ext）；
  * 2. 门禁 1：外置描边 SVG Sprite（/assets/icons.<8hex>.svg <= 16 KiB、0 内联 sr-sprite、0 悬空 #icon-*、符号 100% 存在）；
- * 3. 全站 HTML 0 死链、0 失效 #anchor、0 原始 GFM Alert、0 &amp; 锚点漏洞、0 空白复制钮；
- * 4. 门禁 2：首页中英文 raw HTML 体积预算（<= 95 KiB）与 dist/_headers 强缓存 / no-store 校验；
- * 5. 门禁 3：内置路由页按实际加载 CSS 集合校验零未定义/错配样式类（精准拦截模板错写或分包遗漏）；
+ * 3. 全站 HTML 0 死链、0 失效 #anchor、0 原始 GFM Alert、0 &amp; 锚点漏洞、0 空白复制钮、双语品牌统一与 404 SEO noindex；
+ * 4. 门禁 2：首页中英文 raw HTML 体积预算（<= 95 KiB）与 dist/_headers 单通配符强缓存 / 无冲突 Cache-Control / no-store 校验；
+ * 5. 门禁 3：全站全部 33 个 HTML 页面按实际加载 CSS 集合校验零未定义/错配样式类（极简 4 项白名单）；
  * 6. 门禁 4：dist/assets/*.css 全量 4px 间距网格严格审计（兼容压缩无尾分号）、首页任务总数守恒、src/templates 零硬编码 v0.3.11；
- * 7. 门禁 5：首屏 LCP（app-home.webp / tika-hero.webp）零 lazy + head preload、灯箱 data-lb-img 零静态 src 偷跑；
+ * 7. 门禁 5：首屏 LCP（app-home / tika-hero）零 lazy + head preload、仅首页含灯箱且 data-lb-img 零静态 src、首页/404 显示字 0 落入 extRange；
  * 8. 门禁 6：C1 Light / Dark 颜色 token 数学 WCAG AA（>= 4.5:1）对比度硬门禁；
  * 9. 首页专项红线、下载页 3-ABI 完整引导、Markdown XSS / 锚点防碰撞、Release 选版与 XSS 转义、
- *    单源同步防残留、deploy.yml 安全语法、Cloudflare Build Output v1（runWorkerFirst）与 Worker 单测。
+ *    单源同步防残留、deploy.yml 安全语法、Cloudflare Build Output v1（含 shared/release-core.mjs）与 Worker 单测。
  */
 
 import assert from "node:assert/strict";
@@ -42,26 +42,13 @@ const REQUIRED_GEIST_MONO_FONTS = [
   "geist-mono-latin-600-normal.woff2",
 ];
 
-// 门禁 3 极简白名单：仅放行纯 JS 钩子、状态前缀、路由体标记、代码语言标记与少量纯布局容器/默认变体类
+// 门禁 3 极简白名单：仅放行纯 JS 钩子、状态前缀、路由体标记、代码语言标记与 4 项零样式默认/钩子类
 const ALLOWED_CLASS_PREFIXES = ["is-", "js-", "page-", "language-"];
 const ALLOWED_UNSTYLED_CLASSES = new Set([
-  "tnum",
+  "callout--note",
   "copy-label",
-  "font-trigger__label",
   "star-pill__count",
   "theme-btn",
-  "footer-brand",
-  "footer-col",
-  "hero-l2__copy",
-  "page-hero__copy",
-  "release-band",
-  "release-row__actions",
-  "wizard",
-  "wizard-body",
-  "docs-toc__inner",
-  "toc-item",
-  "toc-item--h2",
-  "callout--note",
 ]);
 
 const failures = [];
@@ -283,19 +270,92 @@ function extractGradientHexStops(value) {
   return [...String(value ?? "").matchAll(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/gi)].map((m) => m[0]);
 }
 
-async function run() {
-  // 1. 静态插画（4 张）、真机截图（5 张）、多尺寸超轻量品牌图标与自托管多字体校验
-  for (const art of ART_ASSETS) {
-    await checkAsync(`Art asset exists: ${art}`, async () => {
-      assert.equal(await fileExistsNonEmpty(path.join(DIST, "assets", "art", art)), true);
-    });
+function parseUnicodeRangeToSet(rangeStr) {
+  const codepoints = new Set();
+  for (const part of String(rangeStr ?? "").split(",")) {
+    const m = part.trim().match(/^U\+([0-9A-F]+)(?:-([0-9A-F]+))?$/i);
+    if (!m) continue;
+    const start = parseInt(m[1], 16);
+    const end = m[2] ? parseInt(m[2], 16) : start;
+    for (let cp = start; cp <= end; cp++) codepoints.add(cp);
   }
+  return codepoints;
+}
 
-  for (const screen of SCREEN_ASSETS) {
-    await checkAsync(`Real Android screenshot exists: ${screen}`, async () => {
-      assert.equal(await fileExistsNonEmpty(path.join(DIST, "assets", "screens", screen)), true);
-    });
+function extractDisplayFontText(html) {
+  const stripHtml = (s) =>
+    String(s ?? "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'");
+  const chunks = [];
+  for (const re of [
+    /<([a-z0-9]+)\b[^>]*\bclass="[^"]*\b(?:brand__name|hero-title|hero-title__pill|l2-stat__val|tika-bubble|section-title|bento-card__title|page-title)\b[^"]*"[^>]*>([\s\S]*?)<\/\1>/gi,
+    /<div\b[^>]*\bclass="[^"]*\bcap-card__head\b[^"]*"[^>]*>[\s\S]*?<h3>([\s\S]*?)<\/h3>/gi,
+    /<div\b[^>]*\bclass="[^"]*\barch-item\b[^"]*"[^>]*>\s*<strong>([\s\S]*?)<\/strong>/gi,
+    /<div\b[^>]*\bclass="[^"]*\bbento-spec\b[^"]*"[^>]*>\s*<dt>([\s\S]*?)<\/dt>/gi,
+  ]) {
+    for (const m of html.matchAll(re)) chunks.push(stripHtml(m[m.length - 1]));
   }
+  const phrasesMatch = html.match(/\bdata-tika-phrases="([^"]+)"/i);
+  if (phrasesMatch) chunks.push(stripHtml(phrasesMatch[1]));
+  return chunks.join("");
+}
+
+async function run() {
+  // 1. 静态插画（4 张仅哈希）、真机截图（5 张仅哈希）、OG 封面、轻量图标与自托管字体校验
+  await checkAsync("Content-hashed art illustrations only (0 unhashed duplicates)", async () => {
+    const artDir = path.join(DIST, "assets", "art");
+    const entries = await readdir(artDir);
+    assert.equal(
+      entries.length,
+      ART_ASSETS.length,
+      `Expected exactly ${ART_ASSETS.length} hashed art files in dist/assets/art, got: ${entries.join(", ")}`,
+    );
+    for (const art of ART_ASSETS) {
+      const stem = art.replace(/\.webp$/i, "");
+      const matches = entries.filter((f) => new RegExp(`^${stem}\\.[a-f0-9]{8}\\.webp$`).test(f));
+      assert.equal(matches.length, 1, `Expected 1 hashed art file for ${art}, got: ${matches.join(", ")}`);
+      assert.equal(await fileExistsNonEmpty(path.join(artDir, matches[0])), true);
+      assert.equal(entries.includes(art), false, `Unhashed duplicate art file must not exist: ${art}`);
+    }
+  });
+
+  await checkAsync("Content-hashed Android screenshots only (0 unhashed duplicates)", async () => {
+    const screensDir = path.join(DIST, "assets", "screens");
+    const entries = await readdir(screensDir);
+    assert.equal(
+      entries.length,
+      SCREEN_ASSETS.length,
+      `Expected exactly ${SCREEN_ASSETS.length} hashed screen files in dist/assets/screens, got: ${entries.join(", ")}`,
+    );
+    for (const screen of SCREEN_ASSETS) {
+      const stem = screen.replace(/\.webp$/i, "");
+      const matches = entries.filter((f) => new RegExp(`^${stem}\\.[a-f0-9]{8}\\.webp$`).test(f));
+      assert.equal(matches.length, 1, `Expected 1 hashed screen file for ${screen}, got: ${matches.join(", ")}`);
+      assert.equal(await fileExistsNonEmpty(path.join(screensDir, matches[0])), true);
+      assert.equal(entries.includes(screen), false, `Unhashed duplicate screen file must not exist: ${screen}`);
+    }
+  });
+
+  let ogCoverUrl = "";
+  await checkAsync("Content-hashed 1200x630 OG cover exists (dist/assets/og-cover.<8hex>.png)", async () => {
+    const assetsDir = path.join(DIST, "assets");
+    const entries = await readdir(assetsDir);
+    const ogFiles = entries.filter((f) => /^og-cover\.[a-f0-9]{8}\.png$/.test(f));
+    assert.equal(
+      ogFiles.length,
+      1,
+      `Expected exactly 1 hashed og-cover.<8hex>.png, got: ${ogFiles.join(", ")}`,
+    );
+    const ogStat = await fileStat(path.join(assetsDir, ogFiles[0]));
+    assert.ok(ogStat && ogStat.size > 0, `Empty OG cover: ${ogFiles[0]}`);
+    assert.ok(ogStat.size <= 160 * KIB, `OG cover exceeds 160 KiB budget: ${ogStat.size} bytes`);
+    ogCoverUrl = `https://petitmeow.cn/assets/${ogFiles[0]}`;
+  });
 
   await checkAsync("Optimized multi-size brand icons & strict byte budgets", async () => {
     const icon64 = await fileStat(path.join(DIST, "assets", "icon-64.webp"));
@@ -419,9 +479,15 @@ async function run() {
   const missingSymbols = [];
   const emptyCopyBtns = [];
   const lightboxStaticSrcs = [];
+  const lightboxPages = [];
+  const missingOgCoverPages = [];
 
   for (const [file, { content, ids }] of pageMap.entries()) {
     const relFile = path.relative(DIST, file);
+
+    if (ogCoverUrl && !content.includes(`property="og:image" content="${ogCoverUrl}"`)) {
+      missingOgCoverPages.push(relFile);
+    }
 
     const alertMatches = content.match(/\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/g);
     if (alertMatches) rawAlerts.push(`${relFile}: ${alertMatches.join(", ")}`);
@@ -455,8 +521,9 @@ async function run() {
       }
     }
 
-    // 门禁 5（部分）：灯箱 #screen-lightbox 内 data-lb-img 不得含静态 src=
+    // 门禁 5（部分）：仅首页含 #screen-lightbox，且 data-lb-img 不得含静态 src=
     if (content.includes('id="screen-lightbox"')) {
+      lightboxPages.push(relFile.replace(/\\/g, "/"));
       const lbImgTags = [...content.matchAll(/<img\b[^>]*\bdata-lb-img\b[^>]*>/gi)];
       if (lbImgTags.length === 0) {
         lightboxStaticSrcs.push(`${relFile}: missing data-lb-img inside #screen-lightbox`);
@@ -533,11 +600,17 @@ async function run() {
   check("All copy buttons contain icon & non-empty label", () =>
     assert.deepEqual(emptyCopyBtns, []),
   );
+  check("All pages reference content-hashed og:image cover", () =>
+    assert.deepEqual(missingOgCoverPages, []),
+  );
+  check("Gate 5: Only / and /en/ emit #screen-lightbox (zero bloat on 31 subpages)", () =>
+    assert.deepEqual([...lightboxPages].sort(), ["en/index.html", "index.html"]),
+  );
   check("Gate 5: Lightbox data-lb-img has zero static src attributes", () =>
     assert.deepEqual(lightboxStaticSrcs, []),
   );
 
-  // 4. 门禁 2：首页体积硬预算（<= 95 KiB）与 _headers 强缓存策略审计
+  // 4. 门禁 2：首页体积硬预算（<= 95 KiB）与 _headers 单通配符强缓存策略审计
   await checkAsync("Gate 2: Homepage HTML byte budget (<= 95 KiB) & _headers cache policy", async () => {
     for (const homeRel of ["index.html", path.join("en", "index.html")]) {
       const info = await fileStat(path.join(DIST, homeRel));
@@ -551,6 +624,20 @@ async function run() {
     const headersText = await readFile(path.join(DIST, "_headers"), "utf8");
     const rules = parseHeadersFile(headersText);
 
+    // 永久防退化：每条路径规则最多含 1 个 * 通配符，且同路径严禁多重冲突 Cache-Control
+    for (const [route, headerLines] of rules.entries()) {
+      const wildcardCount = (route.match(/\*/g) || []).length;
+      assert.ok(
+        wildcardCount <= 1,
+        `dist/_headers rule "${route}" has ${wildcardCount} wildcards (Cloudflare allows at most 1 *)`,
+      );
+      const cacheHeaders = headerLines.filter((h) => /^Cache-Control:/i.test(h));
+      assert.ok(
+        cacheHeaders.length <= 1,
+        `dist/_headers rule "${route}" has conflicting multiple Cache-Control headers: ${cacheHeaders.join(" | ")}`,
+      );
+    }
+
     const syncHeaders = rules.get("/sync-state.json") || [];
     assert.ok(
       syncHeaders.some((h) => /^Cache-Control:\s*no-store$/i.test(h)),
@@ -562,19 +649,20 @@ async function run() {
       "/assets/*.css",
       "/assets/*.js",
       "/assets/icons.*.svg",
-      "/assets/art/*.*.webp",
-      "/assets/screens/*.*.webp",
+      "/assets/og-cover.*.png",
+      "/assets/art/*",
+      "/assets/screens/*",
     ]) {
       const routeHeaders = rules.get(immRoute) || [];
       assert.ok(
-        routeHeaders.some((h) => /^Cache-Control:/i.test(h) && /\bimmutable\b/i.test(h)),
-        `dist/_headers must set immutable Cache-Control for ${immRoute}`,
+        routeHeaders.some((h) => /^Cache-Control:\s*public,\s*max-age=31536000,\s*immutable$/i.test(h)),
+        `dist/_headers must set "Cache-Control: public, max-age=31536000, immutable" for ${immRoute}`,
       );
     }
   });
 
-  // 5. 门禁 3：内置路由页零未定义/错配样式类（基于各页实际加载 CSS 集合）
-  await checkAsync("Gate 3: Zero undefined or mismatched CSS classes per route", async () => {
+  // 5. 门禁 3：全站全部 HTML 页面零未定义/错配样式类（基于各页实际加载 CSS 集合）
+  await checkAsync("Gate 3: Zero undefined or mismatched CSS classes across all HTML pages", async () => {
     // 预先收集 src/styles/*.css 索引，便于缺失时精准指出是“拼写错”还是“路由分包漏打”
     const srcStyleDir = path.join(ROOT, "src", "styles");
     const srcStyleNames = (await readdir(srcStyleDir)).filter((f) => f.endsWith(".css"));
@@ -584,26 +672,11 @@ async function run() {
       srcStyleClassIndex.set(name, extractCssSelectorClasses(rawCss));
     }
 
-    const routePages = [
-      "index.html",
-      path.join("en", "index.html"),
-      path.join("download", "index.html"),
-      path.join("en", "download", "index.html"),
-      path.join("guide", "index.html"),
-      path.join("en", "guide", "index.html"),
-      path.join("docs", "index.html"),
-      path.join("en", "docs", "index.html"),
-      path.join("docs", "manual", "index.html"),
-      path.join("en", "docs", "manual", "index.html"),
-      path.join("docs", "contributors", "index.html"),
-      "404.html",
-    ];
-
     const loadedCssCache = new Map();
     const classViolations = [];
 
-    for (const relPage of routePages) {
-      const html = await readFile(path.join(DIST, relPage), "utf8");
+    for (const [absFile, { content: html }] of pageMap.entries()) {
+      const relPage = path.relative(DIST, absFile);
       const cssHrefs = extractLoadedRouteStylesheets(html);
       assert.ok(cssHrefs.length >= 2, `${relPage} must load base + page CSS (got: ${cssHrefs.join(", ")})`);
 
@@ -689,10 +762,11 @@ async function run() {
     });
   }
 
-  // 7. 中英文下载页三架构选型与完整引导专项审计
+  // 7. 中英文下载页三架构选型、双语品牌统一、404 SEO 与首屏字体 0 ext 命中门禁
   for (const dlRel of [path.join("download", "index.html"), path.join("en", "download", "index.html")]) {
     await checkAsync(`Download page 3-ABI & full guide audit: ${dlRel}`, async () => {
       const html = await readFile(path.join(DIST, dlRel), "utf8");
+      const isEn = dlRel.startsWith("en");
       for (const marker of [
         'data-release-arch-link="arm64-v8a"',
         'data-release-arch-link="x86_64"',
@@ -704,13 +778,83 @@ async function run() {
         "pi-nomodels.zip",
         "SHA256SUMS.txt",
         "38:87:D9:63",
-        "Mirror酱",
+        isEn ? "MirrorChyan" : "Mirror酱",
         "GitHub Releases",
       ]) {
         assert.ok(html.includes(marker), `${dlRel} missing required download guide content: ${marker}`);
       }
+      if (isEn) {
+        assert.equal(html.includes("Mirror酱"), false, `${dlRel} must use MirrorChyan, not Mirror酱`);
+      }
     });
   }
+
+  await checkAsync("Bilingual brand unity (Mirror酱 on ZH, MirrorChyan with 0 Mirror酱 on EN UI)", async () => {
+    for (const zhRel of ["index.html", path.join("download", "index.html")]) {
+      const html = await readFile(path.join(DIST, zhRel), "utf8");
+      assert.ok(html.includes("Mirror酱"), `${zhRel} must contain Mirror酱`);
+    }
+    for (const enRel of [
+      path.join("en", "index.html"),
+      path.join("en", "download", "index.html"),
+      path.join("en", "guide", "index.html"),
+      path.join("en", "docs", "index.html"),
+    ]) {
+      const html = await readFile(path.join(DIST, enRel), "utf8");
+      assert.ok(html.includes("MirrorChyan"), `${enRel} must contain MirrorChyan`);
+      assert.equal(html.includes("Mirror酱"), false, `${enRel} must not leak Chinese Mirror酱`);
+    }
+  });
+
+  await checkAsync("404 SEO noindex gate (noindex, nofollow & zero canonical/hreflang/og:url)", async () => {
+    const html404 = await readFile(path.join(DIST, "404.html"), "utf8");
+    assert.match(
+      html404,
+      /<meta\s+name="robots"\s+content="noindex,\s*nofollow">/i,
+      "dist/404.html must include robots noindex, nofollow meta tag",
+    );
+    assert.equal(html404.includes('rel="canonical"'), false, "dist/404.html must not emit rel=canonical");
+    assert.equal(html404.includes("hreflang="), false, "dist/404.html must not emit hreflang links");
+    assert.equal(html404.includes('property="og:url"'), false, "dist/404.html must not emit og:url");
+  });
+
+  await checkAsync("First-screen display font coverage (index.html & 404.html hit 0 extRange glyphs)", async () => {
+    const ranges = JSON.parse(
+      await readFile(path.join(ROOT, "src", "assets", "fonts", "font-ranges.json"), "utf8"),
+    );
+    const coreSet = parseUnicodeRangeToSet(ranges.coreRange);
+    const extSet = parseUnicodeRangeToSet(ranges.extRange);
+    const latinSet = parseUnicodeRangeToSet(ranges.latinRange);
+
+    const overlap = [...coreSet].filter((cp) => extSet.has(cp));
+    assert.deepEqual(overlap, [], `font-ranges.json coreRange & extRange must be disjoint`);
+    assert.ok(latinSet.has(0x00d7), "font-ranges.json latinRange must include U+00D7 (×)");
+
+    for (const rel of ["index.html", "404.html"]) {
+      const html = await readFile(path.join(DIST, rel), "utf8");
+      const text = extractDisplayFontText(html);
+      assert.ok(text.length > 0, `No display font text extracted from ${rel}`);
+      const extHits = [...new Set([...text].filter((ch) => extSet.has(ch.codePointAt(0))))];
+      const missingCoreCjk = [
+        ...new Set(
+          [...text].filter((ch) => {
+            const cp = ch.codePointAt(0);
+            return cp >= 0x4e00 && cp <= 0x9fff && !coreSet.has(cp);
+          }),
+        ),
+      ];
+      assert.deepEqual(
+        extHits,
+        [],
+        `${rel} display glyphs fell into extRange (triggers ~82 KiB font download): ${extHits.join("")}`,
+      );
+      assert.deepEqual(
+        missingCoreCjk,
+        [],
+        `${rel} display CJK glyphs missing from coreRange: ${missingCoreCjk.join("")}`,
+      );
+    }
+  });
 
   // 8. Markdown XSS、越界码点、协议相对 // & 反斜杠拦截、锚点碰撞单测
   check("Markdown XSS, slug collision & URL safety unit test", () => {
@@ -1031,6 +1175,16 @@ async function run() {
     assert.ok(yml.includes("check-upstream:"), "deploy.yml must include check-upstream job");
     assert.ok(yml.includes("build-and-verify:"), "deploy.yml must include build-and-verify job");
     assert.ok(yml.includes("persist-credentials: false"), "deploy.yml must disable credential persistence");
+    assert.ok(yml.includes("include-hidden-files: true"), "deploy.yml must upload hidden .cloudflare directory");
+    assert.ok(yml.includes("if-no-files-found: error"), "deploy.yml must fail if prebuilt artifact is missing");
+    assert.ok(
+      yml.includes("ref: ${{ needs.check-upstream.outputs.upstream_commit }}"),
+      "deploy.yml build-and-verify must pin upstream_commit to eliminate TOCTOU race",
+    );
+    assert.ok(
+      yml.includes("github.repository == 'huanxin886/PetitMeow-website'"),
+      "deploy.yml deploy job must guard against forks",
+    );
     for (const reqPath of [
       "README.md",
       "README.en.md",
@@ -1043,8 +1197,8 @@ async function run() {
     }
   });
 
-  // 13. Cloudflare Build Output v1（含静态绕过 Worker 边缘加速）与 Worker 单测
-  await checkAsync("Cloudflare Build Output v1 structure & runWorkerFirst bypass", async () => {
+  // 13. Cloudflare Build Output v1（含静态绕过 Worker 边缘加速与共享模块打包）与 Worker 单测
+  await checkAsync("Cloudflare Build Output v1 structure, runWorkerFirst bypass & shared module", async () => {
     const outRoot = path.join(ROOT, ".cloudflare", "output", "v1");
     const workerCfg = JSON.parse(
       await readFile(path.join(outRoot, "workers", "default", "worker.config.json"), "utf8"),
@@ -1060,9 +1214,16 @@ async function run() {
       await fileExistsNonEmpty(path.join(outRoot, "workers", "default", "bundle", "worker.mjs")),
       true,
     );
+    assert.equal(
+      await fileExistsNonEmpty(
+        path.join(outRoot, "workers", "default", "bundle", "shared", "release-core.mjs"),
+      ),
+      true,
+      "Cloudflare worker bundle must include shared/release-core.mjs",
+    );
   });
 
-  await checkAsync("Worker /api/github-live.json, SWR, partial degradation & hashed immutable headers test", async () => {
+  await checkAsync("Worker /api/github-live.json, SWR, partial-live no-cache, workers.dev noindex & degradation test", async () => {
     const mockEnv = {
       ASSETS: {
         async fetch(req) {
@@ -1081,7 +1242,7 @@ async function run() {
                   },
                 },
               }),
-              { status: 200, headers: { "Content-Type": "application/json" } },
+              { status: 200, headers: { "Content-Type": "application/json", ETag: '"static-etag"' } },
             );
           }
           if (u.pathname === "/missing") return new Response("not found", { status: 404 });
@@ -1099,38 +1260,25 @@ async function run() {
     assert.equal(wwwRes.status, 301);
     assert.equal(wwwRes.headers.get("location"), "https://petitmeow.cn/guide/?a=1");
 
-    const screenRes = await workerModule.fetch(
-      new Request("https://petitmeow.cn/assets/screens/app-tasks.webp"),
+    const prodPageRes = await workerModule.fetch(
+      new Request("https://petitmeow.cn/guide/"),
       mockEnv,
       mockCtx,
     );
-    assert.equal(screenRes.headers.get("cache-control"), "public, max-age=3600, must-revalidate");
+    assert.equal(prodPageRes.status, 200);
+    assert.equal(prodPageRes.headers.get("x-robots-tag"), null);
 
-    const fontRes = await workerModule.fetch(
-      new Request("https://petitmeow.cn/assets/fonts/geist-latin-400-normal.woff2"),
+    const workersDevRes = await workerModule.fetch(
+      new Request("https://petitmeow-website.example.workers.dev/guide/"),
       mockEnv,
       mockCtx,
     );
-    assert.equal(fontRes.headers.get("cache-control"), "public, max-age=31536000, immutable");
-
-    // 校验带 8 位内容哈希的 CSS / JS / 外置 Sprite 全部下发 1 年 immutable 强缓存
-    for (const hashedPath of [
-      "/assets/base.a1b2c3d4.css",
-      "/assets/app.a1b2c3d4.js",
-      "/assets/icons.a1b2c3d4.svg",
-    ]) {
-      const hashedRes = await workerModule.fetch(
-        new Request(`https://petitmeow.cn${hashedPath}`),
-        mockEnv,
-        mockCtx,
-      );
-      assert.equal(hashedRes.status, 200);
-      assert.equal(
-        hashedRes.headers.get("cache-control"),
-        "public, max-age=31536000, immutable",
-        `${hashedPath} must return immutable Cache-Control`,
-      );
-    }
+    assert.equal(workersDevRes.status, 200);
+    assert.equal(
+      workersDevRes.headers.get("x-robots-tag"),
+      "noindex, nofollow",
+      "*.workers.dev mirror must emit X-Robots-Tag: noindex, nofollow",
+    );
 
     const syncStateRes = await workerModule.fetch(
       new Request("https://petitmeow.cn/sync-state.json"),
@@ -1148,8 +1296,29 @@ async function run() {
     assert.equal(missRes.status, 404);
     assert.equal(missRes.headers.get("cache-control"), "no-store");
 
-    // 独立降级测试：Repo API 失败但 Releases API 成功时，stars 应严格保留 null 而非误写成 0，且双通道返回 latestStable + latestPrerelease
+    // 独立降级 + mock caches.default 测试
     const origFetch = globalThis.fetch;
+    const origCachesDescriptor = Object.getOwnPropertyDescriptor(globalThis, "caches");
+    let cacheStore = new Map();
+    let cachePutCalls = 0;
+    const mockCaches = {
+      default: {
+        async match(req) {
+          const hit = cacheStore.get(req.url);
+          return hit ? hit.clone() : undefined;
+        },
+        async put(req, res) {
+          cachePutCalls++;
+          cacheStore.set(req.url, res.clone());
+        },
+      },
+    };
+    Object.defineProperty(globalThis, "caches", {
+      value: mockCaches,
+      configurable: true,
+      writable: true,
+    });
+
     globalThis.fetch = async (url) => {
       const u = String(url);
       if (u.endsWith("/repos/huanxin886/PetitMeow")) {
@@ -1239,19 +1408,21 @@ async function run() {
         if (init?.headers?.Authorization) seenAuthHeader = init.headers.Authorization;
         return wrappedFetch(url, init);
       };
-      const partialRes = await workerModule.fetch(
+      const liveRes = await workerModule.fetch(
         new Request("https://petitmeow.cn/api/releases"),
         { ...mockEnv, GITHUB_TOKEN: "test-token-value" },
         mockCtx,
       );
-      assert.equal(partialRes.status, 200);
+      assert.equal(liveRes.status, 200);
       assert.equal(seenAuthHeader, "Bearer test-token-value", "Worker must forward optional GITHUB_TOKEN");
       assert.equal(
-        partialRes.headers.get("cache-control"),
+        liveRes.headers.get("cache-control"),
         "public, max-age=300, stale-while-revalidate=3600",
         "Worker live release API must include stale-while-revalidate=3600",
       );
-      const body = await partialRes.json();
+      assert.equal(cachePutCalls, 1, "worker-github-live must write caches.default once");
+      const body = await liveRes.json();
+      assert.equal(body.source, "worker-github-live");
       assert.equal(body.stars, null, "stars must stay null when repo API fails");
       assert.equal(body.latest.tag, "v0.3.4");
       assert.equal(body.latestStable.tag, "v0.3.4");
@@ -1265,19 +1436,50 @@ async function run() {
       assert.equal(body.latest.resourceLite.sha256, "2".repeat(64));
       assert.equal(body.latestPrerelease.apk.sha256, "d".repeat(64));
 
-      // 直接验证主入口 /api/github-live.json 成功时返回含 stale-while-revalidate=3600 缓存头
-      const liveMainRes = await workerModule.fetch(
+      // 命中缓存验证：/api/github-live.json 直接命中刚写入的 caches.default，带 SWR 缓存头
+      const cachedMainRes = await workerModule.fetch(
         new Request("https://petitmeow.cn/api/github-live.json"),
         { ...mockEnv, GITHUB_TOKEN: "test-token-value" },
         mockCtx,
       );
-      assert.equal(liveMainRes.status, 200);
+      assert.equal(cachedMainRes.status, 200);
       assert.equal(
-        liveMainRes.headers.get("cache-control"),
+        cachedMainRes.headers.get("cache-control"),
         "public, max-age=300, stale-while-revalidate=3600",
       );
 
-      // 全上游 403 限流降级测试：回退静态快照时必须强制 no-store 且剥离 ETag，防止边缘节点缓存陈旧快照
+      // worker-partial-live（Repo 成功但 Releases 403）：必须返回 no-store 且严禁调用 cache.put
+      cacheStore = new Map();
+      cachePutCalls = 0;
+      globalThis.fetch = async (url) => {
+        const u = String(url);
+        if (u.endsWith("/repos/huanxin886/PetitMeow")) {
+          return new Response(JSON.stringify({ stargazers_count: 88, forks_count: 12, open_issues_count: 3 }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("rate limited", { status: 403 });
+      };
+      const partialLiveRes = await workerModule.fetch(
+        new Request("https://petitmeow.cn/api/github-live.json"),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(partialLiveRes.status, 200);
+      assert.equal(
+        partialLiveRes.headers.get("cache-control"),
+        "no-store",
+        "worker-partial-live must return Cache-Control: no-store",
+      );
+      assert.equal(partialLiveRes.headers.get("x-petitmeow-release-source"), "partial-live");
+      assert.equal(cachePutCalls, 0, "worker-partial-live must NOT call caches.default.put");
+      const partialBody = await partialLiveRes.json();
+      assert.equal(partialBody.source, "worker-partial-live");
+      assert.equal(partialBody.stars, 88);
+      assert.equal(partialBody.latest.tag, "v0.2.3");
+
+      // 退避期 / 全上游 403 限流降级测试：回退静态快照时必须强制 no-store、剥离 ETag 且不写缓存
       globalThis.fetch = async () => new Response("rate limited", { status: 403 });
       const fallbackRes = await workerModule.fetch(
         new Request("https://petitmeow.cn/api/github-live.json"),
@@ -1288,8 +1490,14 @@ async function run() {
       assert.equal(fallbackRes.headers.get("cache-control"), "no-store");
       assert.equal(fallbackRes.headers.get("x-petitmeow-release-source"), "static-fallback");
       assert.equal(fallbackRes.headers.get("etag"), null);
+      assert.equal(cachePutCalls, 0, "static-fallback must NOT call caches.default.put");
     } finally {
       globalThis.fetch = origFetch;
+      if (origCachesDescriptor) {
+        Object.defineProperty(globalThis, "caches", origCachesDescriptor);
+      } else {
+        delete globalThis.caches;
+      }
     }
   });
 

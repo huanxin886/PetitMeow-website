@@ -16,6 +16,17 @@
   const reducedMotion = PM.reducedMotion || window.matchMedia("(prefers-reduced-motion: reduce)");
   const showToast = PM.showToast || (() => {});
   const openLightbox = PM.openLightbox || (() => {});
+  const setUseIcon =
+    PM.setUseIcon ||
+    ((useEl, iconNameOrHref) => {
+      if (!useEl || !iconNameOrHref) return;
+      useEl.setAttribute(
+        "href",
+        iconNameOrHref.includes("#")
+          ? iconNameOrHref
+          : `${window.__PM_ASSETS__?.sprite || ""}#icon-${iconNameOrHref}`,
+      );
+    });
 
   /* ------------------------------------------------------------------------
      1. 真机 5 屏竖屏手机展示舞台（1:1 阻尼拖拽 + out<->stack 瞬移防残影 + 灯箱）
@@ -101,9 +112,6 @@
         card.dataset.slot = slot;
         const visible = dist === 0 || dist === 1;
         card.setAttribute("aria-hidden", String(!visible));
-        // 离屏及非中央卡片内的交互控件禁止获焦
-        const zoomBtn = card.querySelector("[data-phone-zoom]");
-        if (zoomBtn) zoomBtn.tabIndex = slot === "center" ? 0 : -1;
       });
 
       if (pendingInstant.size > 0) {
@@ -322,13 +330,12 @@
         clearTimeout(didDragResetTimer);
         return;
       }
-      if (e.target.closest("[data-phone-zoom]")) return;
       const hitCard = e.target.closest("[data-trip-card]");
       if (!hitCard) return;
       const slot = hitCard.dataset.slot;
       if (slot === "peek") goTo(activeIdx + 1);
       else if (slot === "center") {
-        openLightbox(lbItems, activeIdx, hitCard.querySelector("[data-phone-zoom]") || zoomBtns[0] || hitCard);
+        openLightbox(lbItems, activeIdx, zoomBtns[0] || hitCard);
       }
     });
 
@@ -477,11 +484,17 @@
     let io = null;
     let scrollRaf = 0;
     let scrollBound = false;
+    let anchorBound = false;
 
-    const detachScrollFallback = () => {
+    const detachPendingListeners = () => {
       if (scrollBound) {
         window.removeEventListener("scroll", onScrollFallback);
         scrollBound = false;
+      }
+      if (anchorBound) {
+        document.removeEventListener("click", onAnchorClick);
+        window.removeEventListener("hashchange", onHashChange);
+        anchorBound = false;
       }
       if (scrollRaf) {
         cancelAnimationFrame(scrollRaf);
@@ -493,7 +506,7 @@
       node.classList.add("is-revealed");
       if (pending.delete(node)) {
         io?.unobserve(node);
-        if (pending.size === 0) detachScrollFallback();
+        if (pending.size === 0) detachPendingListeners();
       }
     };
 
@@ -501,13 +514,13 @@
       nodes.forEach((n) => n.classList.add("is-revealed"));
       pending.clear();
       io?.disconnect();
-      detachScrollFallback();
+      detachPendingListeners();
     };
 
     const checkPendingOnScroll = () => {
       scrollRaf = 0;
       if (pending.size === 0) {
-        detachScrollFallback();
+        detachPendingListeners();
         return;
       }
       const cutoff = window.innerHeight * 1.05;
@@ -524,7 +537,7 @@
     }
 
     const revealUpToTarget = (hash) => {
-      if (!hash) return;
+      if (pending.size === 0 || !hash) return;
       let id = "";
       try {
         id = decodeURIComponent(hash.replace(/^#/, ""));
@@ -539,8 +552,7 @@
       }
       const targetTop = target.getBoundingClientRect().top + window.scrollY + 120;
       const toReveal = [];
-      nodes.forEach((n) => {
-        if (n.classList.contains("is-revealed")) return;
+      pending.forEach((n) => {
         const top = n.getBoundingClientRect().top + window.scrollY;
         if (top <= targetTop || target.contains(n) || n.contains(target)) {
           toReveal.push(n);
@@ -549,16 +561,21 @@
       toReveal.forEach(markRevealed);
     };
 
+    function onAnchorClick(e) {
+      const a = e.target.closest('a[href^="#"]');
+      if (a) revealUpToTarget(a.getAttribute("href"));
+    }
+
+    function onHashChange() {
+      revealUpToTarget(window.location.hash);
+    }
+
     if (reducedMotion.matches || !("IntersectionObserver" in window)) {
       revealAll();
       return;
     }
 
     document.documentElement.classList.add("js-reveal");
-
-    if (window.location.hash) {
-      revealUpToTarget(window.location.hash);
-    }
 
     io = new IntersectionObserver(
       (entries) => {
@@ -588,17 +605,19 @@
       io.observe(node);
     });
 
-    // 轻量 passive scroll 安全兜底：防止长截屏或高速滚屏跳过 IO，全部展开后立即解绑
+    if (window.location.hash && pending.size > 0) {
+      revealUpToTarget(window.location.hash);
+    }
+
+    // 仅当仍有待展开节点时挂兜底 scroll 与锚点监听，全部展开后立即自动解绑
     if (pending.size > 0) {
       window.addEventListener("scroll", onScrollFallback, { passive: true });
       scrollBound = true;
+      document.addEventListener("click", onAnchorClick);
+      window.addEventListener("hashchange", onHashChange);
+      anchorBound = true;
     }
 
-    document.addEventListener("click", (e) => {
-      const a = e.target.closest('a[href^="#"]');
-      if (a) revealUpToTarget(a.getAttribute("href"));
-    });
-    window.addEventListener("hashchange", () => revealUpToTarget(window.location.hash));
     window.addEventListener("beforeprint", revealAll);
     reducedMotion.addEventListener("change", () => {
       if (reducedMotion.matches) revealAll();
@@ -606,7 +625,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     5. 硬件加速滑动激活胶囊 Tab（读写分离 + translate3d 位移）
+     5. 硬件加速滑动激活胶囊 Tab（读写分离 + translate3d 位移 + 漫游 tabIndex 与键盘导航）
      ------------------------------------------------------------------------ */
   function initPillTabGroup(rootSel, tabAttr, panelAttr) {
     const rootEl = document.querySelector(rootSel);
@@ -651,18 +670,43 @@
       moveRaf = requestAnimationFrame(moveIndicator);
     }
 
-    tabs.forEach((tab) => {
-      tab.addEventListener("click", () => {
-        const target = tab.dataset[tabKey];
-        tabs.forEach((t) => {
-          const on = t.dataset[tabKey] === target;
-          t.classList.toggle("is-active", on);
-          t.setAttribute("aria-selected", String(on));
-        });
-        panels.forEach((p) => {
-          p.hidden = p.dataset[panelKey] !== target;
-        });
-        scheduleIndicator();
+    function activateTab(tab, moveFocus = false) {
+      const target = tab.dataset[tabKey];
+      tabs.forEach((t) => {
+        const on = t.dataset[tabKey] === target;
+        t.classList.toggle("is-active", on);
+        t.setAttribute("aria-selected", String(on));
+        t.tabIndex = on ? 0 : -1;
+      });
+      panels.forEach((p) => {
+        p.hidden = p.dataset[panelKey] !== target;
+      });
+      if (moveFocus) tab.focus({ preventScroll: true });
+      scheduleIndicator();
+    }
+
+    // 同步初始漫游 tabIndex
+    const initialActive = tabs.find((t) => t.classList.contains("is-active")) || tabs[0];
+    tabs.forEach((t) => {
+      t.tabIndex = t === initialActive ? 0 : -1;
+    });
+
+    tabs.forEach((tab, idx) => {
+      tab.addEventListener("click", () => activateTab(tab, false));
+      tab.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          activateTab(tabs[(idx + 1) % tabs.length], true);
+        } else if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          activateTab(tabs[(idx - 1 + tabs.length) % tabs.length], true);
+        } else if (e.key === "Home") {
+          e.preventDefault();
+          activateTab(tabs[0], true);
+        } else if (e.key === "End") {
+          e.preventDefault();
+          activateTab(tabs[tabs.length - 1], true);
+        }
       });
     });
 
@@ -740,12 +784,16 @@
   }
 
   /* ------------------------------------------------------------------------
-     7. 清晰非空剪贴板复制（适配外置 Sprite Copy <-> Check 切换）& 文档 TOC 高亮
+     7. 剪贴板复制（WebView 权限回退 + 失败 Toast）& 文档 TOC 双向 Scroll-Spy 与懒克隆
      ------------------------------------------------------------------------ */
   async function writeClipboard(text) {
     if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return;
+      try {
+        await navigator.clipboard.writeText(text);
+        return;
+      } catch {
+        // QQ/微信内置浏览器等 WebView 拒绝异步剪贴板时回退 textarea 同步复制
+      }
     }
     const ta = document.createElement("textarea");
     ta.value = text;
@@ -753,12 +801,16 @@
     ta.style.cssText = "position:fixed;left:-9999px;opacity:0";
     document.body.appendChild(ta);
     ta.select();
-    document.execCommand("copy");
-    ta.remove();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } finally {
+      ta.remove();
+    }
+    if (!ok) throw new Error("execCommand copy returned false");
   }
 
   function flashCopied(btn) {
-    const spriteUrl = window.__PM_ASSETS__?.sprite || "";
     const labelEl = btn.querySelector(".copy-label");
     const useEl = btn.querySelector("use");
     if (!btn.dataset.origLabel && labelEl) btn.dataset.origLabel = labelEl.textContent;
@@ -766,18 +818,20 @@
 
     btn.classList.add("is-copied");
     if (labelEl) labelEl.textContent = isEn ? "Copied" : "已复制";
-    if (useEl) useEl.setAttribute("href", `${spriteUrl}#icon-check`);
+    if (useEl) setUseIcon(useEl, "check");
     showToast(btn.dataset.copyToast || (isEn ? "Copied to clipboard" : "已复制到剪贴板"));
 
     clearTimeout(btn._copyTimer);
     btn._copyTimer = window.setTimeout(() => {
       btn.classList.remove("is-copied");
       if (labelEl && btn.dataset.origLabel) labelEl.textContent = btn.dataset.origLabel;
-      if (useEl && btn.dataset.origIcon) useEl.setAttribute("href", btn.dataset.origIcon);
+      if (useEl && btn.dataset.origIcon) setUseIcon(useEl, btn.dataset.origIcon);
     }, 1600);
   }
 
   function initCopyHandlers() {
+    const copyFailedMsg = isEn ? "Copy failed — please copy manually" : "复制失败，请手动选中复制";
+
     document.addEventListener("click", async (e) => {
       const textBtn = e.target.closest("[data-copy-text]");
       if (textBtn) {
@@ -787,7 +841,7 @@
           await writeClipboard(val);
           flashCopied(textBtn);
         } catch {
-          // 剪贴板权限被拒时不阻断页面交互
+          showToast(copyFailedMsg);
         }
         return;
       }
@@ -799,7 +853,7 @@
           await writeClipboard(codeEl.textContent || "");
           flashCopied(codeBtn);
         } catch {
-          // 剪贴板权限被拒时不阻断页面交互
+          showToast(copyFailedMsg);
         }
         return;
       }
@@ -812,44 +866,86 @@
           history.replaceState(null, "", hash);
           flashCopied(anchorBtn);
         } catch {
-          // 剪贴板权限被拒时不阻断页面交互
+          showToast(copyFailedMsg);
         }
       }
     });
   }
 
   function initTocScrollSpy() {
-    const tocLinks = Array.from(document.querySelectorAll("[data-toc-list] [data-toc-link]"));
-    if (tocLinks.length === 0) return;
-    const headings = tocLinks.map((a) => document.getElementById(a.dataset.tocLink)).filter(Boolean);
-    if (headings.length === 0) return;
+    const desktopList = document.querySelector("[data-toc-list]");
+    if (!desktopList) return;
+    const desktopLinks = Array.from(desktopList.querySelectorAll("[data-toc-link]"));
+    if (desktopLinks.length === 0) return;
 
-    const setActive = (id) => {
-      document.querySelectorAll("[data-toc-link]").forEach((a) => {
+    const entries = desktopLinks
+      .map((a) => ({ id: a.dataset.tocLink, el: document.getElementById(a.dataset.tocLink) }))
+      .filter((item) => item.id && item.el);
+    if (entries.length === 0) return;
+
+    const mobileOpenBtn = document.querySelector("[data-mobile-toc-open]");
+    const mobileList = document.querySelector("[data-mobile-toc-list]");
+    let allTocLinks = Array.from(document.querySelectorAll("[data-toc-link]"));
+    let activeHeadingId = "";
+    let spyRaf = 0;
+
+    function applyActiveToc(id) {
+      allTocLinks.forEach((a) => {
         a.classList.toggle("is-active", a.dataset.tocLink === id);
       });
-    };
+    }
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActive(entry.target.id);
+    // 移动端目录抽屉首次点开时懒克隆桌面目录，省去全站文档页双份重复 HTML DOM
+    function ensureMobileTocCloned() {
+      if (!mobileList || mobileList.childElementCount > 0) return;
+      const frag = document.createDocumentFragment();
+      Array.from(desktopList.children).forEach((child) => {
+        frag.appendChild(child.cloneNode(true));
+      });
+      mobileList.appendChild(frag);
+      allTocLinks = Array.from(document.querySelectorAll("[data-toc-link]"));
+      if (activeHeadingId) applyActiveToc(activeHeadingId);
+    }
+
+    mobileOpenBtn?.addEventListener("click", ensureMobileTocCloned);
+
+    // 基于 passive scroll + 单 rAF 定位最后一个进入顶部 112px 线的标题，触底保底高亮末尾短章节
+    function updateActiveHeading() {
+      spyRaf = 0;
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8;
+      let nextId = entries[0].id;
+      if (atBottom) {
+        nextId = entries[entries.length - 1].id;
+      } else {
+        for (let i = 0; i < entries.length; i++) {
+          if (entries[i].el.getBoundingClientRect().top <= 112) {
+            nextId = entries[i].id;
+          } else {
             break;
           }
         }
-      },
-      { rootMargin: "-80px 0px -70% 0px", threshold: 0 },
-    );
-    headings.forEach((h) => io.observe(h));
-    setActive(headings[0].id);
+      }
+      if (nextId !== activeHeadingId) {
+        activeHeadingId = nextId;
+        applyActiveToc(nextId);
+      }
+    }
+
+    function scheduleSpy() {
+      if (spyRaf) return;
+      spyRaf = requestAnimationFrame(updateActiveHeading);
+    }
+
+    window.addEventListener("scroll", scheduleSpy, { passive: true });
+    window.addEventListener("resize", scheduleSpy, { passive: true });
+    updateActiveHeading();
   }
 
   initRealPhoneStage();
   initTikaWidget();
   initScrollChrome();
   initScrollReveal();
-  initPillTabGroup("[data-preset-explorer]", "preset-tab", "preset-panel");
   initPillTabGroup("[data-backend-wizard]", "wizard-tab", "wizard-panel");
   initChecklist();
   initFaq();

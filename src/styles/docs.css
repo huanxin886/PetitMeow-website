@@ -3,8 +3,23 @@
    与 C1 暖燕麦/苔藓绿设计体系对齐，严守 4px 间距网格与零 box-shadow 过渡
    ========================================================================== */
 
-/* ---- Docs Index: Beginner Path, Scenario Pills & Catalog ---- */
+/* ---- Docs Index: Beginner Path, Step Badges, Scenario Pills & Catalog ---- */
 .docs-index-section + .docs-index-section { margin-top: 64px; }
+
+.step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+.step-badge--sky { background: var(--pastel-sky); color: var(--pastel-sky-ink); }
+.step-badge--butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
+.step-badge--blush { background: var(--pastel-blush); color: var(--pastel-blush-ink); }
 
 .doc-path-grid {
   margin-top: 24px;
@@ -390,6 +405,102 @@
   margin: 4px 4px 4px 0;
   border-radius: 4px;
 }
+/* 锁定上游 README 外部徽章与 Star History 图固有尺寸比例，消除阅读页 CLS */
+.prose a > img[src*="img.shields.io"] {
+  height: 20px;
+  width: auto;
+}
+.prose img[src*="api.star-history.com"] {
+  aspect-ratio: 3 / 2;
+}
+
+/* ---- Contributors Avatar Wall & Stats (仅文档页使用，4px 网格) ---- */
+.contributors-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 24px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.contributors-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.contributors-stat strong {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: var(--display-weight);
+  line-height: 1.15;
+  color: var(--text);
+}
+.contributors-stat span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.contributors-wall { margin: 20px 0; }
+.contributors-wall__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.contributors-wall__summary { font-size: 14px; color: var(--text-muted); }
+.contributors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 16px;
+}
+.contributor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: var(--radius-md);
+  text-align: center;
+  text-decoration: none;
+  color: var(--text-body);
+  min-width: 0;
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.contributor-card__avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  object-fit: cover;
+  border: 2px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+.contributor-card--core .contributor-card__avatar { border-color: var(--accent); }
+.contributor-card__name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contributor-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.contributor-cell__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
 
 /* ---- Docs Source Link & Pager ---- */
 .docs-source-bar {
@@ -436,7 +547,6 @@
   max-height: calc(100vh - 112px);
   overflow-y: auto;
 }
-.docs-toc[hidden] { display: none; }
 .docs-toc__inner { min-width: 0; }
 .docs-toc__title {
   margin-bottom: 12px;
@@ -488,7 +598,6 @@
 /* ---- Mobile Docs Bottom TOC Drawer ---- */
 .mobile-toc-bar { display: none; }
 .mobile-toc-sheet { position: fixed; inset: 0; z-index: 155; }
-.mobile-toc-sheet[hidden] { display: none; }
 .mobile-toc-sheet__backdrop { position: absolute; inset: 0; background: var(--overlay-scrim); }
 .mobile-toc-sheet__panel {
   position: absolute;
@@ -554,6 +663,9 @@
   .prose .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
   .doc-pager__link:hover { border-color: var(--accent); }
   .toc-link:hover { color: var(--text); }
+  .contributor-card:hover,
+  .prose .contributor-card:hover { background: var(--bg-elev); color: var(--accent); }
+  .contributor-card:hover .contributor-card__name { color: var(--accent); }
 }
 
 /* ---- Docs Responsive Breakpoints ---- */
@@ -567,6 +679,7 @@
     border-radius: 9999px;
     border: 1px solid var(--border-strong);
     background: var(--glass-strong);
+    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
     color: var(--text);
     display: inline-flex;
@@ -612,4 +725,14 @@
   .docs-title { font-size: 28px; }
   .doc-pager { grid-template-columns: 1fr; }
   .mobile-toc-bar { left: 16px; bottom: 20px; }
+  .contributors-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .contributors-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .mobile-toc-trigger {
+    background: var(--bg-elev);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }

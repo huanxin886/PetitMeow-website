@@ -48,77 +48,91 @@ function isInsideDist(targetPath) {
 }
 
 const server = http.createServer(async (req, res) => {
-  let pathname;
   try {
-    const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
-    pathname = decodeURIComponent(url.pathname);
-  } catch {
-    res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Bad Request");
-    return;
-  }
-
-  if (
-    pathname === "/api/github-live.json" ||
-    pathname === "/api/latest-release.json" ||
-    pathname === "/api/releases"
-  ) {
-    pathname = "/release.json";
-  }
-
-  if (pathname.includes("\0") || pathname.includes("\\")) {
-    res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Bad Request");
-    return;
-  }
-
-  const normalized = path.posix.normalize(pathname);
-  const candidate = path.resolve(DIST, normalized.replace(/^\/+/, ""));
-
-  if (!isInsideDist(candidate)) {
-    res.writeHead(403, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
-    res.end("Forbidden");
-    return;
-  }
-
-  let filePath = null;
-  if (await isFile(candidate)) {
-    filePath = candidate;
-  } else {
-    const idxCandidate = path.join(candidate, "index.html");
-    if (isInsideDist(idxCandidate) && (await isFile(idxCandidate))) {
-      filePath = idxCandidate;
+    let pathname;
+    try {
+      const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
+      pathname = decodeURIComponent(url.pathname);
+    } catch {
+      res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
     }
-  }
 
-  if (filePath) {
-    const ext = path.extname(filePath).toLowerCase();
-    const content = await readFile(filePath);
-    res.writeHead(200, {
-      ...SECURITY_HEADERS,
-      "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
-    });
-    res.end(content);
-    return;
-  }
+    if (
+      pathname === "/api/github-live.json" ||
+      pathname === "/api/latest-release.json" ||
+      pathname === "/api/releases"
+    ) {
+      pathname = "/release.json";
+    }
 
-  const notFound = path.join(DIST, "404.html");
-  if (await isFile(notFound)) {
+    if (pathname.includes("\0") || pathname.includes("\\")) {
+      res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
+    }
+
+    const normalized = path.posix.normalize(pathname);
+    const candidate = path.resolve(DIST, normalized.replace(/^\/+/, ""));
+
+    if (!isInsideDist(candidate)) {
+      res.writeHead(403, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Forbidden");
+      return;
+    }
+
+    let filePath = null;
+    if (await isFile(candidate)) {
+      filePath = candidate;
+    } else {
+      const idxCandidate = path.join(candidate, "index.html");
+      if (isInsideDist(idxCandidate) && (await isFile(idxCandidate))) {
+        filePath = idxCandidate;
+      }
+    }
+
+    if (filePath) {
+      const ext = path.extname(filePath).toLowerCase();
+      const content = await readFile(filePath);
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+      });
+      res.end(content);
+      return;
+    }
+
+    const notFound = path.join(DIST, "404.html");
+    if (await isFile(notFound)) {
+      res.writeHead(404, {
+        ...SECURITY_HEADERS,
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      res.end(await readFile(notFound));
+      return;
+    }
+
     res.writeHead(404, {
       ...SECURITY_HEADERS,
-      "Content-Type": "text/html; charset=utf-8",
+      "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
     });
-    res.end(await readFile(notFound));
-    return;
+    res.end("404 Not Found");
+  } catch (err) {
+    console.error("[preview] Request error:", err);
+    if (!res.headersSent) {
+      res.writeHead(500, {
+        ...SECURITY_HEADERS,
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+    }
+    if (!res.writableEnded) {
+      res.end("500 Internal Server Error");
+    }
   }
-
-  res.writeHead(404, {
-    ...SECURITY_HEADERS,
-    "Content-Type": "text/plain; charset=utf-8",
-    "Cache-Control": "no-store",
-  });
-  res.end("404 Not Found");
 });
 
 server.listen(PORT, "127.0.0.1", () => {

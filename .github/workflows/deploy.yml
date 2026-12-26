@@ -62,7 +62,6 @@ jobs:
             app/src/main/assets/contributors.json
             resource/interface.json
             resource/manifest.json
-            resource/resource/icon.png
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -92,6 +91,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: huanxin886/PetitMeow
+          ref: ${{ needs.check-upstream.outputs.upstream_commit }}
           path: .upstream/PetitMeow
           persist-credentials: false
           sparse-checkout: |
@@ -107,7 +107,6 @@ jobs:
             app/src/main/assets/contributors.json
             resource/interface.json
             resource/manifest.json
-            resource/resource/icon.png
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -138,6 +137,8 @@ jobs:
         with:
           name: cloudflare-prebuilt-v1
           path: .cloudflare/output/v1
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
 
   deploy:
@@ -145,7 +146,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: production
-    if: ${{ needs.check-upstream.outputs.should_deploy == 'true' && github.ref == 'refs/heads/main' }}
+    if: ${{ needs.check-upstream.outputs.should_deploy == 'true' && github.ref == 'refs/heads/main' && github.repository == 'huanxin886/PetitMeow-website' }}
     steps:
       - name: Checkout website repository (config & lockfile only)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -174,7 +175,11 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${CLOUDFLARE_API_TOKEN:-}" ]; then
-            echo "CLOUDFLARE_API_TOKEN is not configured; skipping live deploy."
-            exit 0
+            echo "::error::CLOUDFLARE_API_TOKEN is not configured in production environment."
+            exit 1
+          fi
+          if [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::CLOUDFLARE_ACCOUNT_ID is not configured in production environment."
+            exit 1
           fi
           npx cf deploy --prebuilt --mode production

@@ -28,6 +28,7 @@ import {
   pickReleaseAssets,
 } from "../scripts/lib/releases.mjs";
 import { renderDownloadPage } from "../src/templates/download.mjs";
+import { getFeatureGroups } from "../src/data/site-data.mjs";
 import {
   TRACKED_UPSTREAM_PATHS,
   computeDocsFingerprint,
@@ -239,6 +240,83 @@ describe("markdown: safe <details>, contributors wall & XSS defense", () => {
     assert.ok(article.html.includes("huanxin886"));
     assert.equal(article.html.includes("javascript:"), false);
   });
+
+  it("handles $& / $` summary replacement tokens, nested <details>, and raw.githubusercontent.com relative images", () => {
+    const md = [
+      "<details>",
+      "<summary>Cost $& $` $' $$1</summary>",
+      "",
+      "Outer paragraph.",
+      "",
+      "<details>",
+      "<summary>Inner $& Detail</summary>",
+      "",
+      "Nested content.",
+      "",
+      "</details>",
+      "",
+      "</details>",
+      "",
+      "![Preview](docs/assets/demo.png)",
+    ].join("\n");
+
+    const { html } = compileMarkdown(md, {
+      sourceRelPath: "README.md",
+      lang: "en",
+      pageUrl: "/en/docs/readme/",
+      pageTitle: "README",
+    });
+
+    const detailsOpenCount = (html.match(/<details class="doc-details">/g) || []).length;
+    assert.equal(detailsOpenCount, 2, "must render both outer and nested <details>");
+    assert.equal(html.includes("PMDETAILS"), false, "must not leak placeholder tokens");
+    assert.ok(html.includes("Cost $&amp; $` $&#39; $$1"), `summary dollar tokens corrupted: ${html}`);
+    assert.ok(html.includes("Inner $&amp; Detail"), "nested summary dollar token must stay literal");
+    assert.ok(html.includes("Nested content."), "nested <details> body must render");
+    assert.ok(
+      html.includes('src="https://raw.githubusercontent.com/huanxin886/PetitMeow/main/docs/assets/demo.png"'),
+      "relative repo image must rewrite to raw.githubusercontent.com",
+    );
+    assert.equal(html.includes("/blob/main/docs/assets/demo.png"), false, "image must not point to /blob/main/");
+    assert.ok(html.includes('decoding="async"'), "markdown images must include decoding=async");
+  });
+});
+
+describe("site-data & repo hygiene regressions", () => {
+  it("counts unknown upstream groups via countByGroup and falls back to humanizeId in English", () => {
+    const mockMeta = {
+      groups: [
+        { name: "seasonal_event", label: "夏日庆典" },
+        { name: "empty_group", label: "空分组" },
+      ],
+      tasks: [
+        { name: "TaskA", group: ["seasonal_event"] },
+        { name: "TaskB", group: ["seasonal_event"] },
+      ],
+    };
+
+    const zhGroups = getFeatureGroups(mockMeta, "zh");
+    const zhSeasonal = zhGroups.find((g) => g.id === "seasonal_event");
+    assert.ok(zhSeasonal, "ZH must include unknown non-empty group");
+    assert.equal(zhSeasonal.count, 2);
+    assert.equal(zhSeasonal.title, "夏日庆典");
+    assert.equal(zhGroups.some((g) => g.id === "empty_group"), false, "empty group must be omitted");
+
+    const enGroups = getFeatureGroups(mockMeta, "en");
+    const enSeasonal = enGroups.find((g) => g.id === "seasonal_event");
+    assert.ok(enSeasonal, "EN must include unknown non-empty group");
+    assert.equal(enSeasonal.count, 2);
+    assert.equal(enSeasonal.title, "Seasonal Event");
+    assert.equal(/[\u4e00-\u9fff]/.test(enSeasonal.title), false, "EN group title must not leak Chinese");
+    assert.equal(/[\u4e00-\u9fff]/.test(enSeasonal.desc), false, "EN group desc must not leak Chinese");
+  });
+
+  it("keeps README.md free of hardcoded 32-hex Cloudflare Account IDs", async () => {
+    const readme = await readFile(path.join(ROOT, "README.md"), "utf8");
+    const hex32Matches = readme.match(/\b[a-f0-9]{32}\b/gi) || [];
+    assert.deepEqual(hex32Matches, [], `README.md leaked 32-hex ID(s): ${hex32Matches.join(", ")}`);
+    assert.ok(readme.includes("<your-cloudflare-account-id>"), "README.md must use placeholder account ID");
+  });
 });
 
 describe("releases: dual-channel selection, pagination & fingerprint noise filtering", () => {
@@ -438,7 +516,7 @@ describe("download template: bilingual 3-ABI guide rendering & XSS protection", 
     };
 
     for (const lang of ["zh", "en"]) {
-      const html = renderDownloadPage({ lang, release: sampleRelease, spriteSvg: "" });
+      const html = renderDownloadPage({ lang, release: sampleRelease });
       assert.ok(html.includes("PetitMeow-0.3.5-arm64-v8a.apk"), `${lang} missing arm64 APK`);
       assert.ok(html.includes("PetitMeow-0.3.5-x86_64.apk"), `${lang} missing x86_64 APK`);
       assert.ok(html.includes("PetitMeow-0.3.5-universal.apk"), `${lang} missing universal APK`);

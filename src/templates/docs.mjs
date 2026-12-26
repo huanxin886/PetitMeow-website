@@ -1,31 +1,114 @@
 /**
  * 文档中心模板：
- * - 文档详情页（`/docs/<slug>/` & `/en/docs/<slug>/`）：左分组导航 + 中央阅读栏 + 右侧 Sticky TOC + 移动端底部目录抽屉
+ * - 文档详情页（`/docs/<slug>/` & `/en/docs/<slug>/`）：左分组导航 + 中央阅读栏 + 右侧 Sticky TOC + 移动端懒克隆目录抽屉
  * - 文档总览页（`/docs/` & `/en/docs/`）
- * - 404 页面（`/404.html`）
+ * - 404 页面（`/404.html`，强制 noindex/nofollow）
  */
 
-import { DEFAULT_UPSTREAM_META, REPO_URL, getDocCatalog, getUiText } from "../data/site-data.mjs";
+import { DOC_GROUPS, REPO_URL, getDocCatalog, getUiText, resolveMeta } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
-const SIDEBAR_SECTIONS = {
-  zh: [
-    { key: "user", title: "用户指南" },
-    { key: "dev", title: "开发与架构" },
-    { key: "release", title: "版本与社区" },
-  ],
-  en: [
-    { key: "user", title: "User Guides" },
-    { key: "dev", title: "Architecture & Dev" },
-    { key: "release", title: "Releases & Community" },
-  ],
-};
+function getSidebarSections(lang) {
+  const groups = DOC_GROUPS[lang];
+  const byId = Object.fromEntries(groups.map((g) => [g.id, g.title]));
+  return [
+    { key: "user", title: byId.user },
+    { key: "dev", title: byId.dev },
+    { key: "release", title: lang === "en" ? "Releases & Community" : "版本与社区" },
+  ];
+}
 
-function renderDocsSidebar(lang, activeSlug, catalog) {
+const STARTER_STEPS = [
+  {
+    num: "01",
+    tint: "sky",
+    path: "/download/",
+    zh: () => ({
+      title: "先选对 64 位安装包",
+      desc: "手机选 arm64-v8a、电脑模拟器选 x86_64、不确定选 universal（不支持 32 位）。",
+      cta: "查看下载与选包",
+    }),
+    en: () => ({
+      title: "Pick the Right 64-Bit APK",
+      desc: "arm64-v8a for Android phones, x86_64 for PC emulators, or universal if unsure (no 32-bit).",
+      cta: "Open Download Guide",
+    }),
+  },
+  {
+    num: "02",
+    tint: "butter",
+    path: "/guide/",
+    zh: () => ({
+      title: "3 分钟配好运行后端",
+      desc: "按步骤配好 Shizuku 无线调试后台虚拟屏，或按需切换 Root / 免提权无障碍模式。",
+      cta: "打开 3 分钟引导",
+    }),
+    en: () => ({
+      title: "Configure Your Backend in 3 Min",
+      desc: "Follow the interactive wizard for Shizuku off-screen virtual display, Root, or Accessibility.",
+      cta: "Start Setup Wizard",
+    }),
+  },
+  {
+    num: "03",
+    tint: "blush",
+    path: "/docs/manual/",
+    zh: (m) => ({
+      title: "挑一套预设直接开跑",
+      desc: `将游戏内 UI 缩进设为 0.0，勾选 ${m.presetCount} 套内置预设之一，随时在用户手册查细节参数。`,
+      cta: "阅读用户手册",
+    }),
+    en: (m) => ({
+      title: "Run Presets & Customize Tasks",
+      desc: `Set UI Indent to 0.0, launch one of the ${m.presetCount} built-in presets, and check the User Manual anytime.`,
+      cta: "Read User Manual",
+    }),
+  },
+];
+
+const SCENARIO_LINKS = [
+  {
+    icon: "mobile",
+    path: "/download/#install-faq",
+    zh: () => "安装报错 / 模拟器提示缺少 x86_64 怎么办？",
+    en: () => "Install error / emulator ABI mismatch?",
+  },
+  {
+    icon: "layers",
+    path: "/docs/setup-backends/",
+    zh: () => "怎么免电脑开启 Shizuku 720P 息屏挂机？",
+    en: () => "How to run off-screen with Shizuku?",
+  },
+  {
+    icon: "message-circle",
+    path: "/docs/qqbot-guide/",
+    zh: () => "怎么配置 QQ / Telegram / Discord 双向远程控制？",
+    en: () => "Set up QQ / Telegram / Discord Bot remote control",
+  },
+  {
+    icon: "sliders",
+    path: "/docs/calibration-guide/",
+    zh: () => "非 16:9 屏幕或刘海屏按钮偏移怎么 1 帧校准？",
+    en: () => "Buttons misaligned on non-16:9 screens?",
+  },
+  {
+    icon: "terminal-square",
+    path: "/docs/mcp-guide/",
+    zh: (m) => `如何接入本地 MCP（${m.mcpToolCount} 工具）或自有 BYOK AI？`,
+    en: (m) => `Connect Local MCP (${m.mcpToolCount} tools) or BYOK AI`,
+  },
+  {
+    icon: "code",
+    path: "/docs/architecture/",
+    zh: () => "查看四层架构设计或从源码自行编译 APK",
+    en: () => "Build from source or inspect 4-layer architecture",
+  },
+];
+
+function renderDocsSidebar(lang, activeSlug, catalog, sections) {
   const prefix = lang === "en" ? "/en" : "";
-  const sections = SIDEBAR_SECTIONS[lang];
 
   return sections
     .map((sec) => {
@@ -55,19 +138,18 @@ export function renderDocArticlePage({
   release = null,
   meta = null,
   sourceFileOverride = null,
-  spriteSvg = "",
   assets = null,
 }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const t = getUiText(lang, release, meta);
   const catalog = getDocCatalog(meta);
+  const sections = getSidebarSections(lang);
   const title = isEn ? doc.enTitle : doc.zhTitle;
   const desc = isEn ? doc.enDesc : doc.zhDesc;
   const sourceFile = sourceFileOverride || (isEn ? doc.enFile : doc.zhFile);
   const editUrl = `${REPO_URL}/blob/main/${sourceFile}`;
-  const groupLabel =
-    SIDEBAR_SECTIONS[lang].find((s) => s.key === doc.group)?.title || (isEn ? "Docs" : "文档");
+  const groupLabel = sections.find((s) => s.key === doc.group)?.title || (isEn ? "Docs" : "文档");
 
   const tocLinks = toc
     .map(
@@ -95,7 +177,7 @@ export function renderDocArticlePage({
   const bodyHtml = `
     <div class="docs-shell wrap">
       <aside class="docs-sidebar" aria-label="${isEn ? "Documentation navigation" : "文档侧栏导航"}">
-        ${renderDocsSidebar(lang, doc.slug, catalog)}
+        ${renderDocsSidebar(lang, doc.slug, catalog, sections)}
       </aside>
 
       <article class="docs-main">
@@ -122,7 +204,7 @@ export function renderDocArticlePage({
             : ""
         }
 
-        <div class="prose" data-doc-prose>
+        <div class="prose">
           ${articleHtml}
         </div>
 
@@ -153,9 +235,9 @@ export function renderDocArticlePage({
             <div class="mobile-toc-sheet__panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.tocTitle)}">
               <div class="mobile-toc-sheet__head">
                 <span>${escapeHtml(t.tocTitle)}</span>
-                <button type="button" class="icon-btn" data-mobile-toc-close aria-label="${escapeHtml(t.menuCloseLabel)}">${icon("xmark")}</button>
+                <button type="button" class="icon-btn" data-mobile-toc-close aria-label="${escapeHtml(t.closeModalLabel)}">${icon("xmark")}</button>
               </div>
-              <ul class="toc-list" data-mobile-toc-list>${tocLinks}</ul>
+              <ul class="toc-list" data-mobile-toc-list></ul>
             </div>
           </div>`
         : ""
@@ -169,7 +251,6 @@ export function renderDocArticlePage({
     canonicalPath: `${prefix}/docs/${doc.slug}/`,
     activeNav: doc.slug === "changelog" ? "changelog" : "docs",
     bodyHtml,
-    spriteSvg,
     pageClass: "page-doc",
     pageCssKey: "docs",
     release,
@@ -181,105 +262,31 @@ export function renderDocArticlePage({
 /**
  * 渲染文档总览索引页（`/docs/` & `/en/docs/`）。
  */
-export function renderDocsIndexPage({ lang, release = null, meta = null, spriteSvg = "", assets = null }) {
+export function renderDocsIndexPage({ lang, release = null, meta = null, assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
-  const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
-  const sections = SIDEBAR_SECTIONS[lang];
+  const m = resolveMeta(meta);
+  const sections = getSidebarSections(lang);
   const catalog = getDocCatalog(m);
 
-  const starterSteps = isEn
-    ? [
-        {
-          num: "01",
-          tint: "sky",
-          title: "Pick the Right 64-Bit APK",
-          desc: "arm64-v8a for Android phones, x86_64 for PC emulators, or universal if unsure (no 32-bit).",
-          href: `${prefix}/download/`,
-          cta: "Open Download Guide",
-        },
-        {
-          num: "02",
-          tint: "butter",
-          title: "Configure Your Backend in 3 Min",
-          desc: "Follow the interactive wizard for Shizuku off-screen virtual display, Root, or Accessibility.",
-          href: `${prefix}/guide/`,
-          cta: "Start Setup Wizard",
-        },
-        {
-          num: "03",
-          tint: "blush",
-          title: "Run Presets & Customize Tasks",
-          desc: `Set UI Indent to 0.0, launch one of the ${m.presetCount} built-in presets, and check the User Manual anytime.`,
-          href: `${prefix}/docs/manual/`,
-          cta: "Read User Manual",
-        },
-      ]
-    : [
-        {
-          num: "01",
-          tint: "sky",
-          title: "先选对 64 位安装包",
-          desc: "手机选 arm64-v8a、电脑模拟器选 x86_64、不确定选 universal（不支持 32 位）。",
-          href: `${prefix}/download/`,
-          cta: "查看下载与选包",
-        },
-        {
-          num: "02",
-          tint: "butter",
-          title: "3 分钟配好运行后端",
-          desc: "按步骤配好 Shizuku 无线调试后台虚拟屏，或按需切换 Root / 免提权无障碍模式。",
-          href: `${prefix}/guide/`,
-          cta: "打开 3 分钟引导",
-        },
-        {
-          num: "03",
-          tint: "blush",
-          title: "挑一套预设直接开跑",
-          desc: `将游戏内 UI 缩进设为 0.0，勾选 ${m.presetCount} 套内置预设之一，随时在用户手册查细节参数。`,
-          href: `${prefix}/docs/manual/`,
-          cta: "阅读用户手册",
-        },
-      ];
+  const starterHtml = STARTER_STEPS.map((step) => {
+    const copy = isEn ? step.en(m) : step.zh(m);
+    return `<a class="doc-path-card" href="${prefix}${step.path}">
+        <span class="step-badge step-badge--${step.tint} tnum">${step.num}</span>
+        <h3>${escapeHtml(copy.title)}</h3>
+        <p>${escapeHtml(copy.desc)}</p>
+        <span class="text-link">${escapeHtml(copy.cta)}${icon("arrow-right")}</span>
+      </a>`;
+  }).join("");
 
-  const starterHtml = starterSteps
-    .map(
-      (s) => `<a class="doc-path-card" href="${s.href}">
-        <span class="step-badge step-badge--${s.tint} tnum">${s.num}</span>
-        <h3>${escapeHtml(s.title)}</h3>
-        <p>${escapeHtml(s.desc)}</p>
-        <span class="text-link">${escapeHtml(s.cta)}${icon("arrow-right")}</span>
-      </a>`,
-    )
-    .join("");
-
-  const scenarioLinks = isEn
-    ? [
-        { icon: "mobile", title: "Install error / emulator ABI mismatch?", href: `${prefix}/download/#install-faq` },
-        { icon: "layers", title: "How to run off-screen with Shizuku?", href: `${prefix}/docs/setup-backends/` },
-        { icon: "message-circle", title: "Set up QQ / Telegram / Discord Bot remote control", href: `${prefix}/docs/qqbot-guide/` },
-        { icon: "sliders", title: "Buttons misaligned on non-16:9 screens?", href: `${prefix}/docs/calibration-guide/` },
-        { icon: "terminal-square", title: `Connect Local MCP (${m.mcpToolCount} tools) or BYOK AI`, href: `${prefix}/docs/mcp-guide/` },
-        { icon: "code", title: "Build from source or inspect 4-layer architecture", href: `${prefix}/docs/architecture/` },
-      ]
-    : [
-        { icon: "mobile", title: "安装报错 / 模拟器提示缺少 x86_64 怎么办？", href: `${prefix}/download/#install-faq` },
-        { icon: "layers", title: "怎么免电脑开启 Shizuku 720P 息屏挂机？", href: `${prefix}/docs/setup-backends/` },
-        { icon: "message-circle", title: "怎么配置 QQ / Telegram / Discord 双向远程控制？", href: `${prefix}/docs/qqbot-guide/` },
-        { icon: "sliders", title: "非 16:9 屏幕或刘海屏按钮偏移怎么 1 帧校准？", href: `${prefix}/docs/calibration-guide/` },
-        { icon: "terminal-square", title: `如何接入本地 MCP（${m.mcpToolCount} 工具）或自有 BYOK AI？`, href: `${prefix}/docs/mcp-guide/` },
-        { icon: "code", title: "查看四层架构设计或从源码自行编译 APK", href: `${prefix}/docs/architecture/` },
-      ];
-
-  const scenarioHtml = scenarioLinks
-    .map(
-      (item) => `<a class="doc-scenario-pill" href="${item.href}">
+  const scenarioHtml = SCENARIO_LINKS.map((item) => {
+    const title = isEn ? item.en(m) : item.zh(m);
+    return `<a class="doc-scenario-pill" href="${prefix}${item.path}">
         ${icon(item.icon)}
-        <span>${escapeHtml(item.title)}</span>
+        <span>${escapeHtml(title)}</span>
         ${icon("arrow-right", "doc-scenario-pill__arrow")}
-      </a>`,
-    )
-    .join("");
+      </a>`;
+  }).join("");
 
   const groupsHtml = sections
     .map((sec) => {
@@ -349,7 +356,6 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
     canonicalPath: `${prefix}/docs/`,
     activeNav: "docs",
     bodyHtml,
-    spriteSvg,
     pageClass: "page-docs-index",
     pageCssKey: "docs",
     release,
@@ -361,7 +367,7 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
 /**
  * 渲染 404 页面（`/404.html`）。
  */
-export function renderNotFoundPage({ release = null, meta = null, spriteSvg = "", assets = null }) {
+export function renderNotFoundPage({ release = null, meta = null, assets = null }) {
   const bodyHtml = `
     <section class="not-found wrap">
       <div class="not-found__grid">
@@ -387,11 +393,11 @@ export function renderNotFoundPage({ release = null, meta = null, spriteSvg = ""
     canonicalPath: "/404.html",
     activeNav: "",
     bodyHtml,
-    spriteSvg,
     pageClass: "page-404",
     pageCssKey: "docs",
     release,
     meta,
     assets,
+    noIndex: true,
   });
 }

@@ -1,17 +1,18 @@
 /**
- * PetitMeow 官网高性能主构建脚本（C1 森系治愈 × L2 排版 × 5 档零浪费多字体）。
+ * PetitMeow 官网高性能主构建脚本（C1 森系治愈 × L2 排版 × 固定 7 WOFF2 零浪费字体）。
  * 职责：
- * 1. 自托管按需多字体 WOFF2（2 层 CJK unicode-range 切片 + 静态实例化拉丁字形 + 精简 Geist latin，砍掉 8 个零命中 latin-ext）
- *    并生成带内容哈希的独立按需字体样式表 `/assets/fonts/font-<preset>.<hash>.css`；
- * 2. 拷贝透明底 Alpha WebP「缇卡」插画、真机截图与超轻量多尺寸图标（1.7 KiB icon-64.webp + 2.6 KiB favicon-32.png + 10 KiB icon.png）；
- * 3. 输出单一内容哈希外置描边 SVG Sprite `/assets/icons.<hash>.svg`（~8 KiB raw / ~2.5 KiB gz，HTML 零内联冗余）；
- * 4. CSS 按路由拆分（base + home / download / guide / docs）+ 安全压缩 + 内容哈希，JS 安全压缩 + 内容哈希；
- * 5. 同步最新 GitHub Releases 快照、编译双语上游 Markdown 文档、生成搜索索引、sitemap.xml、robots.txt 与 `_headers`；
- * 6. 产出 Cloudflare Workers Static Assets 预构建产物（`.cloudflare/output/v1/`，静态 `/assets/*` 绕开 Worker 直走边缘 CDN）。
+ * 1. 自托管固定「元气甜圆」7 个 WOFF2 字体（ZCOOL KuaiLe 2 层 CJK + Fredoka + Nunito + Geist Mono latin），
+ *    直接内联 @font-face 至 base.<hash>.css（零多余字体文件、零 latin-ext、零额外字体样式表请求）；
+ * 2. 仅输出内容哈希版插画（art/*.<8hex>.webp）、真机截图（screens/*.<8hex>.webp）、
+ *    1200×630 OG 封面图（og-cover.<8hex>.png）与轻量多尺寸品牌图标（icon-64.webp + favicon-32.png + apple-touch-icon.png/icon.png）；
+ * 3. 输出单一内容哈希外置描边 SVG Sprite `/assets/icons.<hash>.svg`（HTML 零内联冗余）；
+ * 4. CSS 按路由精准分包（base + home / download / guide / docs）+ 词法安全压缩 + 内容哈希，JS 词法安全压缩 + 内容哈希；
+ * 5. 同步最新 GitHub Releases 快照、编译双语上游 Markdown 文档、生成搜索索引、sitemap.xml、robots.txt 与单通配符 `_headers`；
+ * 6. 基于 cloudflare.config.ts 单一真源产出 Cloudflare Workers Static Assets 预构建产物（`.cloudflare/output/v1/`，含 shared 模块）。
  */
 
 import { createHash } from "node:crypto";
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -21,6 +22,7 @@ import {
   writeRootConfig,
   writeWorkerConfig,
 } from "@cloudflare/build-output-utils";
+import { loadAndParseConfig } from "@cloudflare/config";
 import { ART_ASSETS, REPO_SLUG, SCREEN_ASSETS, SITE_ORIGIN, getDocCatalog } from "../src/data/site-data.mjs";
 import { injectPageIconSprite, loadIconSymbols } from "../src/data/icons.mjs";
 import { compileMarkdown, escapeHtml, renderContributorsArticle } from "./lib/markdown.mjs";
@@ -58,46 +60,463 @@ async function exists(p) {
 }
 
 /**
- * 零依赖安全 CSS 压缩器：去除块注释与冗余空白，严格保留 calc() 运算符空格与字符串字面量。
+ * 零依赖词法感知 CSS 压缩器：
+ * - 完整保护字符串字面量与 url(...)，将注释与换行统一归一为空格后再按上下文收敛空白；
+ * - 仅在声明体内部（且不在圆括号内）去除冒号前空格，严格保留选择器中后代伪类冒号前空格（如 `.a :not(.b)`、`.a ::before`）；
+ * - 不触碰 `+` / `-` 运算符两侧空白与 `(` 前空格，天然兼容任意多层嵌套括号 `calc(100dvh - var(--h) - env(...))` 与 `@media ... and (...)`。
  */
 function minifyCss(css) {
-  let out = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  out = out
-    .replace(/\r\n/g, "\n")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n+/g, "\n")
-    .replace(/ ?([{}:;,>~]) ?/g, "$1")
-    .replace(/;}/g, "}")
-    .replace(/\n/g, "");
-  // 恢复 calc() 内 + / - 两侧必要空格（兼容减法/加法表达式）
-  out = out.replace(/calc\(([^()]+)\)/g, (_, expr) => {
-    const fixed = expr.replace(/\s*([+-])\s*/g, " $1 ").replace(/\s{2,}/g, " ").trim();
-    return `calc(${fixed})`;
-  });
-  return out.trim();
+  const src = String(css ?? "").replace(/\r\n?/g, "\n");
+  const len = src.length;
+  const out = [];
+  // 块类型栈："group"（@media/@supports/@keyframes 等含子规则块）| "decl"（声明属性块）
+  const blockStack = [];
+  let parenDepth = 0;
+  let stmtPrefix = "";
+  let pendingSpace = false;
+
+  const lastChar = () => (out.length > 0 ? out[out.length - 1] : "");
+  const popTrailingSpace = () => {
+    while (out.length > 0 && out[out.length - 1] === " ") out.pop();
+    pendingSpace = false;
+  };
+  const flushSpace = () => {
+    if (pendingSpace && out.length > 0 && lastChar() !== " ") {
+      out.push(" ");
+    }
+    pendingSpace = false;
+  };
+
+  let i = 0;
+  while (i < len) {
+    const ch = src[i];
+
+    // 1. 剥离块注释 /* ... */，视作空白分隔防词法粘连
+    if (ch === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end === -1 ? len : end + 2;
+      pendingSpace = true;
+      continue;
+    }
+
+    // 2. 保护双引号 / 单引号字符串字面量
+    if (ch === '"' || ch === "'") {
+      flushSpace();
+      const quote = ch;
+      let j = i + 1;
+      while (j < len) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === quote) {
+          j++;
+          break;
+        }
+        j++;
+      }
+      out.push(src.slice(i, j));
+      i = j;
+      continue;
+    }
+
+    // 3. 空白字符（含 \n）统一归一为待输出单空格
+    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\f") {
+      pendingSpace = true;
+      i++;
+      continue;
+    }
+
+    // 4. 保护未加引号的 url(...) 参数原样输出（跳过外围首尾空白）
+    if (
+      (ch === "u" || ch === "U") &&
+      /^url\(/i.test(src.slice(i, i + 4)) &&
+      !/[a-zA-Z0-9_-]/.test(src[i - 1] || "")
+    ) {
+      let k = i + 4;
+      while (k < len && /\s/.test(src[k])) k++;
+      if (src[k] !== '"' && src[k] !== "'") {
+        let end = k;
+        while (end < len) {
+          if (src[end] === "\\") {
+            end += 2;
+            continue;
+          }
+          if (src[end] === ")") break;
+          end++;
+        }
+        if (end < len) {
+          flushSpace();
+          out.push(`url(${src.slice(k, end).trim()})`);
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+
+    const inDecl = blockStack.length > 0 && blockStack[blockStack.length - 1] === "decl";
+
+    // 5. 标点符号上下文压缩
+    if (ch === "{") {
+      popTrailingSpace();
+      const head = stmtPrefix.trim().toLowerCase();
+      const isGroupAtRule =
+        head.startsWith("@") && !/^@(?:font-face|page|property|counter-style)\b/.test(head);
+      blockStack.push(isGroupAtRule ? "group" : "decl");
+      stmtPrefix = "";
+      out.push("{");
+      i++;
+      continue;
+    }
+
+    if (ch === "}") {
+      popTrailingSpace();
+      // 去掉声明块末尾多余分号 ;} -> }
+      if (out.length > 0 && out[out.length - 1] === ";") {
+        out.pop();
+      }
+      blockStack.pop();
+      stmtPrefix = "";
+      out.push("}");
+      i++;
+      continue;
+    }
+
+    if (ch === ";" || ch === "," || ch === ">" || ch === "~") {
+      popTrailingSpace();
+      out.push(ch);
+      if (ch === ";" && !inDecl) {
+        stmtPrefix = "";
+      }
+      i++;
+      continue;
+    }
+
+    if (ch === ":") {
+      if (inDecl && parenDepth === 0) {
+        // 声明体属性分隔冒号：去除前后空格
+        popTrailingSpace();
+        out.push(":");
+      } else {
+        // 选择器（如 `.a :not(.b)`、`.a ::before`）或括号内：严格保留冒号前空格，不破坏后代组合器
+        flushSpace();
+        out.push(":");
+      }
+      // 仅在声明体或括号条件（如 `@media (max-width: 768px)`）中吞掉冒号后空格
+      if (inDecl || parenDepth > 0) {
+        let k = i + 1;
+        while (k < len && /\s/.test(src[k])) k++;
+        i = k;
+      } else {
+        i++;
+      }
+      continue;
+    }
+
+    if (ch === "(") {
+      // 保留 `(` 前空格（保护 `@media screen and (max-width:768px)` 等关键字空格），仅跳过 `(` 后冗余空白
+      flushSpace();
+      out.push("(");
+      parenDepth++;
+      let k = i + 1;
+      while (k < len && /\s/.test(src[k])) k++;
+      i = k;
+      continue;
+    }
+
+    if (ch === ")") {
+      popTrailingSpace();
+      out.push(")");
+      if (parenDepth > 0) parenDepth--;
+      i++;
+      continue;
+    }
+
+    // 普通字符
+    const prev = lastChar();
+    const suppressSpace =
+      prev === "{" ||
+      prev === "}" ||
+      prev === ";" ||
+      prev === "," ||
+      prev === ">" ||
+      prev === "~" ||
+      prev === "(" ||
+      (prev === ":" && (inDecl || parenDepth > 0));
+    if (suppressSpace) {
+      pendingSpace = false;
+    } else {
+      flushSpace();
+    }
+
+    if (!inDecl && parenDepth === 0 && stmtPrefix.length < 32) {
+      stmtPrefix += ch;
+    }
+    out.push(ch);
+    i++;
+  }
+
+  return out.join("").trim();
 }
 
+const JS_REGEX_PREFIX_KEYWORDS = new Set([
+  "return",
+  "case",
+  "throw",
+  "in",
+  "of",
+  "instanceof",
+  "typeof",
+  "void",
+  "delete",
+  "new",
+  "else",
+  "do",
+  "yield",
+  "await",
+]);
+
 /**
- * 零依赖保守 JS 压缩器：仅剥离纯注释行与行首缩进（避免误伤正则与字符串内 //），安全降低体积且保留行级可读栈信息。
+ * 零依赖词法感知保守 JS 压缩器：
+ * - 完整识别单/双引号字符串、嵌套 `${...}` 模板字面量与正则字面量，严禁误删模板字面量内的 `//` 或 `/*` 行；
+ * - 块注释按是否换行替换为 `\n` 或单空格，绝不误删同行后续代码（如 `/* note *\/ code();`）；
+ * - 仅修剪普通代码行的前导/尾随缩进与纯空行，保持行级错误栈可读性。
  */
 function minifyJsConservative(js) {
-  let inBlock = false;
+  const src = String(js ?? "").replace(/\r\n?/g, "\n");
+  const len = src.length;
   const out = [];
-  for (const rawLine of js.replace(/\r\n/g, "\n").split("\n")) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    if (inBlock) {
-      if (trimmed.includes("*/")) inBlock = false;
+
+  // 模板字面量嵌套栈：每层记录 `${ ... }` 内普通代码的大括号深度
+  const tplBraceStack = [];
+  let inTemplateText = false;
+  let atLineStart = true;
+  let regexAllowed = true;
+
+  const trimLineTrailingSpaces = () => {
+    while (out.length > 0 && (out[out.length - 1] === " " || out[out.length - 1] === "\t")) {
+      out.pop();
+    }
+  };
+
+  let i = 0;
+  while (i < len) {
+    const ch = src[i];
+
+    // 1. 模板字面量文本态：逐字符原样保留（含换行、缩进、`//` 与 `/*`）
+    if (inTemplateText) {
+      if (ch === "\\") {
+        out.push(src.slice(i, i + 2));
+        i += 2;
+        continue;
+      }
+      if (ch === "`") {
+        out.push("`");
+        inTemplateText = false;
+        atLineStart = false;
+        regexAllowed = false;
+        i++;
+        continue;
+      }
+      if (ch === "$" && src[i + 1] === "{") {
+        out.push("${");
+        tplBraceStack.push(0);
+        inTemplateText = false;
+        atLineStart = false;
+        regexAllowed = true;
+        i += 2;
+        continue;
+      }
+      out.push(ch);
+      i++;
       continue;
     }
-    if (trimmed.startsWith("/*")) {
-      if (!trimmed.includes("*/")) inBlock = true;
+
+    // 2. 普通代码态：处理换行与行首缩进
+    if (ch === "\n") {
+      trimLineTrailingSpaces();
+      if (!atLineStart) {
+        out.push("\n");
+        atLineStart = true;
+      }
+      i++;
       continue;
     }
-    if (trimmed.startsWith("//")) continue;
-    out.push(trimmed);
+
+    if (ch === " " || ch === "\t") {
+      if (!atLineStart) {
+        out.push(ch);
+      }
+      i++;
+      continue;
+    }
+
+    // 3. 单行注释 // ...
+    if (ch === "/" && src[i + 1] === "/") {
+      const nl = src.indexOf("\n", i + 2);
+      i = nl === -1 ? len : nl;
+      continue;
+    }
+
+    // 4. 块注释 /* ... */（保留换行语义或替换为单空格，不误删同行后续代码）
+    if (ch === "/" && src[i + 1] === "*") {
+      const end = src.indexOf("*/", i + 2);
+      const commentBody = end === -1 ? src.slice(i + 2) : src.slice(i + 2, end);
+      i = end === -1 ? len : end + 2;
+      if (commentBody.includes("\n")) {
+        trimLineTrailingSpaces();
+        if (!atLineStart) {
+          out.push("\n");
+          atLineStart = true;
+        }
+      } else if (
+        !atLineStart &&
+        out.length > 0 &&
+        out[out.length - 1] !== " " &&
+        src[i] !== " " &&
+        src[i] !== "\t" &&
+        src[i] !== "\n"
+      ) {
+        out.push(" ");
+      }
+      continue;
+    }
+
+    // 5. 字符串字面量 '...' / "..."
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let j = i + 1;
+      while (j < len) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === quote || src[j] === "\n") {
+          j++;
+          break;
+        }
+        j++;
+      }
+      out.push(src.slice(i, j));
+      atLineStart = false;
+      regexAllowed = false;
+      i = j;
+      continue;
+    }
+
+    // 6. 模板字面量起点 `
+    if (ch === "`") {
+      out.push("`");
+      inTemplateText = true;
+      atLineStart = false;
+      i++;
+      continue;
+    }
+
+    // 7. 正则字面量 /.../flags 与除号区分
+    if (ch === "/") {
+      if (regexAllowed) {
+        let j = i + 1;
+        let inCharClass = false;
+        while (j < len) {
+          const rc = src[j];
+          if (rc === "\\") {
+            j += 2;
+            continue;
+          }
+          if (rc === "[") {
+            inCharClass = true;
+          } else if (rc === "]") {
+            inCharClass = false;
+          } else if (rc === "/" && !inCharClass) {
+            j++;
+            while (j < len && /[a-z]/i.test(src[j])) j++;
+            break;
+          } else if (rc === "\n") {
+            break;
+          }
+          j++;
+        }
+        out.push(src.slice(i, j));
+        atLineStart = false;
+        regexAllowed = false;
+        i = j;
+        continue;
+      }
+      out.push("/");
+      atLineStart = false;
+      regexAllowed = true;
+      i++;
+      continue;
+    }
+
+    // 8. 标识符 / 关键字（用于精准维护 regexAllowed）
+    if (/[A-Za-z_$]/.test(ch)) {
+      let j = i + 1;
+      while (j < len && /[\w$]/.test(src[j])) j++;
+      const ident = src.slice(i, j);
+      out.push(ident);
+      atLineStart = false;
+      regexAllowed = JS_REGEX_PREFIX_KEYWORDS.has(ident);
+      i = j;
+      continue;
+    }
+
+    // 9. 数字字面量
+    if (/[0-9]/.test(ch)) {
+      let j = i + 1;
+      while (j < len && /[0-9A-Fa-fxXoObBn._eE]/.test(src[j])) j++;
+      out.push(src.slice(i, j));
+      atLineStart = false;
+      regexAllowed = false;
+      i = j;
+      continue;
+    }
+
+    // 10. 花括号（维护模板表达式 `${ ... }` 闭合）与普通标点
+    if (ch === "{") {
+      if (tplBraceStack.length > 0) {
+        tplBraceStack[tplBraceStack.length - 1]++;
+      }
+      out.push("{");
+      atLineStart = false;
+      regexAllowed = true;
+      i++;
+      continue;
+    }
+
+    if (ch === "}") {
+      if (tplBraceStack.length > 0) {
+        if (tplBraceStack[tplBraceStack.length - 1] === 0) {
+          tplBraceStack.pop();
+          out.push("}");
+          inTemplateText = true;
+          atLineStart = false;
+          i++;
+          continue;
+        }
+        tplBraceStack[tplBraceStack.length - 1]--;
+      }
+      out.push("}");
+      atLineStart = false;
+      regexAllowed = true;
+      i++;
+      continue;
+    }
+
+    out.push(ch);
+    atLineStart = false;
+    if (ch === ")" || ch === "]") {
+      regexAllowed = false;
+    } else if ("([,;:?=!&|^~+-*%<>".includes(ch)) {
+      regexAllowed = true;
+    }
+    i++;
   }
-  return `${out.join("\n")}\n`;
+
+  trimLineTrailingSpaces();
+  const result = out.join("").replace(/\n+$/, "");
+  return result ? `${result}\n` : "";
 }
 
 /**
@@ -151,7 +570,13 @@ async function buildSelfHostedFonts() {
   };
 }
 
-async function copyStaticMedia(upstreamDir) {
+/**
+ * 拷贝静态媒体资源：
+ * - art / screens 仅输出带 8 位内容哈希的 WebP（杜绝未哈希双写膨胀与 _headers 缓存规则冲突）；
+ * - 1200×630 OG 封面图 src/assets/og-cover.png 计算 8 位内容哈希写出 /assets/og-cover.<8hex>.png；
+ * - 品牌图标统一使用本地精简文件，apple-touch-icon.png 同步写出兼容 README 转写的 /assets/icon.png。
+ */
+async function copyStaticMedia() {
   const outAssets = path.join(DIST, "assets");
   const outArt = path.join(outAssets, "art");
   const outScreens = path.join(outAssets, "screens");
@@ -165,10 +590,7 @@ async function copyStaticMedia(upstreamDir) {
     const ext = path.extname(file);
     const stem = path.basename(file, ext);
     const hashedName = `${stem}.${shortHash(buf)}${ext}`;
-    await Promise.all([
-      writeFile(path.join(outArt, file), buf),
-      writeFile(path.join(outArt, hashedName), buf),
-    ]);
+    await writeFile(path.join(outArt, hashedName), buf);
     artUrls[file] = `/assets/art/${hashedName}`;
   }
 
@@ -180,36 +602,41 @@ async function copyStaticMedia(upstreamDir) {
     const ext = path.extname(file);
     const stem = path.basename(file, ext);
     const hashedName = `${stem}.${shortHash(buf)}${ext}`;
-    await Promise.all([
-      writeFile(path.join(outScreens, file), buf),
-      writeFile(path.join(outScreens, hashedName), buf),
-    ]);
+    await writeFile(path.join(outScreens, hashedName), buf);
     screenUrls[file] = `/assets/screens/${hashedName}`;
   }
 
-  // 超轻量多尺寸品牌图标：1.7 KiB 顶栏 WebP + 2.6 KiB Favicon + 10 KiB 兼容 icon.png（替代 284 KiB 原图）
+  // 1200×630 暖燕麦实底 OG 分享封面图（支持构建前暂未落盘时的容错判空）
+  let ogCover = null;
+  const ogCoverSrc = path.join(ROOT, "src", "assets", "og-cover.png");
+  if (await exists(ogCoverSrc)) {
+    const ogBuf = await readFile(ogCoverSrc);
+    const ogHashedName = `og-cover.${shortHash(ogBuf)}.png`;
+    await writeFile(path.join(outAssets, ogHashedName), ogBuf);
+    ogCover = `/assets/${ogHashedName}`;
+  }
+
+  // 超轻量多尺寸品牌图标：1.7 KiB 顶栏 WebP + 2.6 KiB Favicon + 10 KiB 兼容 icon.png
   const icon64 = path.join(ROOT, "src", "assets", "icon-64.webp");
   const fav32 = path.join(ROOT, "src", "assets", "favicon-32.png");
   const apple180 = path.join(ROOT, "src", "assets", "apple-touch-icon.png");
-  const fallbackIcon = path.join(ROOT, "src", "assets", "icon.png");
-  const upstreamIcon = path.join(upstreamDir, "resource", "resource", "icon.png");
 
   if (await exists(icon64)) await cp(icon64, path.join(outAssets, "icon-64.webp"));
   if (await exists(fav32)) await cp(fav32, path.join(outAssets, "favicon-32.png"));
-  if (await exists(apple180)) {
-    await cp(apple180, path.join(outAssets, "apple-touch-icon.png"));
-    // 兼容 README Markdown 转写后的 /assets/icon.png，以 10 KiB 精简版替代 284 KiB 原图
-    await cp(apple180, path.join(outAssets, "icon.png"));
-  } else {
-    const src = (await exists(fallbackIcon)) ? fallbackIcon : upstreamIcon;
-    await cp(src, path.join(outAssets, "icon.png"));
+  if (!(await exists(apple180))) {
+    throw new Error(`Required brand icon missing: ${apple180}`);
   }
+  await Promise.all([
+    cp(apple180, path.join(outAssets, "apple-touch-icon.png")),
+    // 兼容 README Markdown 转写后的 /assets/icon.png，始终使用 10 KiB 精简版
+    cp(apple180, path.join(outAssets, "icon.png")),
+  ]);
 
-  return { art: artUrls, screens: screenUrls };
+  return { art: artUrls, screens: screenUrls, ogCover };
 }
 
 /**
- * 按路由拆分并安全压缩 CSS + 压缩 JS + 写入外置图标 Sprite，全部生成 8 位内容哈希文件名。
+ * 按路由精准分包并安全压缩 CSS + 压缩 JS + 写入外置图标 Sprite，全部生成 8 位内容哈希文件名。
  */
 async function assembleHashedBundles(symbolMap, fontFacesCss = "") {
   const outAssets = path.join(DIST, "assets");
@@ -240,8 +667,8 @@ async function assembleHashedBundles(symbolMap, fontFacesCss = "") {
   };
 
   const baseCss = await emitCss("base", `${fontFacesCss}\n${tokensCss}\n${chromeCss}`);
-  const homeCss = await emitCss("home", `${heroCss}\n${homeGuideCss}`);
-  const downloadBundleCss = await emitCss("download", `${homeGuideCss}\n${downloadCss}`);
+  const homeCss = await emitCss("home", heroCss);
+  const downloadBundleCss = await emitCss("download", downloadCss);
   const guideCss = await emitCss("guide", homeGuideCss);
   const docsBundleCss = await emitCss("docs", docsCss);
 
@@ -276,16 +703,31 @@ async function writeHtmlPage(routePath, html, symbolMap, spriteUrl) {
 }
 
 async function emitCloudflareBuildOutput() {
+  const buildContext = { mode: "production", isPreview: false };
+  const { config: cfConfig } = await loadAndParseConfig(
+    path.join(ROOT, "cloudflare.config.ts"),
+    buildContext,
+  );
+  if (!cfConfig.worker) {
+    throw new Error("cloudflare.config.ts must define a default worker configuration.");
+  }
+
   await cleanBuildOutputDir(ROOT);
   await writeRootConfig({
     root: ROOT,
-    buildContext: { mode: "production", isPreview: false },
+    buildContext,
     producer: { name: "petitmeow-website-build", version: "2.0.0" },
   });
 
   const bundleDir = getWorkerBundleDir(ROOT);
-  await mkdir(bundleDir, { recursive: true });
-  await cp(path.join(ROOT, "src", "worker.mjs"), path.join(bundleDir, "worker.mjs"));
+  await mkdir(path.join(bundleDir, "shared"), { recursive: true });
+  await Promise.all([
+    cp(path.join(ROOT, "src", "worker.mjs"), path.join(bundleDir, "worker.mjs")),
+    cp(
+      path.join(ROOT, "src", "shared", "release-core.mjs"),
+      path.join(bundleDir, "shared", "release-core.mjs"),
+    ),
+  ]);
 
   await writeAssets({
     root: ROOT,
@@ -294,27 +736,13 @@ async function emitCloudflareBuildOutput() {
 
   await writeWorkerConfig({
     root: ROOT,
-    config: {
-      name: "petitmeow-website",
-      compatibilityDate: "2026-10-31",
-      compatibilityFlags: [],
-      workersDev: true,
-      previewUrls: false,
-      domains: ["petitmeow.cn", "www.petitmeow.cn"],
-      assets: {
-        htmlHandling: "auto-trailing-slash",
-        notFoundHandling: "404-page",
-        runWorkerFirst: ["/*", "!/assets/*"],
-      },
-      env: {
-        ASSETS: { type: "assets" },
-      },
-    },
+    config: cfConfig.worker,
     manifest: {
       type: "complete",
       mainModule: "worker.mjs",
       modules: {
         "worker.mjs": { type: "esm" },
+        "shared/release-core.mjs": { type: "esm" },
       },
     },
   });
@@ -327,12 +755,12 @@ async function build() {
 
   const [fontResult, symbolMap, release, meta, docsState, websiteHead, mediaUrls] = await Promise.all([
     buildSelfHostedFonts(),
-    loadIconSymbols(ROOT),
+    loadIconSymbols(),
     loadReleaseSnapshot(ROOT),
     loadUpstreamMeta(upstreamDir),
     computeDocsFingerprint(upstreamDir),
     readGitHeadCommit(ROOT),
-    copyStaticMedia(upstreamDir),
+    copyStaticMedia(),
   ]);
 
   const bundles = await assembleHashedBundles(symbolMap, fontResult.fontFacesCss);
@@ -340,8 +768,8 @@ async function build() {
     ...bundles,
     art: mediaUrls.art,
     screens: mediaUrls.screens,
+    ogCover: mediaUrls.ogCover,
   };
-  const spriteSvg = "";
   const docCatalog = getDocCatalog(meta);
 
   const envSha = (process.env.GITHUB_SHA || "").trim();
@@ -381,7 +809,7 @@ async function build() {
     const homeRoute = lang === "en" ? "/en/" : "/";
     await writeHtmlPage(
       homeRoute,
-      renderHomePage({ lang, release, meta, spriteSvg, assets }),
+      renderHomePage({ lang, release, meta, assets }),
       symbolMap,
       assets.iconSprite,
     );
@@ -390,7 +818,7 @@ async function build() {
     const downloadRoute = `${prefix}/download/`;
     await writeHtmlPage(
       downloadRoute,
-      renderDownloadPage({ lang, release, meta, spriteSvg, assets }),
+      renderDownloadPage({ lang, release, meta, assets }),
       symbolMap,
       assets.iconSprite,
     );
@@ -399,7 +827,7 @@ async function build() {
     const guideRoute = `${prefix}/guide/`;
     await writeHtmlPage(
       guideRoute,
-      renderGuidePage({ lang, release, meta, spriteSvg, assets }),
+      renderGuidePage({ lang, release, meta, assets }),
       symbolMap,
       assets.iconSprite,
     );
@@ -408,7 +836,7 @@ async function build() {
     const docsIndexRoute = `${prefix}/docs/`;
     await writeHtmlPage(
       docsIndexRoute,
-      renderDocsIndexPage({ lang, release, meta, spriteSvg, assets }),
+      renderDocsIndexPage({ lang, release, meta, assets }),
       symbolMap,
       assets.iconSprite,
     );
@@ -424,7 +852,7 @@ async function build() {
         url: downloadRoute,
         excerpt:
           lang === "en"
-            ? "arm64-v8a phone APK, x86_64 emulator APK, universal dual-ABI APK, 32-bit unsupported, Mirror酱 CDN, hardware tiers, pi.zip / pi-nomodels.zip offline resource packs, Shizuku, SHA256SUMS, INSTALL_FAILED_NO_MATCHING_ABIS."
+            ? "arm64-v8a phone APK, x86_64 emulator APK, universal dual-ABI APK, 32-bit unsupported, MirrorChyan CDN, hardware tiers, pi.zip / pi-nomodels.zip offline resource packs, Shizuku, SHA256SUMS, INSTALL_FAILED_NO_MATCHING_ABIS."
             : "arm64-v8a 手机版、x86_64 模拟器版、universal 通用版三架构选型对比、不支持 32 位说明、Mirror酱高速镜像、四档硬件门槛、离线资源包 pi.zip / pi-nomodels.zip、Shizuku、SHA256SUMS 与 INSTALL_FAILED_NO_MATCHING_ABIS 排障。",
       },
       {
@@ -505,7 +933,6 @@ async function build() {
         release,
         meta,
         sourceFileOverride: resolvedSourceRel,
-        spriteSvg,
         assets,
       });
 
@@ -520,7 +947,7 @@ async function build() {
   await writeFile(
     path.join(DIST, "404.html"),
     injectPageIconSprite(
-      renderNotFoundPage({ release, meta, spriteSvg, assets }),
+      renderNotFoundPage({ release, meta, assets }),
       symbolMap,
       assets.iconSprite,
     ),
@@ -544,6 +971,7 @@ async function build() {
     "utf8",
   );
 
+  // 每条规则严格满足 Cloudflare Workers Static Assets 单通配符约束（* <= 1）且无多重矛盾 Cache-Control
   await writeFile(
     path.join(DIST, "_headers"),
     [
@@ -567,17 +995,14 @@ async function build() {
       "/assets/icons.*.svg",
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
-      "/assets/art/*.*.webp",
-      "  Cache-Control: public, max-age=31536000, immutable",
-      "",
-      "/assets/screens/*.*.webp",
+      "/assets/og-cover.*.png",
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
       "/assets/art/*",
-      "  Cache-Control: public, max-age=3600, must-revalidate",
+      "  Cache-Control: public, max-age=31536000, immutable",
       "",
       "/assets/screens/*",
-      "  Cache-Control: public, max-age=3600, must-revalidate",
+      "  Cache-Control: public, max-age=31536000, immutable",
       "",
       "/assets/icon-64.webp",
       "  Cache-Control: public, max-age=86400, must-revalidate",
@@ -590,7 +1015,7 @@ async function build() {
   await emitCloudflareBuildOutput();
 
   console.log(
-    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} | fonts=${fontResult.fontCount} | sprite=${assets.iconSprite} | release=${release.latest?.tag || "fallback"} (${release.source})`,
+    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} | fonts=${fontResult.fontCount} | sprite=${assets.iconSprite} | ogCover=${assets.ogCover || "pending"} | release=${release.latest?.tag || "fallback"} (${release.source})`,
   );
   console.log(`[build] Search index: zh=${searchIndex.zh.length}, en=${searchIndex.en.length}`);
   console.log(`[build] Emitted dist/ and .cloudflare/output/v1/`);

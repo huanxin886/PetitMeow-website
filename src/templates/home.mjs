@@ -1,12 +1,11 @@
 /**
  * 首页模板（L2 倾斜双机叠放卡组 + 12 列非对称治愈 Bento × C1 森系暖纸）：
- * - 极简通透 5 大区块，信息密度减半、零冗余重复（三后端详表/安全细则移交 /guide/，贡献者墙专属 /docs/contributors/）；
+ * - 极简通透 2 大区块（Hero 双机舞台 + 12 列治愈 Bento 功能拼图；三后端详表/安全细则移交 /guide/，贡献者墙专属 /docs/contributors/）；
  * - 全部插画与真机截图采用 8 位内容哈希 URL（immutable 强缓存，彻底根绝旧白底缓存）；
- * - 常驻可见的「预览 / 测试版通道」入口（有更新预发布时直下 APK，无更新预发布时常驻直达预览通道与 Mirror酱）。
+ * - 常驻可见的「预览 / 测试版通道」入口（固定双向水合契约：有更新预发布时直下 APK，无更新预发布时自动回退通道链接）。
  */
 
 import {
-  DEFAULT_UPSTREAM_META,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
   QQ_COMMUNITY_GROUP,
@@ -15,17 +14,14 @@ import {
   formatBytes,
   getAppScreens,
   getFeatureGroups,
+  resolveMeta,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
-import { renderArtFigure, renderPage } from "./layout.mjs";
+import { renderArtFigure, renderPage, resolveArtUrl } from "./layout.mjs";
 
 function resolveScreenUrl(file, assets) {
   return assets?.screens?.[file] || `/assets/screens/${file}`;
-}
-
-function resolveArtUrl(file, assets) {
-  return assets?.art?.[file] || `/assets/art/${file}`;
 }
 
 /**
@@ -48,7 +44,7 @@ function renderL2PhoneStage(lang, screens, assets) {
           ? ""
           : 'loading="lazy"';
 
-      return `<article class="phone-card" data-trip-card data-index="${idx}" data-slot="${slots[idx]}" data-src="${escapeHtml(src)}" data-title="${escapeHtml(title)}" data-caption="${escapeHtml(caption)}" aria-hidden="${isVisible ? "false" : "true"}">
+      return `<article class="phone-card" id="phone-slide-${idx}" data-trip-card data-slot="${slots[idx]}" data-src="${escapeHtml(src)}" data-title="${escapeHtml(title)}" data-caption="${escapeHtml(caption)}" aria-hidden="${isVisible ? "false" : "true"}">
         <div class="phone-frame">
           <img class="phone-frame__img" src="${escapeHtml(src)}" alt="${escapeHtml(title)} — ${escapeHtml(caption)}" width="540" height="1102" decoding="async"${loadAttr ? ` ${loadAttr}` : ""}>
         </div>
@@ -59,7 +55,7 @@ function renderL2PhoneStage(lang, screens, assets) {
   const dotsHtml = screens
     .map((s, idx) => {
       const title = isEn ? s.enTitle : s.zhTitle;
-      return `<button type="button" class="trip-dot${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}"></button>`;
+      return `<button type="button" class="trip-dot${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-controls="phone-slide-${idx}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}"></button>`;
     })
     .join("");
 
@@ -118,10 +114,10 @@ function renderL2PhoneStage(lang, screens, assets) {
   </div>`;
 }
 
-export function renderHomePage({ lang, release, meta = null, spriteSvg = "", assets = null }) {
+export function renderHomePage({ lang, release, meta = null, assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
-  const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
+  const m = resolveMeta(meta);
   const screens = getAppScreens(m);
   const latest = release?.latest;
   const pre =
@@ -141,7 +137,10 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
   const preTag = pre?.tag || "";
   const preSize = pre?.apk?.size ? formatBytes(pre.apk.size) : "";
   const preMeta = preTag ? [preTag, preSize].filter(Boolean).join(" · ") : "";
-  const previewHref = pre ? preApkUrl : `${prefix}/download/#preview-channel`;
+  const previewFallbackHref = `${prefix}/download/#preview-channel`;
+  const abiFallbackHref = `${prefix}/download/#abi-selection`;
+  const previewHref = pre ? preApkUrl : previewFallbackHref;
+  const preFallbackSize = isEn ? "Channel" : "查看";
 
   const pageTitle = isEn
     ? "PetitMeow — Cozy Open-Source Android Companion for Petit Planet"
@@ -229,7 +228,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
         <div class="hero-l2__copy">
           <div class="hero-kicker">
             ${icon("sparkle", "hero-kicker__star")}
-            <span>${escapeHtml(isEn ? `Petit Planet · Open-Source Android Companion · ${tag}` : `《星布谷地》Android 开源纯视觉助手 · ${tag}`)}</span>
+            <span>${escapeHtml(isEn ? "Petit Planet · Open-Source Android Companion · " : "《星布谷地》Android 开源纯视觉助手 · ")}<span data-release-latest-tag>${escapeHtml(tag)}</span></span>
           </div>
 
           <h1 class="hero-title">
@@ -244,7 +243,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
               <a class="split-dl__main" href="${escapeHtml(apkUrl)}" data-release-apk-link data-release-arch-link="arm64-v8a">
                 ${icon("download")}
                 <span class="split-dl__label">${isEn ? "Download Android APK" : "下载 Android APK"}</span>
-                <span class="split-dl__meta tnum" data-release-apk-meta>${escapeHtml(apkSize || tag)}</span>
+                <span class="split-dl__meta tnum" data-release-apk-size>${escapeHtml(apkSize || tag)}</span>
               </a>
               <button type="button" class="split-dl__caret" data-split-dl-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="hero-abi-menu" aria-label="${isEn ? "More architectures & Preview channel" : "选择架构或预览版通道"}">
                 ${icon("chevron-down")}
@@ -254,17 +253,17 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
                   <span><strong>arm64-v8a</strong> <span class="pastel-tag pastel-tag--sky">${isEn ? "Phones" : "手机首选"}</span></span>
                   <span class="tnum split-dl__sz" data-release-arch-btn-meta="arm64-v8a">${escapeHtml(apkSize)}</span>
                 </a>
-                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkX86?.url || `${prefix}/download/#abi-selection`)}" data-release-arch-link="x86_64">
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkX86?.url || abiFallbackHref)}" data-release-arch-link="x86_64" data-fallback-href="${abiFallbackHref}">
                   <span><strong>x86_64</strong> <span class="pastel-tag pastel-tag--butter">${isEn ? "Emulators" : "模拟器"}</span></span>
                   <span class="tnum split-dl__sz" data-release-arch-btn-meta="x86_64">${escapeHtml(x86Size)}</span>
                 </a>
-                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkUniversal?.url || `${prefix}/download/#abi-selection`)}" data-release-arch-link="universal">
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkUniversal?.url || abiFallbackHref)}" data-release-arch-link="universal" data-fallback-href="${abiFallbackHref}">
                   <span><strong>universal</strong> <span class="pastel-tag pastel-tag--blush">${isEn ? "All-in-One" : "通用兼容"}</span></span>
                   <span class="tnum split-dl__sz" data-release-arch-btn-meta="universal">${escapeHtml(uniSize)}</span>
                 </a>
-                <a class="split-dl__item split-dl__pre" role="menuitem" href="${escapeHtml(previewHref)}"${pre ? " data-release-pre-link" : ""}>
-                  <span><strong>${isEn ? "Beta / Preview" : "预览 / 测试版通道"}</strong> <span class="pastel-tag pastel-tag--butter">${escapeHtml(preTag || "Beta")}</span></span>
-                  <span class="tnum split-dl__sz">${escapeHtml(preSize || (isEn ? "Channel" : "查看"))}</span>
+                <a class="split-dl__item split-dl__pre" role="menuitem" href="${escapeHtml(previewHref)}" data-release-split-pre-link data-fallback-href="${previewFallbackHref}">
+                  <span><strong>${isEn ? "Beta / Preview" : "预览 / 测试版通道"}</strong> <span class="pastel-tag pastel-tag--butter" data-release-split-pre-tag data-fallback-tag="Beta">${escapeHtml(preTag || "Beta")}</span></span>
+                  <span class="tnum split-dl__sz" data-release-split-pre-size data-fallback-size="${preFallbackSize}">${escapeHtml(preSize || preFallbackSize)}</span>
                 </a>
                 <a class="split-dl__foot" role="menuitem" href="${prefix}/download/">
                   <span>${isEn ? "Compare 3-ABI & Checksums" : "查看 3-ABI 选包与校验指南"}</span>
@@ -282,10 +281,10 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
           <div class="hero-helper-row">
             <a class="helper-pill helper-pill--honey" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
               ${icon("flash")}
-              <span>${isEn ? "Mirror酱 CDN" : "国内高速 Mirror酱"}</span>
+              <span>${isEn ? "MirrorChyan CDN" : "国内高速 Mirror酱"}</span>
               ${icon("arrow-up-right")}
             </a>
-            <a class="helper-link" href="${escapeHtml(previewHref)}">
+            <a class="helper-link" href="${previewFallbackHref}">
               ${icon("flask")}
               <span>${isEn ? "Preview / Beta" : "预览版通道"}</span>
             </a>
@@ -435,12 +434,12 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg = "", ass
     canonicalPath: isEn ? "/en/" : "/",
     activeNav: "home",
     bodyHtml,
-    spriteSvg,
     pageClass: "page-home",
     pageCssKey: "home",
     release,
     meta: m,
     assets,
     extraHead,
+    hasLightbox: true,
   });
 }

@@ -32,7 +32,6 @@ export const TRACKED_UPSTREAM_PATHS = [
   "app/src/main/assets/contributors.json",
   "resource/interface.json",
   "resource/manifest.json",
-  "resource/resource/icon.png",
 ];
 
 // 与上游 .gitignore 保持一致：仅存在于本地开发仓的私有架构/审计目录不纳入官网公开文档指纹
@@ -74,7 +73,7 @@ async function readTextSafe(filePath) {
 /**
  * 校验 GitHub 主页链接（仅允许 https://github.com/<login>）。
  */
-export function isSafeGithubProfileUrl(url) {
+function isSafeGithubProfileUrl(url) {
   if (typeof url !== "string") return false;
   try {
     const parsed = new URL(url.trim());
@@ -89,7 +88,7 @@ export function isSafeGithubProfileUrl(url) {
 /**
  * 校验并规范化 GitHub 头像链接（仅允许 https://avatars.githubusercontent.com/...，统一附加 s=128）。
  */
-export function normalizeSafeAvatarUrl(url) {
+function normalizeSafeAvatarUrl(url) {
   if (typeof url !== "string") return null;
   try {
     const parsed = new URL(url.trim());
@@ -311,7 +310,10 @@ async function extractMcpCounts(upstreamDir, manifest) {
   };
 }
 
-function sanitizeContributorEntry(raw) {
+/**
+ * 校验并规范化单条贡献者记录（供上游同步解析与 Markdown 贡献者墙渲染共用）。
+ */
+export function sanitizeContributorEntry(raw) {
   if (!raw || typeof raw !== "object") return null;
   const login = typeof raw.login === "string" ? raw.login.trim() : "";
   if (!SAFE_GITHUB_LOGIN_RE.test(login)) return null;

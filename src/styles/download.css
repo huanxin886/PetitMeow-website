@@ -1,8 +1,9 @@
 /* ==========================================================================
-   Download Page Components — Release Pill, 3-ABI Cards, Modes & History
-   对齐 C1 暖燕麦 + 苔藓绿语义变量，严守 4px 间距网格与零 box-shadow 过渡
+   PetitMeow v5 — Download Page (/download/ & /en/download/ 专属独立样式包)
+   含三架构卡片、步骤容器、双通道预览条、哈希校验折叠区、权限模式、FAQ 与历史发行表
    ========================================================================== */
 
+/* ---- Release Pill & Step Containers ---- */
 .dl-release-pill {
   display: inline-flex;
   flex-wrap: wrap;
@@ -15,6 +16,34 @@
 .dl-release-pill .pastel-tag { margin-left: 0; }
 .dl-release-pill strong { color: var(--text); font-weight: 600; }
 
+.guide-step {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 56px;
+}
+.guide-step + .guide-step {
+  padding-top: 56px;
+  border-top: 1px solid var(--border);
+}
+.guide-step__body { min-width: 0; }
+.guide-step__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: var(--pastel-sky);
+  color: var(--pastel-sky-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+/* ---- 3-ABI Quick Strip & Cards ---- */
 .abi-quick-strip {
   margin-top: 24px;
   padding: 16px 20px;
@@ -136,7 +165,6 @@
   color: var(--text-muted);
 }
 .abi-card__btn { width: 100%; }
-.abi-card__btn[hidden] { display: none; }
 .abi-card__btn-size {
   font-size: 12px;
   font-weight: 500;
@@ -144,6 +172,7 @@
 }
 .abi-card__btn-size:empty { display: none; }
 
+/* ---- Channel Note & Preview Row ---- */
 .dl-channel-note {
   margin-top: 24px;
   padding: 16px 20px;
@@ -179,11 +208,146 @@
   color: var(--text-muted);
 }
 .dl-channel-note__status .pastel-tag { margin-left: 0; }
-.dl-channel-note__status[hidden] { display: none; }
 .dl-channel-links {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.dl-pre-row {
+  margin-top: 16px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  border: 1px dashed var(--border-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dl-pre-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dl-pre-row__head .pastel-tag { margin-left: 0; }
+.dl-primary-row__info { min-width: 0; flex: 1; }
+.dl-primary-row__name {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
+}
+.dl-primary-row__meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.dl-primary-row__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dl-variants {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.dl-variants__label { font-weight: 500; }
+.dl-mirror-note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.65;
+}
+
+/* ---- Optional Certificate & SHA-256 Verification (<details>) ---- */
+.verify-details {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.verify-details__summary {
+  list-style: none;
+  padding: 16px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-body);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.verify-details__summary::-webkit-details-marker { display: none; }
+.verify-details__summary > span:nth-child(2) { flex: 1; min-width: 0; }
+.verify-details__chev {
+  transition: transform var(--dur-mid) var(--ease-out);
+  color: var(--text-muted);
+}
+.verify-details[open] .verify-details__chev {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+.verify-details__body { padding-bottom: 24px; }
+
+.verify-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.verify-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.verify-line__key {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.verify-line__val {
+  font-size: 12px;
+  color: var(--text-body);
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+/* 清晰可见的非空复制按钮（默认 opacity 0.78，绝不空白隐藏） */
+.mini-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-body);
+  opacity: 0.78;
+  flex-shrink: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+.mini-copy:focus-visible,
+.mini-copy.is-copied {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .verify-arch-bar {
@@ -210,12 +374,22 @@
   color: var(--text-body);
   transition: border-color var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-.verify-arch-pill.is-active {
+.verify-arch-pill.is-active,
+.verify-arch-pill[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent);
   color: var(--accent);
 }
 
+.code-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+/* 清除 Grid 子项继承的正文块级上下外边距，避免行距膨胀为 56px */
+.code-grid .code-block { margin: 0; }
+
+/* ---- Permission Modes, Import Steps, Companion Tools & FAQ ---- */
 .dl-mode-grid {
   margin-top: 16px;
   display: grid;
@@ -251,8 +425,85 @@
   color: var(--text-muted);
 }
 
+.numbered-steps {
+  margin: 12px 0 24px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.numbered-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 15px;
+  color: var(--text-body);
+}
+.step-idx {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
 .dl-import-steps { margin-bottom: 0; }
 
+.companion-row {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.faq-list { border-top: 1px solid var(--border); max-width: 840px; }
+.faq-item { border-bottom: 1px solid var(--border); }
+.faq-trigger {
+  width: 100%;
+  padding: 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+  transition: color var(--dur-fast) var(--ease-out);
+}
+.faq-trigger__chev {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: transform var(--dur-mid) var(--ease-out);
+}
+.faq-trigger[aria-expanded="true"] .faq-trigger__chev {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+.faq-panel { min-width: 0; }
+.faq-panel__inner { padding-bottom: 20px; }
+.faq-panel__inner p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--text-body);
+  line-height: 1.7;
+}
+
+/* ---- Release History Section ---- */
+.release-band__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 24px;
+}
 .history-abi-links {
   display: flex;
   flex-wrap: wrap;
@@ -275,7 +526,10 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .verify-arch-pill:hover:not(.is-active) { border-color: var(--accent); color: var(--text); }
+  .verify-details__summary:hover { color: var(--text); }
+  .mini-copy:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+  .verify-arch-pill:hover:not(.is-active):not([aria-pressed="true"]) { border-color: var(--accent); color: var(--text); }
+  .faq-trigger:hover { color: var(--accent); }
   .history-abi-pill:hover { border-color: var(--accent); background: var(--accent-soft); }
 }
 
@@ -289,8 +543,19 @@
   .dl-channel-note__side { align-items: flex-start; }
 }
 
+@media (max-width: 900px) {
+  .code-grid { grid-template-columns: 1fr; }
+  .release-band__head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 @media (max-width: 768px) {
-  .dl-channel-note { padding: 16px; }
+  .dl-channel-note,
+  .dl-pre-row {
+    padding: 16px;
+  }
 
   .page-download .hero-cta-row > a,
   .dl-primary-row__actions {

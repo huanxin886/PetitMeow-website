@@ -1,11 +1,11 @@
 /* ==========================================================================
-   PetitMeow v4 Design System — C1 Cozy Oat & Moss Green / Warm Pine Starry Night
+   PetitMeow v5 Design System — C1 Cozy Oat & Moss Green / Warm Pine Starry Night
    默认：午后暖燕麦浅色 (#FDFBF5) + 苔藓牛油果绿 (#3B6B35)；
    可选：暖松星夜深色 (#151814) + 鼠尾草柔绿 (#8CC67A)；
-   5 档多字体零浪费按需切换（默认 ③ 元气甜圆 ZCOOL KuaiLe + Fredoka），严守 4px 间距网格。
+   固定自托管 7 WOFF2 字体（元气甜圆 ZCOOL KuaiLe + Fredoka + Nunito + Geist Mono），严守 4px 间距网格。
    ========================================================================== */
 
-/* ---- Self-hosted Geist Mono (仅保留命中的 latin 400/600，其余 4 套正文/标题字体由按需 CSS 注入) ---- */
+/* ---- Self-hosted Geist Mono (仅保留命中的 latin 400/600；正文与标题字体由构建期直接并入 base.css) ---- */
 @font-face {
   font-family: "Geist Mono";
   font-style: normal;
@@ -26,10 +26,9 @@
 /* ---- C1 Default: Cozy Oat & Moss Daylight (午后暖燕麦浅色 #FDFBF5) ---- */
 :root,
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg: #FDFBF5;
   --bg-subtle: #F5F0E4;
-  --bg-sky: #EEF4E9;
-  --bg-tray: #F3EDE0;
   --bg-elev: #FFFFFF;
   --bg-hover: #ECE5D6;
   --border: rgba(45, 38, 32, 0.09);
@@ -55,13 +54,11 @@
   --pastel-blush: #FDEEF3;
   --pastel-blush-ink: #A02E59;
 
-  --glass: rgba(253, 251, 245, 0.96);
   --glass-strong: rgba(253, 251, 245, 0.90);
   --phone-bezel: #342E28;
   --overlay-scrim: rgba(21, 24, 20, 0.50);
   --shadow-pop: 0 12px 28px rgba(45, 38, 32, 0.09);
   --shadow-phone: 0 22px 48px rgba(56, 42, 26, 0.18), 0 6px 14px rgba(56, 42, 26, 0.09);
-  --shadow-phone-wing: 0 16px 34px rgba(56, 42, 26, 0.14), 0 4px 10px rgba(56, 42, 26, 0.07);
 
   /* 星布谷地白昼空气氛围与材质触感变量 */
   --atmos-sky: rgba(186, 222, 232, 0.44);
@@ -78,7 +75,6 @@
   --bento-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.82), 0 10px 28px -12px rgba(56, 46, 34, 0.10), 0 2px 6px -2px rgba(56, 46, 34, 0.05);
   --phone-shadow-l2: 0 28px 56px -12px rgba(42, 48, 54, 0.24), 0 10px 20px -8px rgba(42, 38, 32, 0.14);
   --phone-wing-shadow-l2: 0 20px 40px -12px rgba(42, 48, 54, 0.18), 0 6px 12px -4px rgba(42, 38, 32, 0.10);
-  --cue-bg: rgba(253, 251, 245, 0.86);
   --pastel-butter-hover: #F5E6BF;
 
   --font-display: "PM-Fredoka", "PM-KuaiLe", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
@@ -88,11 +84,10 @@
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring-deck: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring-playful: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring-pop: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: var(--ease-reveal);
+  --ease-spring-deck: var(--ease-reveal);
+  --ease-spring-pop: var(--ease-reveal);
+  --ease-spring-smooth: var(--ease-reveal);
   --dur-fast: 160ms;
   --dur-mid: 240ms;
 
@@ -107,10 +102,9 @@
 
 /* ---- C1 Optional: Warm Pine Starry Night (暖松星夜深色 #151814) ---- */
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #151814;
   --bg-subtle: #1B2019;
-  --bg-sky: #182018;
-  --bg-tray: #1D231B;
   --bg-elev: #222920;
   --bg-hover: #2A3327;
   --border: rgba(245, 242, 234, 0.10);
@@ -136,13 +130,11 @@
   --pastel-blush: rgba(244, 152, 184, 0.16);
   --pastel-blush-ink: #F8B4CD;
 
-  --glass: rgba(21, 24, 20, 0.96);
   --glass-strong: rgba(21, 24, 20, 0.88);
   --phone-bezel: #323B2F;
   --overlay-scrim: rgba(8, 10, 8, 0.72);
   --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.44);
   --shadow-phone: 0 20px 48px rgba(0, 0, 0, 0.56);
-  --shadow-phone-wing: 0 12px 28px rgba(0, 0, 0, 0.38);
 
   /* 星布谷地暖松星夜空气氛围与材质触感变量 */
   --atmos-sky: rgba(58, 102, 136, 0.32);
@@ -159,7 +151,6 @@
   --bento-shadow: inset 0 1px 0 rgba(255, 252, 240, 0.08), 0 16px 36px -14px rgba(0, 0, 0, 0.44);
   --phone-shadow-l2: 0 28px 64px -10px rgba(0, 0, 0, 0.62), 0 0 44px -12px rgba(108, 158, 214, 0.20);
   --phone-wing-shadow-l2: 0 20px 44px -10px rgba(0, 0, 0, 0.48);
-  --cue-bg: rgba(29, 35, 27, 0.80);
   --pastel-butter-hover: rgba(236, 192, 89, 0.24);
 }
 
@@ -168,8 +159,6 @@
   :root {
     /* 双机卡组丝绒切换：D=0.46s, b=0.20 (ζ=0.80), 峰值过冲 1.42% */
     --ease-spring-deck: linear(0, 0.1242 6.3%, 0.358 12.5%, 0.5859 18.8%, 0.7633 25%, 0.8834 31.3%, 0.9555 37.5%, 0.9933 43.8%, 1.0097 50%, 1.0141 56.3%, 1.0129 62.5%, 1.0097 68.8%, 1.0064 75%, 1.0037 81.3%, 1.0019 87.5%, 1.0008 93.8%, 1);
-    /* 缇卡互动 Q 弹：D=0.36s, b=0.35 (ζ=0.65), 峰值过冲 6.63% */
-    --ease-spring-playful: linear(0, 0.1898 6.3%, 0.5164 12.5%, 0.8024 18.8%, 0.9745 25%, 1.0521 31.3%, 1.0658 37.5%, 1.0503 43.8%, 1.0286 50%, 1.0108 56.3%, 1.0005 62.5%, 0.9962 68.8%, 0.9957 75%, 0.9969 81.3%, 0.9983 87.5%, 0.9994 93.8%, 1);
     /* 悬停/指示胶囊轻弹：D=0.28s, b=0.22 (ζ=0.78), 峰值过冲 1.82% */
     --ease-spring-pop: linear(0, 0.1308 6.2%, 0.3734 12.5%, 0.607 18.7%, 0.7858 24.9%, 0.9037 31.2%, 0.9715 37.4%, 1.0046 43.6%, 1.0169 50.1%, 1.0177 56.4%, 1.0142 62.6%, 1.0097 68.8%, 1.0057 75.1%, 1.0029 81.3%, 1.0012 87.5%, 1.0002 93.8%, 1);
     /* 临界阻尼零回弹归位：D=0.34s, b=0.00 (ζ=1.00), 过冲 0% */
@@ -203,6 +192,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 88px;
+  scrollbar-gutter: stable;
   -webkit-text-size-adjust: 100%;
   max-width: 100%;
   overflow-x: clip;
@@ -225,6 +215,9 @@ main {
   max-width: 100%;
   overflow-x: clip;
 }
+
+/* 全局兜底：阻止作者层 display: flex/inline-flex 覆盖 HTML [hidden] 语义 */
+[hidden] { display: none !important; }
 
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; text-decoration: none; }
@@ -275,12 +268,12 @@ code, pre, kbd { font-family: var(--font-mono); }
   padding-left: 24px;
   padding-right: 24px;
 }
-/* 首页专属宽版心（1360px），文档与引导页维持 1200px 最佳阅读行宽 */
+/* 首页专属宽版心（1360px），文档与引导页维持 1200px 最佳阅读行宽；768px 与全站 .wrap 断点对齐防顶栏跳位 */
 .page-home .wrap {
   max-width: var(--wrap-max-home);
   padding-inline: clamp(24px, 3vw, 40px);
 }
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .page-home .wrap {
     padding-inline: 16px;
   }
@@ -292,14 +285,6 @@ code, pre, kbd { font-family: var(--font-mono); }
   padding-bottom: 88px;
 }
 .section--tinted { background: var(--bg-subtle); }
-.section--sky { background: var(--bg-sky); }
-.section--deferred {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 480px;
-}
-.section--deferred.is-revealed {
-  content-visibility: visible;
-}
 
 .section-head {
   max-width: 720px;
@@ -335,7 +320,6 @@ code, pre, kbd { font-family: var(--font-mono); }
   color: var(--text-body);
   line-height: 1.65;
 }
-.section-foot { margin-top: 24px; }
 
 /* ---- Subpage Hero (Shared Across Download / Guide / Docs Index) ---- */
 .page-hero {
@@ -415,8 +399,6 @@ code, pre, kbd { font-family: var(--font-mono); }
   width: 152px;
   margin: 0 auto;
 }
-.art-figure--aside { width: 176px; flex-shrink: 0; }
-.art-figure--tall { width: 280px; max-width: 100%; }
 
 /* ---- Scroll Reveal ([data-reveal], 零常驻合成层 will-change) ---- */
 .js-reveal [data-reveal] {
@@ -495,21 +477,6 @@ code, pre, kbd { font-family: var(--font-mono); }
 .pastel-icon--sky { background: var(--pastel-sky); color: var(--pastel-sky-ink); }
 .pastel-icon--butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
 .pastel-icon--blush { background: var(--pastel-blush); color: var(--pastel-blush-ink); }
-
-.step-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-weight: 600;
-}
-.step-badge--sky { background: var(--pastel-sky); color: var(--pastel-sky-ink); }
-.step-badge--butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
-.step-badge--blush { background: var(--pastel-blush); color: var(--pastel-blush-ink); }
 
 .dl-subhead {
   margin: 32px 0 12px;
@@ -609,94 +576,6 @@ code, pre, kbd { font-family: var(--font-mono); }
   color: var(--text);
 }
 
-/* ---- Shared Contributors Wall & Stats (Used on Home & Docs/Contributors) ---- */
-.contributors-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 0 0 24px;
-  padding: 20px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-.contributors-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.contributors-stat strong {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: var(--display-weight);
-  line-height: 1.15;
-  color: var(--text);
-}
-.contributors-stat span {
-  font-size: 13px;
-  color: var(--text-muted);
-}
-.contributors-wall { margin: 20px 0; }
-.contributors-wall__bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.contributors-wall__summary { font-size: 14px; color: var(--text-muted); }
-.contributors-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 16px;
-}
-.contributor-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 8px;
-  border-radius: var(--radius-md);
-  text-align: center;
-  text-decoration: none;
-  color: var(--text-body);
-  min-width: 0;
-  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
-}
-.contributor-card__avatar {
-  width: 56px;
-  height: 56px;
-  border-radius: 9999px;
-  object-fit: cover;
-  border: 2px solid var(--border);
-  background: var(--bg-subtle);
-  flex-shrink: 0;
-}
-.contributor-card--core .contributor-card__avatar { border-color: var(--accent); }
-.contributor-card__name {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.contributor-cell {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.contributor-cell__avatar {
-  width: 28px;
-  height: 28px;
-  border-radius: 9999px;
-  object-fit: cover;
-  border: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
 /* ---- Buttons & Links (GPU-Friendly Transitions, No box-shadow Animation) ---- */
 .btn-primary,
 .btn-secondary,
@@ -792,8 +671,6 @@ code, pre, kbd { font-family: var(--font-mono); }
   .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
   .code-block:hover .code-copy,
   .code-copy:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
-  .contributor-card:hover { background: var(--bg-elev); color: var(--accent); }
-  .contributor-card:hover .contributor-card__name { color: var(--accent); }
 }
 
 /* ---- Toast ---- */
@@ -802,6 +679,9 @@ code, pre, kbd { font-family: var(--font-mono); }
   left: 50%;
   bottom: 32px;
   z-index: 180;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
   transform: translate3d(-50%, 16px, 0);
   padding: 8px 16px;
   border-radius: 9999px;
@@ -840,25 +720,9 @@ code, pre, kbd { font-family: var(--font-mono); }
     transform: none !important;
     transition: none !important;
   }
-  /* 禁用位移、呼吸与弹簧动画，保留 160ms 柔和透明度与色彩切换以传达交互状态 */
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-property: opacity, color, background-color, border-color !important;
-    transition-duration: 160ms !important;
-    transition-timing-function: ease !important;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .site-header.is-scrolled {
-    background: var(--bg);
-    backdrop-filter: none;
-  }
-  .trip-dots,
-  .stage-zoom-pill,
-  .hero-scroll-cue {
-    background: var(--bg-elev);
-    backdrop-filter: none;
+    transition-duration: 0.01ms !important;
   }
 }

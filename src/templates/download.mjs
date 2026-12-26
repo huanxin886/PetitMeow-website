@@ -12,7 +12,6 @@
 
 import {
   BACKENDS,
-  DEFAULT_UPSTREAM_META,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
   QQ_COMMUNITY_GROUP,
@@ -25,6 +24,7 @@ import {
   formatDate,
   formatModelSummary,
   getUiText,
+  resolveMeta,
 } from "../data/site-data.mjs";
 import {
   getAbiCards,
@@ -35,7 +35,7 @@ import {
 } from "../data/download-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
-import { renderArtFigure, renderPage } from "./layout.mjs";
+import { renderArtFigure, renderFaqAccordion, renderPage } from "./layout.mjs";
 
 function renderHistoryAbiLinks(r) {
   const entries = [
@@ -53,13 +53,10 @@ function renderHistoryAbiLinks(r) {
     .join("")}</div>`;
 }
 
-export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "", assets = null }) {
+export function renderDownloadPage({ lang, release, meta = null, assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
-  const m =
-    meta && typeof meta === "object"
-      ? { ...DEFAULT_UPSTREAM_META, ...meta }
-      : DEFAULT_UPSTREAM_META;
+  const m = resolveMeta(meta);
   const t = getUiText(lang, release, m);
   const latest = release?.latest;
   const pre =
@@ -68,8 +65,6 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
       : null;
 
   const apk = latest?.apk;
-  const apkX86 = latest?.apkX86_64;
-  const apkUniversal = latest?.apkUniversal;
   const resFull = latest?.resourceFull;
   const resLite = latest?.resourceLite;
 
@@ -98,15 +93,9 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
   const channels = getChannelComparison(lang);
   const faqItems = getDownloadFaqItems(lang, m);
 
-  const assetByArch = {
-    "arm64-v8a": apk,
-    x86_64: apkX86,
-    universal: apkUniversal,
-  };
-
   const abiCardsHtml = abiCards
-    .map((card, idx) => {
-      const asset = assetByArch[card.key] || null;
+    .map((card) => {
+      const asset = latest?.[card.assetField] || null;
       const sizeStr = asset?.size ? formatBytes(asset.size) : "";
       const metaLine = asset
         ? [tag, sizeStr, pubDate].filter(Boolean).join(" · ")
@@ -116,7 +105,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
       const fileLabel = asset?.name || `PetitMeow-${card.key}.apk`;
       const btnCls = card.recommended ? "btn-primary abi-card__btn" : "btn-secondary abi-card__btn";
 
-      return `<article class="abi-card${card.recommended ? " abi-card--recommended" : ""}" data-release-arch-card="${card.key}">
+      return `<article class="abi-card${card.recommended ? " abi-card--recommended" : ""}">
         <div class="abi-card__head">
           <span class="pastel-icon pastel-icon--${card.tint}">${icon(card.icon)}</span>
           <div class="abi-card__titles">
@@ -174,19 +163,24 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
     )
     .join("");
 
-  const verifyShaRows = ["arm64-v8a", "x86_64", "universal"]
-    .map((key) => {
-      const asset = assetByArch[key];
+  const verifyShaRows = abiCards
+    .map((card) => {
+      const asset = latest?.[card.assetField] || null;
       const sha = asset?.sha256 || "";
-      const keyLabel = isEn ? `${key} APK SHA-256` : `${key} 文件 SHA-256`;
-      const legacyAttrs =
-        key === "arm64-v8a" ? { row: " data-release-sha-row", val: " data-release-sha-val", btn: " data-release-sha-copy" } : { row: "", val: "", btn: "" };
-      return `<div class="verify-line" data-release-arch-sha-row="${key}"${legacyAttrs.row}${sha ? "" : " hidden"}>
+      const keyLabel = isEn ? `${card.key} APK SHA-256` : `${card.key} 文件 SHA-256`;
+      return `<div class="verify-line" data-release-arch-sha-row="${card.key}"${sha ? "" : " hidden"}>
         <span class="verify-line__key tnum">${escapeHtml(keyLabel)}</span>
-        <code class="verify-line__val tnum" data-release-arch-sha-val="${key}"${legacyAttrs.val}>${escapeHtml(sha)}</code>
-        <button type="button" class="mini-copy" data-copy-text="${escapeHtml(sha)}" data-release-arch-sha-copy="${key}"${legacyAttrs.btn} aria-label="${escapeHtml(t.copy)}">${icon("copy")}<span class="copy-label">${escapeHtml(t.copy)}</span></button>
+        <code class="verify-line__val tnum" data-release-arch-sha-val="${card.key}">${escapeHtml(sha)}</code>
+        <button type="button" class="mini-copy" data-copy-text="${escapeHtml(sha)}" data-release-arch-sha-copy="${card.key}" aria-label="${escapeHtml(t.copy)}">${icon("copy")}<span class="copy-label">${escapeHtml(t.copy)}</span></button>
       </div>`;
     })
+    .join("");
+
+  const verifyArchButtons = abiCards
+    .map(
+      (card, i) =>
+        `<button type="button" class="verify-arch-pill${i === 0 ? " is-active" : ""} tnum" aria-pressed="${i === 0 ? "true" : "false"}" data-verify-arch-tab="${card.key}">${escapeHtml(card.key)}</button>`,
+    )
     .join("");
 
   const backendModeCards = BACKENDS.map((b) => {
@@ -231,19 +225,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
     )
     .join("");
 
-  const faqHtml = faqItems
-    .map(
-      (item, idx) => `<div class="faq-item" data-faq-item>
-        <button type="button" class="faq-trigger" aria-expanded="${idx === 0 ? "true" : "false"}" aria-controls="dl-faq-panel-${idx}" data-faq-trigger>
-          <span>${escapeHtml(item.q)}</span>
-          ${icon("chevron-down", "faq-trigger__chev")}
-        </button>
-        <div class="faq-panel" id="dl-faq-panel-${idx}" data-faq-panel${idx === 0 ? "" : " hidden"}>
-          <div class="faq-panel__inner"><p>${escapeHtml(item.a)}</p></div>
-        </div>
-      </div>`,
-    )
-    .join("");
+  const faqHtml = renderFaqAccordion(faqItems, "dl-faq-panel");
 
   const historyRows = (release?.history || [])
     .map((r) => {
@@ -270,7 +252,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
             <a class="text-link" href="${escapeHtml(releasePageUrl)}" target="_blank" rel="noopener noreferrer" data-release-latest-page>${isEn ? "Release Notes" : "版本说明"}${icon("arrow-up-right")}</a>
           </div>
           <h1 class="page-title">${isEn ? "Download, ABI Selection & Verification" : "下载引导、架构选型与校验"}</h1>
-          <p class="page-lead">${isEn ? `Official 64-bit Android APKs (arm64-v8a for phones, x86_64 for PC emulators, universal for dual-ABI compatibility) are permanently free and open source on GitHub Releases, with optional Mirror酱 CN CDN acceleration (Community QQ ${QQ_COMMUNITY_GROUP} · Dev QQ ${QQ_DEV_GROUP}, GitHub verification required; no paid groups).` : `PetitMeow 官方提供 arm64-v8a（安卓手机）、x86_64（电脑模拟器）与 universal（双架构通用）三版 64 位安装包，永久开源免费发布于 GitHub Releases，并支持官方认证的 Mirror酱国内高速镜像（交流群 ${QQ_COMMUNITY_GROUP} · 开发群 ${QQ_DEV_GROUP}，无任何付费群）。`}</p>
+          <p class="page-lead">${isEn ? `Official 64-bit Android APKs (arm64-v8a for phones, x86_64 for PC emulators, universal for dual-ABI compatibility) are permanently free and open source on GitHub Releases, with optional MirrorChyan CN CDN acceleration (Community QQ ${QQ_COMMUNITY_GROUP} · Dev QQ ${QQ_DEV_GROUP}, GitHub verification required; no paid groups).` : `PetitMeow 官方提供 arm64-v8a（安卓手机）、x86_64（电脑模拟器）与 universal（双架构通用）三版 64 位安装包，永久开源免费发布于 GitHub Releases，并支持官方认证的 Mirror酱国内高速镜像（交流群 ${QQ_COMMUNITY_GROUP} · 开发群 ${QQ_DEV_GROUP}，无任何付费群）。`}</p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>
               ${icon("download")}
@@ -279,7 +261,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
             </a>
             <a class="btn-mirror" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
               ${icon("flash")}
-              <span>${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</span>
+              <span>${isEn ? "MirrorChyan Fast Download" : "Mirror酱高速下载"}</span>
               ${icon("arrow-up-right")}
             </a>
             <a class="btn-secondary" href="#abi-selection">${icon("cpu")}<span>${isEn ? "Compare 3 ABIs" : "对比三种架构"}</span></a>
@@ -339,7 +321,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
           <div class="dl-channel-note" id="preview-channel">
             <div class="dl-channel-note__copy">
               <strong>${isEn ? "Stable vs. Preview / Beta Channels" : "正式版（Stable）与预览 / 测试版（Beta / Preview）通道"}</strong>
-              <p>${isEn ? "Above cards always track the latest Stable release. Newer Beta or nightly preview builds appear directly below when ahead of Stable; you can also browse all Preview / Beta releases anytime via GitHub Releases or Mirror酱." : "上方三张卡片始终追踪最新正式版（Stable），适合日常稳定挂机；当有更新于正式版的 Beta 或每日预览版发布时，下方会自动出现直下条；即使正式版当前最新，也可随时从右侧通道浏览全部历史预览 / 测试版。"}</p>
+              <p>${isEn ? "Above cards always track the latest Stable release. Newer Beta or nightly preview builds appear directly below when ahead of Stable; you can also browse all Preview / Beta releases anytime via GitHub Releases or MirrorChyan." : "上方三张卡片始终追踪最新正式版（Stable），适合日常稳定挂机；当有更新于正式版的 Beta 或每日预览版发布时，下方会自动出现直下条；即使正式版当前最新，也可随时从右侧通道浏览全部历史预览 / 测试版。"}</p>
             </div>
             <div class="dl-channel-note__side">
               <div class="dl-channel-note__status" data-release-pre-empty${pre ? " hidden" : ""}>
@@ -348,7 +330,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
               </div>
               <div class="dl-channel-links">
                 <a class="btn-secondary" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer">${icon("flask")}<span>${isEn ? "GitHub Preview / Beta Releases" : "GitHub 预览 / 测试版列表"}</span>${icon("arrow-up-right")}</a>
-                <a class="btn-secondary" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">${icon("flash")}<span>${isEn ? "Mirror酱 Beta Channel" : "Mirror酱测试通道"}</span>${icon("arrow-up-right")}</a>
+                <a class="btn-secondary" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">${icon("flash")}<span>${isEn ? "MirrorChyan Beta Channel" : "Mirror酱测试通道"}</span>${icon("arrow-up-right")}</a>
               </div>
             </div>
           </div>
@@ -372,7 +354,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
             </div>
           </div>
 
-          <p class="dl-mirror-note">${isEn ? "GitHub Releases is permanently free. If GitHub downloads are slow in mainland China and you have a Mirror酱 CDK, use Mirror酱 Fast Download above or configure your CDK in App Settings → Update Check." : "GitHub Releases 永久免费直下；如国内直连较慢且已有 Mirror酱 CDK，可点击顶部「Mirror酱高速下载」，或在 App「设置 → 更新检查」填入 CDK 一键加速更新。"}</p>
+          <p class="dl-mirror-note">${isEn ? "GitHub Releases is permanently free. If GitHub downloads are slow in mainland China and you have a MirrorChyan CDK, use MirrorChyan Fast Download above or configure your CDK in App Settings → Update Check." : "GitHub Releases 永久免费直下；如国内直连较慢且已有 Mirror酱 CDK，可点击顶部「Mirror酱高速下载」，或在 App「设置 → 更新检查」填入 CDK 一键加速更新。"}</p>
 
           <aside class="callout callout--important">
             <div class="callout__title">${icon("flash")}<span>${isEn ? "Migrating from Early Test-Signed Builds" : "早期临时签名包迁移说明"}</span></div>
@@ -402,11 +384,9 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
                 ${verifyShaRows}
               </div>
 
-              <div class="verify-arch-bar" role="tablist" aria-label="${isEn ? "Select APK architecture for checksum commands" : "切换本地校验命令对应的 APK 架构"}">
+              <div class="verify-arch-bar" role="group" aria-label="${isEn ? "Select APK architecture for checksum commands" : "切换本地校验命令对应的 APK 架构"}">
                 <span class="verify-arch-bar__label">${isEn ? "Command target APK:" : "校验命令目标包："}</span>
-                <button type="button" class="verify-arch-pill is-active tnum" role="tab" aria-selected="true" data-verify-arch-tab="arm64-v8a">arm64-v8a</button>
-                <button type="button" class="verify-arch-pill tnum" role="tab" aria-selected="false" data-verify-arch-tab="x86_64">x86_64</button>
-                <button type="button" class="verify-arch-pill tnum" role="tab" aria-selected="false" data-verify-arch-tab="universal">universal</button>
+                ${verifyArchButtons}
               </div>
 
               <div class="code-grid">
@@ -641,7 +621,6 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "",
     canonicalPath: isEn ? "/en/download/" : "/download/",
     activeNav: "download",
     bodyHtml,
-    spriteSvg,
     pageClass: "page-download",
     pageCssKey: "download",
     release,
