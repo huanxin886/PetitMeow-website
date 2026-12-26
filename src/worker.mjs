@@ -143,11 +143,15 @@ async function hydrateReleaseRecord(entry) {
     return m ? m[1].toLowerCase() : null;
   };
 
-  if (!apkSha256 && pa.apkShaUrl) apkSha256 = await readSingleSha(pa.apkShaUrl);
-  if (!universalSha && pa.apkUniversalShaUrl) {
-    universalSha = await readSingleSha(pa.apkUniversalShaUrl);
-  }
-  if (!x86Sha && pa.apkX86_64ShaUrl) x86Sha = await readSingleSha(pa.apkX86_64ShaUrl);
+  // 并行拉取缺失的单文件 .sha256，消除串行往返瀑布延迟
+  const [fApk, fUni, fX86] = await Promise.all([
+    !apkSha256 && pa.apkShaUrl ? readSingleSha(pa.apkShaUrl) : Promise.resolve(null),
+    !universalSha && pa.apkUniversalShaUrl ? readSingleSha(pa.apkUniversalShaUrl) : Promise.resolve(null),
+    !x86Sha && pa.apkX86_64ShaUrl ? readSingleSha(pa.apkX86_64ShaUrl) : Promise.resolve(null),
+  ]);
+  if (fApk) apkSha256 = fApk;
+  if (fUni) universalSha = fUni;
+  if (fX86) x86Sha = fX86;
   const needsSums =
     !apkSha256 ||
     (pa.apkUniversal && !universalSha) ||
@@ -360,9 +364,12 @@ function withSecurityHeaders(response, pathname) {
   } else if (response.status === 200) {
     if (pathname === "/sync-state.json") {
       headers.set("Cache-Control", "no-store");
-    } else if (pathname.startsWith("/assets/fonts/")) {
+    } else if (
+      pathname.startsWith("/assets/fonts/") ||
+      /^\/assets\/[^/]+\.[a-f0-9]{8}\.(?:css|js|svg)$/i.test(pathname)
+    ) {
       headers.set("Cache-Control", "public, max-age=31536000, immutable");
-    } else if (pathname.startsWith("/assets/art/") || pathname.startsWith("/assets/screens/")) {
+    } else if (pathname.startsWith("/assets/")) {
       headers.set("Cache-Control", "public, max-age=3600, must-revalidate");
     }
   }
@@ -400,12 +407,14 @@ async function handleGithubLive(request, env, ctx) {
               status: 200,
               headers: {
                 "Content-Type": "application/json; charset=utf-8",
-                "Cache-Control": `public, max-age=${LIVE_CACHE_TTL_SEC}`,
+                "Cache-Control": `public, max-age=${LIVE_CACHE_TTL_SEC}, stale-while-revalidate=3600`,
               },
             });
-            try {
-              await cache.put(cacheKey, toCache);
-            } catch {}
+            const putTask = Promise.resolve()
+              .then(() => cache.put(cacheKey, toCache))
+              .catch(() => {});
+            if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(putTask);
+            else await putTask;
           }
           return { ok: true, body };
         }
@@ -421,7 +430,7 @@ async function handleGithubLive(request, env, ctx) {
         status: 200,
         headers: {
           "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": `public, max-age=${LIVE_CACHE_TTL_SEC}`,
+          "Cache-Control": `public, max-age=${LIVE_CACHE_TTL_SEC}, stale-while-revalidate=3600`,
         },
       });
       return withSecurityHeaders(fresh, "/api/github-live.json");

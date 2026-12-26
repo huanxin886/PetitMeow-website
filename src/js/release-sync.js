@@ -19,8 +19,13 @@
   const GH_REPO_API = "https://api.github.com/repos/huanxin886/PetitMeow";
   const GH_RELEASES_API = "https://api.github.com/repos/huanxin886/PetitMeow/releases?per_page=30";
   const CLIENT_CACHE_TTL_MS = 5 * 60 * 1000;
+  const CACHE_KEY_WORKER = "pm_worker_live_v1";
   const CACHE_KEY_RELEASES = "pm_gh_releases_v1";
   const CACHE_KEY_REPO = "pm_gh_repo_v1";
+
+  const hasReleaseNodes = Boolean(
+    document.querySelector("[data-release-apk-link], [data-release-history-tbody], [data-release-list]"),
+  );
 
   const SAFE_URL_RE = /^https:\/\/github\.com\/huanxin886\/PetitMeow\/[^\s"'<>]+$/;
   const SAFE_TAG_RE = /^[A-Za-z0-9._+-]{1,80}$/;
@@ -71,6 +76,7 @@
   }
 
   function createDownloadIconNode() {
+    const spriteUrl = window.__PM_ASSETS__?.sprite || "";
     const span = document.createElement("span");
     span.className = "ico";
     span.setAttribute("aria-hidden", "true");
@@ -82,7 +88,7 @@
     svg.setAttribute("fill", "none");
     svg.setAttribute("focusable", "false");
     const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", "#icon-download");
+    use.setAttribute("href", `${spriteUrl}#icon-download`);
     svg.appendChild(use);
     span.appendChild(svg);
     return span;
@@ -94,13 +100,19 @@
     if (nodes.length === 0) return;
 
     const firstNumMatch = (nodes[0].textContent || "").match(/(\d+)\s*$/);
-    const startStars = firstNumMatch ? Number(firstNumMatch[1]) : 0;
     const setVal = (val) => {
       nodes.forEach((el) => {
         el.textContent = `${el.dataset.ghStarsPrefix || "★ "}${val}`;
       });
     };
 
+    // 初始文本不含数字（例如占位符 "—"）时直接写入，避免从 0 动画跳变
+    if (!firstNumMatch) {
+      setVal(targetStars);
+      return;
+    }
+
+    const startStars = Number(firstNumMatch[1]);
     if (reducedMotion.matches || startStars === targetStars) {
       setVal(targetStars);
       return;
@@ -368,6 +380,9 @@
       animateStarNodes(data.stars);
     }
 
+    // 文档/引导等无发行节点页面仅刷新 Star 数，跳过耗时的下载卡与历史表遍历
+    if (!hasReleaseNodes) return;
+
     const latest = data.latest;
     const apk = latest?.apk;
     if (!latest || !apk || !isSafeRepoUrl(apk.url) || !SAFE_TAG_RE.test(latest.tag || "")) return;
@@ -623,25 +638,41 @@
     let gotLiveStars = false;
     let gotLiveReleases = false;
 
-    try {
-      const res = await fetch("/api/github-live.json", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        applyReleaseHydration(data);
-        if (data?.source === "worker-github-live") {
-          gotLiveReleases = true;
-        }
-        if (
-          (data?.source === "worker-github-live" || data?.source === "worker-partial-live") &&
-          typeof data.stars === "number"
-        ) {
-          gotLiveStars = true;
-        }
+    const handleWorkerPayload = (data) => {
+      applyReleaseHydration(data);
+      if (data?.source === "worker-github-live") {
+        gotLiveReleases = true;
       }
-    } catch {}
+      if (
+        (data?.source === "worker-github-live" || data?.source === "worker-partial-live") &&
+        typeof data.stars === "number"
+      ) {
+        gotLiveStars = true;
+      }
+    };
 
-    // Worker 遭遇 Cloudflare 共享 IP 限流回退静态快照时，浏览器直连 GitHub Releases API 补拉实时版本
-    if (!gotLiveReleases) {
+    // 子页跳转优先命中 5 分钟 sessionStorage 缓存，减少重复请求 /api/github-live.json
+    const cachedWorker = readSessionCache(CACHE_KEY_WORKER);
+    if (cachedWorker) {
+      handleWorkerPayload(cachedWorker);
+    } else {
+      try {
+        // 省略 cache: "no-store"，允许浏览器正常复用 Worker 下发的 max-age=300 / SWR 缓存
+        const res = await fetch("/api/github-live.json");
+        if (res.ok) {
+          const data = await res.json();
+          if (data && typeof data === "object") {
+            writeSessionCache(CACHE_KEY_WORKER, data);
+            handleWorkerPayload(data);
+          }
+        }
+      } catch {
+        // 边缘接口不可达时继续走浏览器端 GitHub API 兜底
+      }
+    }
+
+    // 仅包含发行节点的页面在 Worker 遭遇限流回退静态快照时，浏览器直连 GitHub Releases API 补拉实时版本
+    if (hasReleaseNodes && !gotLiveReleases) {
       const cached = readSessionCache(CACHE_KEY_RELEASES);
       if (cached) {
         applyReleaseHydration(cached);
@@ -657,7 +688,9 @@
               applyReleaseHydration(normalized);
             }
           }
-        } catch {}
+        } catch {
+          // 离线或 GitHub 直连受限时保留页面构建期静态快照
+        }
       }
     }
 
@@ -677,7 +710,9 @@
               animateStarNodes(repo.stargazers_count);
             }
           }
-        } catch {}
+        } catch {
+          // 离线或 GitHub 直连受限时保留现有 Star 文本
+        }
       }
     }
   }

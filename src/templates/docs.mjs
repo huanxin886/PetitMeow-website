@@ -5,7 +5,7 @@
  * - 404 页面（`/404.html`）
  */
 
-import { REPO_URL, getDocCatalog, getUiText } from "../data/site-data.mjs";
+import { DEFAULT_UPSTREAM_META, REPO_URL, getDocCatalog, getUiText } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
@@ -55,7 +55,8 @@ export function renderDocArticlePage({
   release = null,
   meta = null,
   sourceFileOverride = null,
-  spriteSvg,
+  spriteSvg = "",
+  assets = null,
 }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
@@ -170,19 +171,22 @@ export function renderDocArticlePage({
     bodyHtml,
     spriteSvg,
     pageClass: "page-doc",
+    pageCssKey: "docs",
     release,
     meta,
+    assets,
   });
 }
 
 /**
  * 渲染文档总览索引页（`/docs/` & `/en/docs/`）。
  */
-export function renderDocsIndexPage({ lang, release = null, meta = null, spriteSvg }) {
+export function renderDocsIndexPage({ lang, release = null, meta = null, spriteSvg = "", assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
+  const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
   const sections = SIDEBAR_SECTIONS[lang];
-  const catalog = getDocCatalog(meta);
+  const catalog = getDocCatalog(m);
 
   const starterSteps = isEn
     ? [
@@ -206,7 +210,7 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
           num: "03",
           tint: "blush",
           title: "Run Presets & Customize Tasks",
-          desc: "Set UI Indent to 0.0, launch one of the 8 built-in presets, and check the User Manual anytime.",
+          desc: `Set UI Indent to 0.0, launch one of the ${m.presetCount} built-in presets, and check the User Manual anytime.`,
           href: `${prefix}/docs/manual/`,
           cta: "Read User Manual",
         },
@@ -232,7 +236,7 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
           num: "03",
           tint: "blush",
           title: "挑一套预设直接开跑",
-          desc: "将游戏内 UI 缩进设为 0.0，勾选 8 套内置预设之一，随时在用户手册查细节参数。",
+          desc: `将游戏内 UI 缩进设为 0.0，勾选 ${m.presetCount} 套内置预设之一，随时在用户手册查细节参数。`,
           href: `${prefix}/docs/manual/`,
           cta: "阅读用户手册",
         },
@@ -255,7 +259,7 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
         { icon: "layers", title: "How to run off-screen with Shizuku?", href: `${prefix}/docs/setup-backends/` },
         { icon: "message-circle", title: "Set up QQ / Telegram / Discord Bot remote control", href: `${prefix}/docs/qqbot-guide/` },
         { icon: "sliders", title: "Buttons misaligned on non-16:9 screens?", href: `${prefix}/docs/calibration-guide/` },
-        { icon: "terminal-square", title: "Connect Local MCP (62 tools) or BYOK AI", href: `${prefix}/docs/mcp-guide/` },
+        { icon: "terminal-square", title: `Connect Local MCP (${m.mcpToolCount} tools) or BYOK AI`, href: `${prefix}/docs/mcp-guide/` },
         { icon: "code", title: "Build from source or inspect 4-layer architecture", href: `${prefix}/docs/architecture/` },
       ]
     : [
@@ -263,7 +267,7 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
         { icon: "layers", title: "怎么免电脑开启 Shizuku 720P 息屏挂机？", href: `${prefix}/docs/setup-backends/` },
         { icon: "message-circle", title: "怎么配置 QQ / Telegram / Discord 双向远程控制？", href: `${prefix}/docs/qqbot-guide/` },
         { icon: "sliders", title: "非 16:9 屏幕或刘海屏按钮偏移怎么 1 帧校准？", href: `${prefix}/docs/calibration-guide/` },
-        { icon: "terminal-square", title: "如何接入本地 MCP（62 工具）或自有 BYOK AI？", href: `${prefix}/docs/mcp-guide/` },
+        { icon: "terminal-square", title: `如何接入本地 MCP（${m.mcpToolCount} 工具）或自有 BYOK AI？`, href: `${prefix}/docs/mcp-guide/` },
         { icon: "code", title: "查看四层架构设计或从源码自行编译 APK", href: `${prefix}/docs/architecture/` },
       ];
 
@@ -312,10 +316,9 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
           <div class="hero-cta-row">
             <a class="btn-primary" href="${prefix}/guide/">${icon("compass")}<span>${isEn ? "3-Min Setup Guide" : "先看 3 分钟上手引导"}</span></a>
             <a class="btn-secondary" href="${prefix}/docs/manual/">${icon("book")}<span>${isEn ? "Read User Manual" : "阅读用户手册"}</span></a>
-            <button type="button" class="btn-secondary" data-search-open>${icon("search")}<span>${isEn ? "Search Docs (/)" : "搜索文档（/）"}</span></button>
           </div>
         </div>
-        ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding documentation" : "手绘粗蜡笔风缇卡翻阅文档插画", "art-figure--page")}
+        ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page", { eager: true })}
       </div>
     </section>
 
@@ -348,28 +351,31 @@ export function renderDocsIndexPage({ lang, release = null, meta = null, spriteS
     bodyHtml,
     spriteSvg,
     pageClass: "page-docs-index",
+    pageCssKey: "docs",
     release,
-    meta,
+    meta: m,
+    assets,
   });
 }
 
 /**
  * 渲染 404 页面（`/404.html`）。
  */
-export function renderNotFoundPage({ release = null, meta = null, spriteSvg }) {
+export function renderNotFoundPage({ release = null, meta = null, spriteSvg = "", assets = null }) {
   const bodyHtml = `
     <section class="not-found wrap">
       <div class="not-found__grid">
         <div>
           <div class="not-found__code tnum">404</div>
-          <h1 class="page-title">没有找到这个页面 · Page Not Found</h1>
-          <p class="page-lead">链接可能已变更或输入有误，你可以返回首页、前往下载引导，或使用顶部搜索框查找对应文档。</p>
+          <h1 class="page-title">缇卡在这颗星球没找到该页面 · Page Not Found</h1>
+          <p class="page-lead">链接可能已更新或拼写有误，你可以按 / 全文搜一下，或直接回到首页与文档目录。</p>
           <div class="hero-cta-row">
             <a class="btn-primary" href="/">${icon("arrow-left")}<span>返回首页 / Home</span></a>
             <a class="btn-secondary" href="/docs/">${icon("book")}<span>浏览文档 / Docs</span></a>
+            <button type="button" class="btn-secondary" data-search-open>${icon("search")}<span>搜索全站（/）</span></button>
           </div>
         </div>
-        ${renderArtFigure("tika-mascot.webp", "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page")}
+        ${renderArtFigure("tika-mascot.webp", "手绘粗蜡笔风缇卡抱牛油果挥手插画", "art-figure--page", { eager: true })}
       </div>
     </section>
   `;
@@ -383,7 +389,9 @@ export function renderNotFoundPage({ release = null, meta = null, spriteSvg }) {
     bodyHtml,
     spriteSvg,
     pageClass: "page-404",
+    pageCssKey: "docs",
     release,
     meta,
+    assets,
   });
 }

@@ -1,9 +1,10 @@
 /**
  * PetitMeow 官网前端核心交互模块（二）：
- * - 5 张真机实拍竖屏手机三台扇面舞台（单 pointerId 拖拽、可见侧翼点击、中央点击全屏灯箱、离屏禁用焦点）；
- * - 明显丝滑的向下滚动逐层展开（[data-reveal]，threshold 0.12，rootMargin -48px，锚点跳转与 reduced-motion 即时显现）；
- * - 唯一 64px 顶栏滚动毛玻璃 + 返回顶部进度环（动态响应 prefers-reduced-motion）；
- * - 滑动激活胶囊 Tab（6 预设 & 3 后端向导）、持久化核对清单、FAQ、非空复制按钮、TOC 高亮。
+ * - 5 张真机实拍竖屏手机三台扇面舞台（单 pointerId 拖拽、侧翼点击、外部/中央点击全屏灯箱、零 FSL 几何缓存）；
+ * - 首页 L2 舞台透明底「缇卡」互动气泡（短句循环切换 + 轻弹跳反馈，自动遵循 reduced-motion）；
+ * - 零强制同步布局（FSL）吸顶顶栏毛玻璃 + ResizeObserver 缓存进度的返回顶部环；
+ * - 防留白滚动逐层展开（IO + 轻量 rAF passive scroll 兜底 + 全部展开即解绑 + beforeprint 全展开）；
+ * - 读写分离的滑动胶囊 Tab、纯 GPU scaleX 核对清单进度条、FAQ、外置 Sprite 复制按钮、TOC 高亮。
  * （实时 GitHub Star 与 Release 全字段水合已拆分至 release-sync.js）
  */
 
@@ -31,6 +32,7 @@
     const capEl = document.querySelector("[data-trip-caption]");
     const prevBtns = Array.from(document.querySelectorAll("[data-trip-prev]"));
     const nextBtns = Array.from(document.querySelectorAll("[data-trip-next]"));
+    const zoomBtns = Array.from(document.querySelectorAll("[data-phone-zoom]"));
     if (!stage || !world || !rig || cards.length === 0) return;
 
     const N = cards.length;
@@ -57,20 +59,17 @@
 
     function applySlots() {
       cards.forEach((card, idx) => {
-        let diff = (idx - activeIdx + N) % N;
-        if (diff > N / 2) diff -= N;
+        const dist = (idx - activeIdx + N) % N;
         const slot =
-          diff === 0
+          dist === 0
             ? "center"
-            : diff === -1
-              ? "left"
-              : diff === 1
-                ? "right"
-                : diff === -2
-                  ? "far-left"
-                  : "far-right";
+            : dist === 1
+              ? "peek"
+              : dist === N - 1
+                ? "out"
+                : "stack";
         card.dataset.slot = slot;
-        const visible = Math.abs(diff) <= 1;
+        const visible = dist === 0 || dist === 1;
         card.setAttribute("aria-hidden", String(!visible));
         // 离屏及非中央卡片内的交互控件禁止获焦
         const zoomBtn = card.querySelector("[data-phone-zoom]");
@@ -86,6 +85,13 @@
 
     prevBtns.forEach((b) => b.addEventListener("click", () => goTo(activeIdx - 1)));
     nextBtns.forEach((b) => b.addEventListener("click", () => goTo(activeIdx + 1)));
+    // .stage-zoom-pill 位于 [data-trip-world] 外部的 .stage-controls 内，单独绑定灯箱入口
+    zoomBtns.forEach((b) => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openLightbox(lbItems, activeIdx, b);
+      });
+    });
 
     dots.forEach((dot, i) => {
       dot.addEventListener("click", () => goTo(i));
@@ -135,29 +141,37 @@
       didDrag = false;
     });
 
-    // 只响应实际命中的可见卡片：点击侧翼切换，点击中央手机打开高清灯箱
+    // 只响应可见槽位卡片：直接按 dataset.slot 判断，杜绝 getComputedStyle() 触发同步样式计算
     world.addEventListener("click", (e) => {
       if (didDrag) {
         didDrag = false;
         return;
       }
-      const zoomBtn = e.target.closest("[data-phone-zoom]");
-      if (zoomBtn) {
-        openLightbox(lbItems, activeIdx, zoomBtn);
-        return;
-      }
+      if (e.target.closest("[data-phone-zoom]")) return;
       const hitCard = e.target.closest("[data-trip-card]");
-      if (!hitCard || getComputedStyle(hitCard).pointerEvents === "none") return;
+      if (!hitCard) return;
       const slot = hitCard.dataset.slot;
-      if (slot === "left") goTo(activeIdx - 1);
-      else if (slot === "right") goTo(activeIdx + 1);
-      else if (slot === "center") openLightbox(lbItems, activeIdx, hitCard.querySelector("[data-phone-zoom]") || hitCard);
+      if (slot === "peek") goTo(activeIdx + 1);
+      else if (slot === "center") {
+        openLightbox(lbItems, activeIdx, hitCard.querySelector("[data-phone-zoom]") || zoomBtns[0] || hitCard);
+      }
     });
 
-    // 事件驱动极轻 3D 微倾（上限 ±1.5° Y / ±1.0° X），动态响应 reduced-motion 变化立即归位
+    // 事件驱动轻盈 2D 微视差（上限 ±4px X / ±3px Y），杜绝 3D 透视导致截图文字发虚，pointerenter/resize 缓存舞台坐标零 FSL
     let tiltRaf = 0;
-    let nextRx = 0;
-    let nextRy = 0;
+    let nextTx = 0;
+    let nextTy = 0;
+    let stageRect = null;
+    const cacheStageRect = () => {
+      const rect = stage.getBoundingClientRect();
+      stageRect = {
+        absLeft: rect.left + window.scrollX,
+        absTop: rect.top + window.scrollY,
+        width: rect.width,
+        height: rect.height,
+      };
+    };
+
     const applyTilt = () => {
       tiltRaf = 0;
       if (reducedMotion.matches) {
@@ -165,34 +179,49 @@
         return;
       }
       rig.style.transform =
-        nextRx === 0 && nextRy === 0
+        nextTx === 0 && nextTy === 0
           ? ""
-          : `rotateX(${nextRx.toFixed(2)}deg) rotateY(${nextRy.toFixed(2)}deg)`;
+          : `translate3d(${nextTx.toFixed(1)}px, ${nextTy.toFixed(1)}px, 0)`;
     };
+
+    stage.addEventListener(
+      "pointerenter",
+      () => {
+        if (finePointer.matches && !reducedMotion.matches) cacheStageRect();
+      },
+      { passive: true },
+    );
+    window.addEventListener(
+      "resize",
+      () => {
+        if (finePointer.matches && !reducedMotion.matches) cacheStageRect();
+      },
+      { passive: true },
+    );
 
     stage.addEventListener(
       "pointermove",
       (e) => {
         if (!finePointer.matches || reducedMotion.matches) return;
-        const rect = stage.getBoundingClientRect();
-        if (rect.width <= 0 || rect.height <= 0) return;
-        const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-        const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-        nextRy = Math.max(-1.5, Math.min(1.5, nx * 1.5));
-        nextRx = Math.max(-1.0, Math.min(1.0, -ny * 1.0));
+        if (!stageRect) cacheStageRect();
+        if (stageRect.width <= 0 || stageRect.height <= 0) return;
+        const nx = ((e.pageX - stageRect.absLeft) / stageRect.width - 0.5) * 2;
+        const ny = ((e.pageY - stageRect.absTop) / stageRect.height - 0.5) * 2;
+        nextTx = Math.max(-4, Math.min(4, nx * 4));
+        nextTy = Math.max(-3, Math.min(3, ny * 3));
         if (!tiltRaf) tiltRaf = requestAnimationFrame(applyTilt);
       },
       { passive: true },
     );
     stage.addEventListener("pointerleave", () => {
-      nextRx = 0;
-      nextRy = 0;
+      nextTx = 0;
+      nextTy = 0;
       if (!tiltRaf) tiltRaf = requestAnimationFrame(applyTilt);
     });
     reducedMotion.addEventListener("change", () => {
       if (reducedMotion.matches) {
-        nextRx = 0;
-        nextRy = 0;
+        nextTx = 0;
+        nextTy = 0;
         rig.style.transform = "";
       }
     });
@@ -201,7 +230,50 @@
   }
 
   /* ------------------------------------------------------------------------
-     2. 唯一吸顶顶栏滚动毛玻璃 & 返回顶部进度环
+     2. 首页 L2 舞台透明底「缇卡」互动气泡（循环短句 + 轻弹跳反馈）
+     ------------------------------------------------------------------------ */
+  function initTikaWidget() {
+    const widget = document.querySelector("[data-tika-widget]");
+    if (!widget) return;
+    const btn = widget.querySelector("[data-tika-btn]");
+    const bubble = widget.querySelector("[data-tika-bubble]");
+    if (!btn || !bubble) return;
+
+    let phrases = [];
+    try {
+      const parsed = JSON.parse(widget.dataset.tikaPhrases || "[]");
+      if (Array.isArray(parsed)) {
+        phrases = parsed.filter((s) => typeof s === "string" && s.trim().length > 0);
+      }
+    } catch {
+      phrases = [];
+    }
+    if (phrases.length === 0) return;
+
+    const currentText = (bubble.textContent || "").trim();
+    let idx = phrases.indexOf(currentText);
+    if (idx < 0) idx = 0;
+    let animTimer = 0;
+
+    function cyclePhrase() {
+      idx = (idx + 1) % phrases.length;
+      bubble.textContent = phrases[idx];
+      if (reducedMotion.matches) return;
+      clearTimeout(animTimer);
+      btn.classList.add("is-hop");
+      bubble.classList.add("is-pop");
+      animTimer = window.setTimeout(() => {
+        btn.classList.remove("is-hop");
+        bubble.classList.remove("is-pop");
+      }, 260);
+    }
+
+    btn.addEventListener("click", cyclePhrase);
+    bubble.addEventListener("click", cyclePhrase);
+  }
+
+  /* ------------------------------------------------------------------------
+     3. 唯一吸顶顶栏滚动毛玻璃 & 返回顶部进度环（零 FSL：缓存 maxScroll）
      ------------------------------------------------------------------------ */
   function initScrollChrome() {
     const header = document.querySelector("[data-site-header]");
@@ -209,28 +281,47 @@
     const ring = bttBtn?.querySelector(".btt-btn__progress");
     const CIRC = 125.66;
     let queued = false;
+    let cachedMaxScroll = 1;
+
+    function refreshMaxScroll() {
+      cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    }
+
+    function scheduleUpdate() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(update);
+    }
 
     function update() {
       queued = false;
-      const y = window.scrollY || document.documentElement.scrollTop;
+      // rAF 内只读 window.scrollY 并统一写入，绝不在修改 classList 后读 scrollHeight
+      const y = window.scrollY;
       header?.classList.toggle("is-scrolled", y > 16);
       if (bttBtn) {
-        const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-        const ratio = Math.min(1, Math.max(0, y / maxScroll));
+        const ratio = Math.min(1, Math.max(0, y / cachedMaxScroll));
         bttBtn.classList.toggle("is-visible", y > 280);
         if (ring) ring.style.strokeDashoffset = (CIRC * (1 - ratio)).toFixed(2);
       }
     }
 
+    refreshMaxScroll();
+    if ("ResizeObserver" in window) {
+      const ro = new ResizeObserver(() => {
+        refreshMaxScroll();
+        scheduleUpdate();
+      });
+      ro.observe(document.documentElement);
+    }
     window.addEventListener(
-      "scroll",
+      "resize",
       () => {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(update);
+        refreshMaxScroll();
+        scheduleUpdate();
       },
       { passive: true },
     );
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
     bttBtn?.addEventListener("click", () => {
       window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
     });
@@ -238,15 +329,61 @@
   }
 
   /* ------------------------------------------------------------------------
-     3. 明显丝滑的向下滚动内容展开（[data-reveal] + --stagger-i）
+     4. 防留白滚动内容展开（IO + 轻量 rAF scroll 兜底 + beforeprint 全展开）
      ------------------------------------------------------------------------ */
   function initScrollReveal() {
     const nodes = Array.from(document.querySelectorAll("[data-reveal]"));
     if (nodes.length === 0) return;
 
+    const pending = new Set();
+    let io = null;
+    let scrollRaf = 0;
+    let scrollBound = false;
+
+    const detachScrollFallback = () => {
+      if (scrollBound) {
+        window.removeEventListener("scroll", onScrollFallback);
+        scrollBound = false;
+      }
+      if (scrollRaf) {
+        cancelAnimationFrame(scrollRaf);
+        scrollRaf = 0;
+      }
+    };
+
+    const markRevealed = (node) => {
+      node.classList.add("is-revealed");
+      if (pending.delete(node)) {
+        io?.unobserve(node);
+        if (pending.size === 0) detachScrollFallback();
+      }
+    };
+
     const revealAll = () => {
       nodes.forEach((n) => n.classList.add("is-revealed"));
+      pending.clear();
+      io?.disconnect();
+      detachScrollFallback();
     };
+
+    const checkPendingOnScroll = () => {
+      scrollRaf = 0;
+      if (pending.size === 0) {
+        detachScrollFallback();
+        return;
+      }
+      const cutoff = window.innerHeight * 1.05;
+      const ready = [];
+      pending.forEach((node) => {
+        if (node.getBoundingClientRect().top <= cutoff) ready.push(node);
+      });
+      ready.forEach(markRevealed);
+    };
+
+    function onScrollFallback() {
+      if (scrollRaf || pending.size === 0) return;
+      scrollRaf = requestAnimationFrame(checkPendingOnScroll);
+    }
 
     const revealUpToTarget = (hash) => {
       if (!hash) return;
@@ -263,12 +400,15 @@
         return;
       }
       const targetTop = target.getBoundingClientRect().top + window.scrollY + 120;
+      const toReveal = [];
       nodes.forEach((n) => {
+        if (n.classList.contains("is-revealed")) return;
         const top = n.getBoundingClientRect().top + window.scrollY;
         if (top <= targetTop || target.contains(n) || n.contains(target)) {
-          n.classList.add("is-revealed");
+          toReveal.push(n);
         }
       });
+      toReveal.forEach(markRevealed);
     };
 
     if (reducedMotion.matches || !("IntersectionObserver" in window)) {
@@ -282,41 +422,53 @@
       revealUpToTarget(window.location.hash);
     }
 
-    const io = new IntersectionObserver(
+    io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          entry.target.classList.add("is-revealed");
-          io.unobserve(entry.target);
+          markRevealed(entry.target);
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -48px 0px" },
+      { threshold: 0.05, rootMargin: "0px 0px 40px 0px" },
     );
 
+    // 读写分离：先批量读取首屏位置，再统一写入 class 或加入观察
+    const initialCutoff = window.innerHeight * 0.98;
+    const initialVisible = [];
+    const toObserve = [];
     nodes.forEach((node) => {
       if (node.classList.contains("is-revealed")) return;
-      const rect = node.getBoundingClientRect();
-      // 仅立即可见节点直接呈现；视口下方节点留待用户下滚时清晰展开
-      if (rect.top < window.innerHeight * 0.9) {
-        node.classList.add("is-revealed");
+      if (node.getBoundingClientRect().top < initialCutoff) {
+        initialVisible.push(node);
       } else {
-        io.observe(node);
+        toObserve.push(node);
       }
     });
+    initialVisible.forEach((node) => node.classList.add("is-revealed"));
+    toObserve.forEach((node) => {
+      pending.add(node);
+      io.observe(node);
+    });
 
-    // 页内锚点点击与 hash 变化时立即展开目标及上方区块，杜绝跳转留白
+    // 轻量 passive scroll 安全兜底：防止长截屏或高速滚屏跳过 IO，全部展开后立即解绑
+    if (pending.size > 0) {
+      window.addEventListener("scroll", onScrollFallback, { passive: true });
+      scrollBound = true;
+    }
+
     document.addEventListener("click", (e) => {
       const a = e.target.closest('a[href^="#"]');
       if (a) revealUpToTarget(a.getAttribute("href"));
     });
     window.addEventListener("hashchange", () => revealUpToTarget(window.location.hash));
+    window.addEventListener("beforeprint", revealAll);
     reducedMotion.addEventListener("change", () => {
       if (reducedMotion.matches) revealAll();
     });
   }
 
   /* ------------------------------------------------------------------------
-     4. 硬件加速滑动激活胶囊 Tab（6 预设 & 3 后端向导）
+     5. 硬件加速滑动激活胶囊 Tab（读写分离 + translate3d 位移）
      ------------------------------------------------------------------------ */
   function initPillTabGroup(rootSel, tabAttr, panelAttr) {
     const rootEl = document.querySelector(rootSel);
@@ -329,15 +481,36 @@
 
     const tabKey = tabAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     const panelKey = panelAttr.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+    let moveRaf = 0;
+    let lastW = -1;
+    let lastH = -1;
 
     function moveIndicator() {
+      moveRaf = 0;
       if (!tabsWrap || !indicator) return;
       const active = tabs.find((t) => t.classList.contains("is-active"));
       if (!active) return;
-      indicator.style.width = `${active.offsetWidth}px`;
-      indicator.style.height = `${active.offsetHeight}px`;
-      indicator.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+      // 先批量读取全部布局几何，再一次性写入样式，杜绝读写交错
+      const width = active.offsetWidth;
+      const height = active.offsetHeight;
+      const left = active.offsetLeft;
+      const top = active.offsetTop;
+
+      if (width !== lastW) {
+        indicator.style.width = `${width}px`;
+        lastW = width;
+      }
+      if (height !== lastH) {
+        indicator.style.height = `${height}px`;
+        lastH = height;
+      }
+      indicator.style.transform = `translate3d(${left}px, ${top}px, 0)`;
       indicator.classList.add("is-ready");
+    }
+
+    function scheduleIndicator() {
+      if (moveRaf) return;
+      moveRaf = requestAnimationFrame(moveIndicator);
     }
 
     tabs.forEach((tab) => {
@@ -351,16 +524,17 @@
         panels.forEach((p) => {
           p.hidden = p.dataset[panelKey] !== target;
         });
-        moveIndicator();
+        scheduleIndicator();
       });
     });
 
-    requestAnimationFrame(moveIndicator);
-    window.addEventListener("resize", moveIndicator, { passive: true });
+    scheduleIndicator();
+    window.addEventListener("resize", scheduleIndicator, { passive: true });
+    document.fonts?.ready?.then(scheduleIndicator).catch(() => {});
   }
 
   /* ------------------------------------------------------------------------
-     5. 首次启动核对清单（localStorage 持久化）& FAQ 折叠手风琴
+     6. 首次启动核对清单（纯 GPU scaleX 进度条）& FAQ 折叠手风琴
      ------------------------------------------------------------------------ */
   function initChecklist() {
     const list = document.querySelector("[data-checklist]");
@@ -382,10 +556,10 @@
     function sync() {
       const checked = inputs.filter((i) => i.checked).length;
       const total = inputs.length;
-      const pct = total > 0 ? Math.round((checked / total) * 100) : 0;
+      const ratio = total > 0 ? checked / total : 0;
       if (countEl) countEl.textContent = `${checked} / ${total}`;
       if (barEl) barEl.setAttribute("aria-valuenow", String(checked));
-      if (fillEl) fillEl.style.width = `${pct}%`;
+      if (fillEl) fillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
     }
 
     function persist() {
@@ -395,7 +569,9 @@
       });
       try {
         localStorage.setItem(KEY, JSON.stringify(next));
-      } catch {}
+      } catch {
+        // 存储不可用时仅更新当前页面视图
+      }
       sync();
     }
 
@@ -426,7 +602,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     6. 清晰非空剪贴板复制（Copy <-> Check 同步切换）& 文档 TOC 高亮
+     7. 清晰非空剪贴板复制（适配外置 Sprite Copy <-> Check 切换）& 文档 TOC 高亮
      ------------------------------------------------------------------------ */
   async function writeClipboard(text) {
     if (navigator.clipboard && window.isSecureContext) {
@@ -444,6 +620,7 @@
   }
 
   function flashCopied(btn) {
+    const spriteUrl = window.__PM_ASSETS__?.sprite || "";
     const labelEl = btn.querySelector(".copy-label");
     const useEl = btn.querySelector("use");
     if (!btn.dataset.origLabel && labelEl) btn.dataset.origLabel = labelEl.textContent;
@@ -451,7 +628,7 @@
 
     btn.classList.add("is-copied");
     if (labelEl) labelEl.textContent = isEn ? "Copied" : "已复制";
-    if (useEl) useEl.setAttribute("href", "#icon-check");
+    if (useEl) useEl.setAttribute("href", `${spriteUrl}#icon-check`);
     showToast(btn.dataset.copyToast || (isEn ? "Copied to clipboard" : "已复制到剪贴板"));
 
     clearTimeout(btn._copyTimer);
@@ -471,16 +648,9 @@
         try {
           await writeClipboard(val);
           flashCopied(textBtn);
-          const popPanel = textBtn.closest(".dock-popover");
-          if (popPanel) {
-            const popKey = popPanel.dataset.popPanel;
-            const popTrigger = popKey ? document.querySelector(`[data-pop-trigger="${popKey}"]`) : null;
-            window.setTimeout(() => {
-              popPanel.hidden = true;
-              if (popTrigger) popTrigger.setAttribute("aria-expanded", "false");
-            }, 280);
-          }
-        } catch {}
+        } catch {
+          // 剪贴板权限被拒时不阻断页面交互
+        }
         return;
       }
       const codeBtn = e.target.closest("[data-copy-code]");
@@ -490,7 +660,9 @@
         try {
           await writeClipboard(codeEl.textContent || "");
           flashCopied(codeBtn);
-        } catch {}
+        } catch {
+          // 剪贴板权限被拒时不阻断页面交互
+        }
         return;
       }
       const anchorBtn = e.target.closest("[data-copy-anchor]");
@@ -501,7 +673,9 @@
           await writeClipboard(`${window.location.origin}${window.location.pathname}${hash}`);
           history.replaceState(null, "", hash);
           flashCopied(anchorBtn);
-        } catch {}
+        } catch {
+          // 剪贴板权限被拒时不阻断页面交互
+        }
       }
     });
   }
@@ -534,6 +708,7 @@
   }
 
   initRealPhoneStage();
+  initTikaWidget();
   initScrollChrome();
   initScrollReveal();
   initPillTabGroup("[data-preset-explorer]", "preset-tab", "preset-panel");

@@ -31,7 +31,7 @@ export const ART_ASSETS = [
  * 构建期未传入 upstreamMeta 时的结构兜底（仅用于孤立单测，正式构建一律由 upstream-meta.mjs 实时派生）。
  */
 export const DEFAULT_UPSTREAM_META = {
-  version: "0.3.11",
+  version: "0.4.2",
   taskCount: 48,
   groupCount: 8,
   presetCount: 8,
@@ -125,19 +125,64 @@ export function formatModelSummary(meta, lang = "zh") {
 }
 
 /**
+ * 网页端可自由切换的 5 档免费开源（SIL OFL 1.1）与原生字体预设（默认：kuaile 元气甜圆）。
+ * 未选中的字体 0 字节请求，仅在访客点击切换时按需注入带内容哈希的独立字体样式表。
+ */
+export const FONT_PRESETS = [
+  {
+    id: "kuaile",
+    zhShort: "甜圆",
+    enShort: "Sweet",
+    zhName: "元气甜圆（默认）",
+    enName: "Playful Sweet (Default)",
+    zhDesc: "站酷快乐体 + Fredoka · 软萌可爱招牌字",
+    enDesc: "ZCOOL KuaiLe + Fredoka · Playful rounded headings",
+  },
+  {
+    id: "marker",
+    zhShort: "漫圆",
+    enShort: "Comic",
+    zhName: "星布漫圆",
+    enName: "Starlight Comic",
+    zhDesc: "霞鹜漫黑 + Nunito · 绘本圆润清晰",
+    enDesc: "LXGW Marker Gothic + Nunito · Crisp cozy comic",
+  },
+  {
+    id: "wenkai",
+    zhShort: "文楷",
+    enShort: "Book",
+    zhName: "温润手账",
+    enName: "Warm Journal",
+    zhDesc: "霞鹜文楷 + Nunito · 温柔绘本楷韵",
+    enDesc: "LXGW WenKai + Nunito · Soft storybook serif feel",
+  },
+  {
+    id: "modern",
+    zhShort: "现代",
+    enShort: "Modern",
+    zhName: "极净大厂",
+    enName: "Modern Clean",
+    zhDesc: "精简 Geist · 现代几何高可读",
+    enDesc: "Geist Latin · Clean geometric precision",
+  },
+  {
+    id: "system",
+    zhShort: "原生",
+    enShort: "Native",
+    zhName: "极速原生（0 KB）",
+    enName: "Zero-KB Native",
+    zhDesc: "纯系统字体栈 · 零字体网络请求",
+    enDesc: "Pure OS system fonts · Zero font download",
+  },
+];
+
+/**
  * 5 张真机实拍脱敏 Android 客户端竖屏截图（统一 540×1102 WebP，零状态栏隐私）。
+ * 将画面最饱满、顶部纯黑占比仅 0.3% 的 app-home.webp 排为首屏默认图，消除旧版黑框观感。
  */
 export function getAppScreens(meta) {
   const m = resolveMeta(meta);
   return [
-    {
-      key: "tasks",
-      file: "app-tasks.webp",
-      zhTitle: "任务编排与实时指标",
-      enTitle: "Task Queue & Live Metrics",
-      zhCaption: `日常领奖一条龙、离线运行与 ${m.taskCount} 项任务快捷编排`,
-      enCaption: `Daily claims pipeline, offline execution & ${m.taskCount}-task queue`,
-    },
     {
       key: "home",
       file: "app-home.webp",
@@ -161,6 +206,14 @@ export function getAppScreens(meta) {
       enTitle: "Emergency Stop · MCP · AI & Backends",
       zhCaption: `双音量硬件急停、Mirror酱高速更新、本地 MCP（${m.mcpToolCount} 工具）与独立 BYOK AI`,
       enCaption: `Hardware emergency stop, Mirror酱 fast updates, opt-in local MCP (${m.mcpToolCount} tools) & BYOK AI`,
+    },
+    {
+      key: "tasks",
+      file: "app-tasks.webp",
+      zhTitle: "任务编排与实时指标",
+      enTitle: "Task Queue & Live Metrics",
+      zhCaption: `日常领奖一条龙、离线运行与 ${m.taskCount} 项任务快捷编排`,
+      enCaption: `Daily claims pipeline, offline execution & ${m.taskCount}-task queue`,
     },
     {
       key: "diagnostics",
@@ -408,89 +461,52 @@ export function getFeatureGroups(meta, lang = "zh") {
       zhDesc: "11 级并发探索伴随（手动抛竿自动收线/零饥饿补食/自动对话），并支持 QQ/Telegram/Discord/KOOK/微信 ClawBot 双向远控。",
       enDesc: "11-tier concurrent manual-play assist plus opt-in two-way remote control over QQ Bot v2, Telegram, Discord, KOOK & WeChat ClawBot.",
     },
+    {
+      id: "game_control",
+      icon: "mobile",
+      tint: "sky",
+      zhTitle: "多服自动启停与进服",
+      enTitle: "Multi-Server Launch & Lifecycle",
+      zhDesc: "全局切换官服、B 服、国际服与自定义包名，自动拉起游戏、处理热更新重拉并确认主世界 HUD 就绪。",
+      enDesc: "Switch Official, Bilibili, Global or custom package names with automatic relaunch, update handling & HUD ready verification.",
+    },
+    {
+      id: "developer",
+      icon: "terminal-square",
+      tint: "butter",
+      zhTitle: "诊断快照与扩展日常",
+      enTitle: "Diagnostics & Extended Daily",
+      zhDesc: "纯离线抓取当前帧诊断快照与 OCR 报告，并包含 7 项独立实验性扩展日常子任务供按需开启。",
+      enDesc: "Pure offline UI inspection snapshots & OCR reports, plus 7 opt-in experimental extended daily subtasks.",
+    },
   ];
 
-  return specs.map((s) => ({
-    ...s,
-    count: countByGroup[s.id] || 0,
-    title: isEn ? s.enTitle : s.zhTitle,
-    desc: isEn ? s.enDesc : s.zhDesc,
-  }));
-}
+  const knownIds = new Set(specs.map((s) => s.id));
+  const tints = ["sky", "butter", "blush"];
+  const known = specs
+    .filter((s) => (countByGroup[s.id] || 0) > 0 || !Array.isArray(m.groups) || m.groups.length === 0)
+    .map((s) => ({
+      ...s,
+      count: countByGroup[s.id] || 0,
+      title: isEn ? s.enTitle : s.zhTitle,
+      desc: isEn ? s.enDesc : s.zhDesc,
+    }));
 
-/**
- * PetitMeow v0.3.11 Android 客户端内置 4 套主题风格（+ 纯黑 OLED 屏保）。
- */
-export const APP_THEMES = [
-  {
-    id: "default",
-    enumName: "DEFAULT",
-    zhName: "经典暖石蓝",
-    enName: "Warm Stone Blue",
-    zhNote: "暖石纸感 · 钴蓝强调 · 清爽易读",
-    enNote: "Warm stone · Cobalt blue · Crisp readability",
-    bg: "#FAF9F6",
-    surface: "#FFFFFF",
-    border: "#E7E4DC",
-    accent: "#2563EB",
-    accentSoft: "#EFF6FF",
-    text: "#18181B",
-    muted: "#6B6A66",
-    radius: "12px",
-    barStyle: "flat",
-  },
-  {
-    id: "arc",
-    enumName: "ARC",
-    zhName: "Arc 精密视界",
-    enName: "Arc Precision",
-    zhNote: "亮/暗/纯黑 OLED 完整适配 · 精密层次",
-    enNote: "Light / Dark / Pure-Black OLED · Precision hierarchy",
-    bg: "#0B0C0F",
-    surface: "#14161C",
-    border: "#262934",
-    accent: "#60A5FA",
-    accentSoft: "#1F2237",
-    text: "#F4F5F8",
-    muted: "#9599A8",
-    radius: "12px",
-    barStyle: "hairline",
-  },
-  {
-    id: "warm_paper",
-    enumName: "WARM_PAPER",
-    zhName: "星屿暖纸",
-    enName: "Starlight Warm Paper",
-    zhNote: "奶油绘本纸感 · 护眼低眩光",
-    enNote: "Creamy storybook paper · Eye-friendly low glare",
-    bg: "#FDFBF7",
-    surface: "#F5F2EA",
-    border: "#E5DFD3",
-    accent: "#2F7CF6",
-    accentSoft: "#EAF3FF",
-    text: "#18181B",
-    muted: "#646873",
-    radius: "16px",
-    barStyle: "pill",
-  },
-  {
-    id: "custom",
-    enumName: "CUSTOM",
-    zhName: "自定义主题编辑器",
-    enName: "Custom Theme Editor",
-    zhNote: "自由调色与圆角配置 · 随全量备份迁移",
-    enNote: "Custom palette & radius · Migrates with full ZIP backup",
-    bg: "#FFFFFF",
-    surface: "#F7F8FA",
-    border: "#DDE1E8",
-    accent: "#0F766E",
-    accentSoft: "#D6ECE8",
-    text: "#10211F",
-    muted: "#4F6B67",
-    radius: "16px",
-    barStyle: "capsule",
-  },
-];
+  const extras = (Array.isArray(m.groups) ? m.groups : [])
+    .filter((g) => g?.name && !knownIds.has(g.name) && (Number(g.count) || 0) > 0)
+    .map((g, idx) => ({
+      id: g.name,
+      icon: "layers",
+      tint: tints[idx % tints.length],
+      count: Number(g.count) || 0,
+      title: g.label || g.name,
+      desc: isEn
+        ? `Upstream synced task group "${g.label || g.name}" (${Number(g.count) || 0} tasks).`
+        : `实时同步自上游主仓的「${g.label || g.name}」分组（共 ${Number(g.count) || 0} 项任务）。`,
+    }));
+
+  return [...known, ...extras];
+}
 
 /**
  * 按 interface.json preset.name 索引的双语补充文案（护栏与英文译文）。

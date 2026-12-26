@@ -1,13 +1,14 @@
 /**
- * 全站公共 HTML 壳模板（v3 星布谷地可爱治愈大厂版）：
- * - 默认晴空暖纸浅色 (#FDFBF7) + 可选治愈星夜深色 (#11141E)，首次访问不被系统深色劫持；
- * - 唯一一套干净 64px 吸顶顶栏（彻底取消重复 .float-nav）；
- * - 顶栏与页脚内置实时 GitHub Star（data-gh-stars-prefix）；
- * - 配备安全三角形双栏文档菜单、全屏高清截图灯箱、搜索弹窗、移动抽屉与返回顶部环。
+ * 全站公共 HTML 壳模板（C1 缇卡同源治愈森系 × L2 排版 × 5 档零浪费多字体）：
+ * - 默认午后暖燕麦浅色 (#FDFBF5) + 可选暖松星夜深色 (#151814)，首帧防闪烁初始化；
+ * - 默认字体 ③ 元气甜圆（站酷快乐体 + Fredoka），顶栏与移动抽屉支持 5 档多字体按需切换（未选字体 0 B）；
+ * - 唯一 64px 吸顶顶栏（含 1.7 KiB 迷你 WebP 品牌图标、实时 Star、Aa 字体切换、安全三角形双栏文档菜单）；
+ * - 外置强缓存描边 SVG Sprite、零偷跑隐藏灯箱、搜索弹窗与返回顶部进度环。
  */
 
 import {
   DOC_GROUPS,
+  FONT_PRESETS,
   ISSUES_URL,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
@@ -22,9 +23,10 @@ import {
 import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 
-export function renderArtFigure(filename, alt, modifierClass = "") {
+export function renderArtFigure(filename, alt, modifierClass = "", { eager = false } = {}) {
   const cls = modifierClass ? `art-figure ${modifierClass}` : "art-figure";
-  return `<figure class="${cls}"><img src="/assets/art/${escapeHtml(filename)}" alt="${escapeHtml(alt)}" width="768" height="768" decoding="async" loading="lazy"></figure>`;
+  const loadAttrs = eager ? 'fetchpriority="high"' : 'loading="lazy"';
+  return `<figure class="${cls}"><img src="/assets/art/${escapeHtml(filename)}" alt="${escapeHtml(alt)}" width="480" height="480" decoding="async" ${loadAttrs}></figure>`;
 }
 
 export function getAltLangPath(currentPath, lang) {
@@ -38,7 +40,7 @@ export function getAltLangPath(currentPath, lang) {
   return stripped || "/";
 }
 
-function renderDocsMegaMenu(lang, release, meta) {
+function renderDocsMegaMenu(lang, release, meta, activeNav = "") {
   const t = getUiText(lang, release, meta);
   const catalog = getDocCatalog(meta);
   const groups = DOC_GROUPS[lang];
@@ -87,7 +89,7 @@ function renderDocsMegaMenu(lang, release, meta) {
   const allDocsLabel = lang === "en" ? "Browse all documentation" : "浏览全部文档目录";
 
   return `<div class="nav-mega" data-mega-root>
-    <a class="nav-link nav-mega__trigger" href="${prefix}/docs/" data-mega-trigger aria-haspopup="true" aria-expanded="false">
+    <a class="nav-link nav-mega__trigger${activeNav === "docs" ? " is-current" : ""}" href="${prefix}/docs/" data-mega-trigger aria-haspopup="true" aria-expanded="false">
       <span>${escapeHtml(t.navDocs)}</span>${icon("chevron-down", "nav-mega__chev")}
     </a>
     <div class="mega-panel" data-mega-panel hidden>
@@ -102,6 +104,34 @@ function renderDocsMegaMenu(lang, release, meta) {
   </div>`;
 }
 
+function renderFontPicker(lang) {
+  const isEn = lang === "en";
+  const items = FONT_PRESETS.map((f, idx) => {
+    const name = isEn ? f.enName : f.zhName;
+    const desc = isEn ? f.enDesc : f.zhDesc;
+    const shortLabel = isEn ? f.enShort : f.zhShort;
+    return `<button type="button" class="font-opt${idx === 0 ? " is-active" : ""}" role="menuitemradio" aria-checked="${idx === 0 ? "true" : "false"}" data-font-choice="${f.id}" data-font-short="${escapeHtml(shortLabel)}">
+      <span class="font-opt__body">
+        <span class="font-opt__title">${escapeHtml(name)}</span>
+        <span class="font-opt__desc">${escapeHtml(desc)}</span>
+      </span>
+      <span class="font-opt__check">${icon("check")}</span>
+    </button>`;
+  }).join("");
+
+  return `<div class="font-picker" data-font-picker>
+    <button type="button" class="font-trigger" data-font-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="font-menu" title="${isEn ? "Switch website font" : "切换网页字体风格"}">
+      <span class="font-trigger__aa" aria-hidden="true">Aa</span>
+      <span class="font-trigger__label" data-font-current>${isEn ? "Sweet" : "甜圆"}</span>
+      ${icon("chevron-down", "font-trigger__chev")}
+    </button>
+    <div class="font-menu" id="font-menu" data-font-menu role="menu" hidden>
+      <div class="font-menu__head">${isEn ? "Choose Website Font (Zero Extra Bloat)" : "切换网站字体（未选字体 0 字节加载）"}</div>
+      ${items}
+    </div>
+  </div>`;
+}
+
 export function renderPage({
   lang = "zh",
   title,
@@ -111,8 +141,10 @@ export function renderPage({
   bodyHtml = "",
   spriteSvg = "",
   pageClass = "",
+  pageCssKey = "home",
   release = null,
   meta = null,
+  assets = null,
   extraHead = "",
 }) {
   const t = getUiText(lang, release, meta);
@@ -135,8 +167,19 @@ export function renderPage({
       ? String(release.stars)
       : "—";
 
-  // 防闪烁主题初始化：始终默认晴空暖纸浅色，仅用户显式保存 dark 时切为星夜深色
-  const themeInitScript = `<script>(function(){try{var s=localStorage.getItem('pm_theme');document.documentElement.dataset.theme=s==='dark'?'dark':'light';}catch(e){document.documentElement.dataset.theme='light';}})();</script>`;
+  const baseCssHref = assets?.baseCss || "/styles.css";
+  const pageCssHref = assets?.pageCss?.[pageCssKey] || "";
+  const appJsHref = assets?.appJs || "/app.js";
+  const fontMap = assets?.fonts || {};
+  const iconSpriteUrl = assets?.iconSprite || "";
+
+  // 防闪烁主题 + 按需多字体初始化脚本：首屏仅注入当前选中的 1 套字体样式表（默认 kuaile 元气甜圆）
+  const safeFontMapJson = JSON.stringify(fontMap).replace(/</g, "\\u003c");
+  const safeSpriteJson = JSON.stringify(iconSpriteUrl).replace(/</g, "\\u003c");
+  const initScript = `<script>(function(){var d=document.documentElement,fm=${safeFontMapJson};window.__PM_ASSETS__={sprite:${safeSpriteJson},fonts:fm};try{var th=localStorage.getItem('pm_theme');d.dataset.theme=th==='dark'?'dark':'light';}catch(e){d.dataset.theme='light';}var f='kuaile';try{var sf=localStorage.getItem('pm_font');if(sf&&(sf==='system'||fm[sf]))f=sf;}catch(e){}d.dataset.font=f;if(f!=='system'&&fm[f]){var l=document.createElement('link');l.rel='stylesheet';l.href=fm[f];l.dataset.pmFont=f;document.head.appendChild(l);}})();</script>`;
+  const noscriptFontLink = fontMap.kuaile
+    ? `<noscript><link rel="stylesheet" href="${escapeHtml(fontMap.kuaile)}"></noscript>`
+    : "";
 
   const mobileDocsLinks = catalog
     .map((d) => {
@@ -144,6 +187,11 @@ export function renderPage({
       return `<a class="drawer-sublink" href="${prefix}/docs/${d.slug}/">${escapeHtml(label)}</a>`;
     })
     .join("");
+
+  const mobileFontChips = FONT_PRESETS.map((f, idx) => {
+    const shortLabel = isEn ? f.enShort : f.zhShort;
+    return `<button type="button" class="drawer-font-chip${idx === 0 ? " is-active" : ""}" data-font-choice="${f.id}" data-font-short="${escapeHtml(shortLabel)}">${escapeHtml(shortLabel)}</button>`;
+  }).join("");
 
   const footerDocLinks = catalog
     .slice(0, 6)
@@ -154,19 +202,19 @@ export function renderPage({
     .join("");
 
   return `<!DOCTYPE html>
-<html lang="${t.langCode}" data-theme="light" data-lang="${lang}">
+<html lang="${t.langCode}" data-theme="light" data-font="kuaile" data-lang="${lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)}</title>
   <meta name="description" content="${escapeHtml(description)}">
-  <meta name="theme-color" content="#FDFBF7">
+  <meta name="theme-color" content="#FDFBF5">
   <link rel="canonical" href="${escapeHtml(canonicalUrl)}">
   <link rel="alternate" hreflang="zh-CN" href="${escapeHtml(zhUrl)}">
   <link rel="alternate" hreflang="en" href="${escapeHtml(enUrl)}">
   <link rel="alternate" hreflang="x-default" href="${escapeHtml(zhUrl)}">
-  <link rel="icon" type="image/png" href="/assets/icon.png">
-  <link rel="apple-touch-icon" href="/assets/icon.png">
+  <link rel="icon" type="image/png" href="/assets/favicon-32.png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PetitMeow">
   <meta property="og:title" content="${escapeHtml(title)}">
@@ -174,8 +222,10 @@ export function renderPage({
   <meta property="og:url" content="${escapeHtml(canonicalUrl)}">
   <meta property="og:image" content="${SITE_ORIGIN}/assets/art/tika-hero.webp">
   <meta name="twitter:card" content="summary_large_image">
-  ${themeInitScript}
-  <link rel="stylesheet" href="/styles.css">
+  ${initScript}
+  ${noscriptFontLink}
+  <link rel="stylesheet" href="${escapeHtml(baseCssHref)}">
+  ${pageCssHref ? `<link rel="stylesheet" href="${escapeHtml(pageCssHref)}">` : ""}
   ${extraHead}
 </head>
 <body class="${escapeHtml(pageClass)}">
@@ -185,7 +235,7 @@ export function renderPage({
   <header class="site-header" data-site-header>
     <div class="site-header__inner wrap">
       <a class="brand" href="${homeHref}" aria-label="${escapeHtml(t.brandName)}">
-        <img class="brand__icon" src="/assets/icon.png" alt="" width="28" height="28">
+        <img class="brand__icon" src="/assets/icon-64.webp" alt="" width="32" height="32" decoding="async">
         <span class="brand__name">${isEn ? "PetitMeow" : "星布喵"}</span>
         <span class="brand__sep" aria-hidden="true">·</span>
         <span class="brand__sub">${isEn ? "Petit Planet" : "PetitMeow"}</span>
@@ -194,11 +244,12 @@ export function renderPage({
       <nav class="site-nav" aria-label="${isEn ? "Main navigation" : "主导航"}">
         <a class="nav-link${activeNav === "download" ? " is-current" : ""}" href="${downloadHref}">${escapeHtml(t.navDownload)}</a>
         <a class="nav-link${activeNav === "guide" ? " is-current" : ""}" href="${guideHref}">${escapeHtml(t.navGuide)}</a>
-        ${renderDocsMegaMenu(lang, release, meta)}
+        ${renderDocsMegaMenu(lang, release, meta, activeNav)}
         <a class="nav-link${activeNav === "changelog" ? " is-current" : ""}" href="${changelogHref}">${escapeHtml(t.navChangelog)}</a>
       </nav>
 
       <div class="header-actions">
+        ${renderFontPicker(lang)}
         <button type="button" class="search-trigger" data-search-open aria-label="${escapeHtml(t.searchLabel)}">
           ${icon("search")}
           <span class="search-trigger__label">${escapeHtml(t.searchLabel)}</span>
@@ -227,7 +278,7 @@ export function renderPage({
     <div class="mobile-drawer__panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.menuOpenLabel)}">
       <div class="mobile-drawer__head">
         <a class="brand" href="${homeHref}">
-          <img class="brand__icon" src="/assets/icon.png" alt="" width="28" height="28">
+          <img class="brand__icon" src="/assets/icon-64.webp" alt="" width="32" height="32" loading="lazy" decoding="async">
           <span class="brand__name">${isEn ? "PetitMeow" : "星布喵"}</span>
         </a>
         <button type="button" class="icon-btn" data-drawer-close aria-label="${escapeHtml(t.menuCloseLabel)}">
@@ -235,6 +286,10 @@ export function renderPage({
         </button>
       </div>
       <div class="mobile-drawer__body">
+        <div class="drawer-font-box">
+          <span class="drawer-font-box__label">${isEn ? "Website Font" : "网页字体风格"}</span>
+          <div class="drawer-font-chips">${mobileFontChips}</div>
+        </div>
         <a class="drawer-link" href="${downloadHref}">${escapeHtml(t.navDownload)}</a>
         <a class="drawer-link" href="${guideHref}">${escapeHtml(t.navGuide)}</a>
         <a class="drawer-link" href="${docsHref}">${escapeHtml(t.navDocs)}</a>
@@ -256,7 +311,7 @@ export function renderPage({
       <div class="footer-grid">
         <div class="footer-brand">
           <a class="brand" href="${homeHref}">
-            <img class="brand__icon" src="/assets/icon.png" alt="" width="28" height="28">
+            <img class="brand__icon" src="/assets/icon-64.webp" alt="" width="32" height="32" loading="lazy" decoding="async">
             <span class="brand__name">${isEn ? "PetitMeow" : "星布喵"}</span>
             <span class="brand__sep" aria-hidden="true">·</span>
             <span class="brand__sub">${isEn ? "Android Automation" : "PetitMeow"}</span>
@@ -356,7 +411,7 @@ export function renderPage({
       </div>
       <div class="lightbox__stage" data-lb-stage>
         <button type="button" class="lightbox__nav lightbox__nav--prev" data-lb-prev aria-label="${isEn ? "Previous" : "上一张"}">${icon("chevron-left")}</button>
-        <img class="lightbox__img" data-lb-img src="/assets/screens/app-tasks.webp" alt="">
+        <img class="lightbox__img" data-lb-img alt="">
         <button type="button" class="lightbox__nav lightbox__nav--next" data-lb-next aria-label="${isEn ? "Next" : "下一张"}">${icon("chevron-right")}</button>
       </div>
       <p class="lightbox__caption" data-lb-caption></p>
@@ -373,7 +428,7 @@ export function renderPage({
     ${icon("arrow-up", "btt-btn__ico")}
   </button>
 
-  <script src="/app.js" defer></script>
+  <script src="${escapeHtml(appJsHref)}" defer></script>
 </body>
 </html>`;
 }

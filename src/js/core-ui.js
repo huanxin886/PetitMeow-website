@@ -1,7 +1,9 @@
 /**
  * PetitMeow 官网前端核心交互模块（一）：
  * - 统一模态栈（独占 Tab 焦点陷阱 / Esc / 滚动锁，防止多模态冲突与 `/` 叠加搜索）；
- * - 同步 targetTheme View Transitions 圆心扩散换肤（防快速双击丢失切换）；
+ * - 同步 targetTheme View Transitions 圆心扩散换肤（C1 午后暖燕麦 #FDFBF5 / 暖松星夜 #151814）；
+ * - 5 档多字体按需切换（未选字体 0 字节加载，顶栏下拉与移动抽屉全站同步）；
+ * - 首页 L2 Hero 分裂下载胶囊（3-ABI 架构下拉菜单）；
  * - 桌面安全三角形双栏文档菜单（兼顾 >768px 粗指针触控点击展开）；
  * - 全屏高清真机截图灯箱（支持键盘左右键、触摸滑切与 Esc 恢复聚焦）；
  * - 全局搜索弹窗（第一时间 preventDefault 彻底杜绝 `/` 渗入搜索框）。
@@ -17,22 +19,6 @@
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)");
   const FOCUSABLE_SEL =
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-  let lastInputKey = false;
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if (!e.metaKey && !e.ctrlKey && !e.altKey) lastInputKey = true;
-    },
-    true,
-  );
-  document.addEventListener(
-    "pointerdown",
-    () => {
-      lastInputKey = false;
-    },
-    true,
-  );
 
   /* ------------------------------------------------------------------------
      1. 统一最顶层模态栈（Tab 焦点陷阱 + Esc + 滚动锁）
@@ -100,7 +86,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     3. 同步 targetTheme View Transitions 圆心扩散换肤（默认浅色暖纸 #FDFBF7）
+     3. 同步 targetTheme View Transitions 圆心扩散换肤（C1 暖燕麦 #FDFBF5 / 暖松星夜 #151814）
      ------------------------------------------------------------------------ */
   let fallbackTimer = 0;
   function runFallback(mutate) {
@@ -134,7 +120,9 @@
             },
           );
         })
-        .catch(() => {});
+        .catch(() => {
+          // 连续点击打断上一帧过渡时由浏览器的 AbortError 正常收尾
+        });
     } catch {
       runFallback(mutate);
     }
@@ -148,7 +136,7 @@
 
     function syncThemeUI(mode) {
       const dark = mode === "dark";
-      themeMeta?.setAttribute("content", dark ? "#11141E" : "#FDFBF7");
+      themeMeta?.setAttribute("content", dark ? "#151814" : "#FDFBF5");
       themeBtns.forEach((btn) => {
         btn.setAttribute("aria-pressed", String(dark));
       });
@@ -164,7 +152,9 @@
           root.dataset.theme = next;
           try {
             localStorage.setItem("pm_theme", next);
-          } catch {}
+          } catch {
+            // 隐私模式或存储受限时退化为当前会话生效
+          }
           syncThemeUI(next);
         });
       });
@@ -172,7 +162,190 @@
   }
 
   /* ------------------------------------------------------------------------
-     4. 桌面双栏多级菜单（安全三角形 + 键盘导航 + >768px 触控点击展开 + 视口钳制）
+     4. 顶栏 & 移动抽屉 5 档多字体按需切换（未选字体保持 0 字节加载）
+     ------------------------------------------------------------------------ */
+  function initFontPicker() {
+    const picker = document.querySelector("[data-font-picker]");
+    const trigger = picker?.querySelector("[data-font-trigger]");
+    const menu = picker?.querySelector("[data-font-menu]");
+    const currentLabels = Array.from(document.querySelectorAll("[data-font-current]"));
+    const choiceBtns = Array.from(document.querySelectorAll("[data-font-choice]"));
+    if (!picker && choiceBtns.length === 0) return;
+
+    const SAFE_FONT_ID_RE = /^[a-z0-9-]+$/i;
+    let isOpen = false;
+
+    function openMenu() {
+      if (!picker || !trigger || !menu || isOpen) return;
+      isOpen = true;
+      picker.classList.add("is-open");
+      menu.hidden = false;
+      trigger.setAttribute("aria-expanded", "true");
+    }
+
+    function closeMenu(restoreFocus = false) {
+      if (!picker || !trigger || !menu || !isOpen) return;
+      isOpen = false;
+      picker.classList.remove("is-open");
+      menu.hidden = true;
+      trigger.setAttribute("aria-expanded", "false");
+      if (restoreFocus) trigger.focus({ preventScroll: true });
+    }
+
+    function ensureFontStylesheet(fontId) {
+      if (!fontId || fontId === "system" || !SAFE_FONT_ID_RE.test(fontId)) return;
+      if (document.head.querySelector(`link[data-pm-font="${fontId}"]`)) return;
+      const href = window.__PM_ASSETS__?.fonts?.[fontId];
+      if (!href) return;
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = href;
+      link.dataset.pmFont = fontId;
+      document.head.appendChild(link);
+    }
+
+    function syncFontUI(fontId) {
+      let shortLabel = "";
+      choiceBtns.forEach((btn) => {
+        const active = btn.dataset.fontChoice === fontId;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-checked", String(active));
+        if (active && !shortLabel && btn.dataset.fontShort) {
+          shortLabel = btn.dataset.fontShort;
+        }
+      });
+      if (shortLabel) {
+        currentLabels.forEach((el) => {
+          el.textContent = shortLabel;
+        });
+      }
+    }
+
+    function applyFont(fontId, sourceBtn) {
+      if (!fontId || !SAFE_FONT_ID_RE.test(fontId)) return;
+      ensureFontStylesheet(fontId);
+      root.dataset.font = fontId;
+      try {
+        localStorage.setItem("pm_font", fontId);
+      } catch {
+        // 隐私模式或存储受限时退化为当前会话生效
+      }
+      syncFontUI(fontId);
+      closeMenu(false);
+
+      const fullTitle = choiceBtns
+        .find((b) => b.dataset.fontChoice === fontId)
+        ?.querySelector(".font-opt__title")
+        ?.textContent?.trim();
+      const displayName = fullTitle || sourceBtn?.dataset.fontShort || fontId;
+      showToast(isEn ? `Font switched: ${displayName}` : `已切换字体：${displayName}`);
+    }
+
+    // 刷新页面恢复用户记忆字体时，立即同步顶栏和移动抽屉的选中状态与短标签
+    syncFontUI(root.dataset.font || "kuaile");
+
+    if (picker && trigger && menu) {
+      const menuChoices = Array.from(menu.querySelectorAll("[data-font-choice]"));
+
+      trigger.addEventListener("click", () => {
+        if (isOpen) closeMenu(false);
+        else openMenu();
+      });
+
+      trigger.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          openMenu();
+          (menuChoices.find((b) => b.classList.contains("is-active")) || menuChoices[0])?.focus();
+        }
+      });
+
+      menu.addEventListener("keydown", (e) => {
+        if (menuChoices.length === 0) return;
+        const curIdx = menuChoices.indexOf(document.activeElement);
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          menuChoices[(curIdx + 1 + menuChoices.length) % menuChoices.length]?.focus();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          menuChoices[(curIdx - 1 + menuChoices.length) % menuChoices.length]?.focus();
+        }
+      });
+
+      document.addEventListener("click", (e) => {
+        if (isOpen && !picker.contains(e.target)) closeMenu(false);
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isOpen && modalStack.length === 0) {
+          e.preventDefault();
+          closeMenu(true);
+        }
+      });
+    }
+
+    choiceBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        applyFont(btn.dataset.fontChoice || "", btn);
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     5. 首页 L2 Hero 分裂下载胶囊（3-ABI 架构快速下拉）
+     ------------------------------------------------------------------------ */
+  function initSplitDownload() {
+    const wraps = Array.from(document.querySelectorAll("[data-split-dl]"));
+    if (wraps.length === 0) return;
+
+    wraps.forEach((wrap) => {
+      const trigger = wrap.querySelector("[data-split-dl-trigger]");
+      const menu = wrap.querySelector("[data-split-dl-menu]");
+      if (!trigger || !menu) return;
+
+      let isOpen = false;
+
+      function open() {
+        if (isOpen) return;
+        isOpen = true;
+        wrap.classList.add("is-open");
+        menu.hidden = false;
+        trigger.setAttribute("aria-expanded", "true");
+      }
+
+      function close(restoreFocus = false) {
+        if (!isOpen) return;
+        isOpen = false;
+        wrap.classList.remove("is-open");
+        menu.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+        if (restoreFocus) trigger.focus({ preventScroll: true });
+      }
+
+      trigger.addEventListener("click", () => {
+        if (isOpen) close(false);
+        else open();
+      });
+
+      menu.querySelectorAll("a").forEach((a) => {
+        a.addEventListener("click", () => close(false));
+      });
+
+      document.addEventListener("click", (e) => {
+        if (isOpen && !wrap.contains(e.target)) close(false);
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && isOpen && modalStack.length === 0) {
+          e.preventDefault();
+          close(true);
+        }
+      });
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     6. 桌面双栏多级菜单（安全三角形 + 键盘导航 + >768px 触控点击展开 + 视口钳制）
      ------------------------------------------------------------------------ */
   function pointInTriangle(p, a, b, c) {
     const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
@@ -376,47 +549,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     5. Hero Dock 锚点浮卡（友情链接）
-     ------------------------------------------------------------------------ */
-  function initDockPopovers() {
-    const triggers = Array.from(document.querySelectorAll("[data-pop-trigger]"));
-    if (triggers.length === 0) return;
-
-    function closeAll(restoreTrigger = null) {
-      triggers.forEach((btn) => {
-        const panel = document.querySelector(`[data-pop-panel="${btn.dataset.popTrigger}"]`);
-        btn.setAttribute("aria-expanded", "false");
-        if (panel) panel.hidden = true;
-      });
-      if (restoreTrigger && lastInputKey) restoreTrigger.focus({ preventScroll: true });
-    }
-
-    triggers.forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const panel = document.querySelector(`[data-pop-panel="${btn.dataset.popTrigger}"]`);
-        if (!panel) return;
-        const willOpen = panel.hidden;
-        closeAll();
-        if (willOpen) {
-          panel.hidden = false;
-          btn.setAttribute("aria-expanded", "true");
-        }
-      });
-    });
-
-    document.addEventListener("click", (e) => {
-      if (!e.target.closest(".dock-pop-wrap")) closeAll();
-    });
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || modalStack.length > 0) return;
-      const openTrigger = triggers.find((b) => b.getAttribute("aria-expanded") === "true");
-      if (openTrigger) closeAll(openTrigger);
-    });
-  }
-
-  /* ------------------------------------------------------------------------
-     6. 移动端抽屉与文档底部目录抽屉（接入统一模态栈）
+     7. 移动端抽屉与文档底部目录抽屉（接入统一模态栈）
      ------------------------------------------------------------------------ */
   function initDrawerPair(id, openSel, closeSel, modalSel, panelSel) {
     const modal = document.querySelector(modalSel);
@@ -449,7 +582,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     7. 全屏高清截图灯箱（支持键盘左右键、触摸滑切与恢复聚焦）
+     8. 全屏高清截图灯箱（支持键盘左右键、触摸滑切与恢复聚焦）
      ------------------------------------------------------------------------ */
   function initLightbox() {
     const modal = document.querySelector("[data-lightbox]");
@@ -552,7 +685,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     8. 全局搜索弹窗（第一时间 preventDefault 防 `/` 渗入，且仅栈空时响应 `/`）
+     9. 全局搜索弹窗（第一时间 preventDefault 防 `/` 渗入，且仅栈空时响应 `/`）
      ------------------------------------------------------------------------ */
   function initSearchModal() {
     const modal = document.querySelector("[data-search-modal]");
@@ -739,8 +872,9 @@
   };
 
   initThemeToggle();
+  initFontPicker();
+  initSplitDownload();
   initMegaMenu();
-  initDockPopovers();
   initDrawerPair("nav-drawer", "[data-drawer-open]", "[data-drawer-close]", "[data-drawer]", ".mobile-drawer__panel");
   initDrawerPair("toc-sheet", "[data-mobile-toc-open]", "[data-mobile-toc-close]", "[data-mobile-toc]", ".mobile-toc-sheet__panel");
   initSearchModal();

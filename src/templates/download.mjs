@@ -53,7 +53,7 @@ function renderHistoryAbiLinks(r) {
     .join("")}</div>`;
 }
 
-export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
+export function renderDownloadPage({ lang, release, meta = null, spriteSvg = "", assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const m =
@@ -285,7 +285,7 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
             <a class="btn-secondary" href="#abi-selection">${icon("cpu")}<span>${isEn ? "Compare 3 ABIs" : "对比三种架构"}</span></a>
           </div>
         </div>
-        ${renderArtFigure("tika-download.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding a smartphone" : "手绘粗蜡笔风缇卡举手机欢呼插画", "art-figure--page")}
+        ${renderArtFigure("tika-download.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika holding a smartphone" : "手绘粗蜡笔风缇卡举手机欢呼插画", "art-figure--page", { eager: true })}
       </div>
     </section>
 
@@ -637,7 +637,9 @@ export function renderDownloadPage({ lang, release, meta = null, spriteSvg }) {
     bodyHtml,
     spriteSvg,
     pageClass: "page-download",
+    pageCssKey: "download",
     release,
     meta: m,
+    assets,
   });
 }

@@ -10,8 +10,9 @@ export default defineConfig({
     assets: {
       htmlHandling: "auto-trailing-slash",
       notFoundHandling: "404-page",
-      // 启用全路径先经 Worker，确保 www.petitmeow.cn 301 跳转、/api/* 缓存与全站安全响应头均生效
-      runWorkerFirst: true,
+      // 静态重资产 /assets/* 绕开 Worker 直走 Cloudflare 边缘 CDN 与 _headers 强缓存；
+      // HTML 路由与 /api/* 继续走 Worker，完整保留 www.petitmeow.cn 301 重定向与边缘接口。
+      runWorkerFirst: ["/*", "!/assets/*"],
     },
     env: {
       ASSETS: bindings.assets(),

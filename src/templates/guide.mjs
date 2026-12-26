@@ -15,7 +15,7 @@ import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
-export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
+export function renderGuidePage({ lang, release, meta = null, spriteSvg = "", assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
@@ -192,13 +192,14 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
             <a class="btn-secondary" href="${prefix}/download/">${icon("download")}<span>${isEn ? "Download APK First" : "还没安装？先下载 APK"}</span></a>
           </div>
         </div>
-        ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika explaining the setup guide" : "手绘粗蜡笔风缇卡讲解使用引导插画", "art-figure--page")}
+        ${renderArtFigure("tika-guide.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika explaining the setup guide" : "手绘粗蜡笔风缇卡讲解使用引导插画", "art-figure--page", { eager: true })}
       </div>
     </section>
 
     <section class="section wrap" id="backend-wizard" data-reveal>
       <div class="section-head">
-        <h2 class="section-title">${isEn ? "1. Choose Your Control Backend" : "1 · 交互式后端配置向导"}</h2>
+        <div class="guide-step__num tnum">01</div>
+        <h2 class="section-title">${isEn ? "Choose Your Control Backend" : "选择运行后端（交互式向导）"}</h2>
         <p class="section-desc">${isEn ? "Compare Shizuku wireless debugging, Root, and zero-privilege Accessibility + MediaProjection — including automatic degradation parameters." : "点击下方三种运行模式，查看精确操作步骤、Android 13/14–16 系统授权避坑点与脉冲/悬浮小地图差异。"}</p>
       </div>
       <div class="wizard" data-backend-wizard>
@@ -214,7 +215,8 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
       <div class="wrap">
         <div class="checklist-head">
           <div class="section-head">
-            <h2 class="section-title">${isEn ? "2. First-Launch Checklist" : "2 · 首次启动核对清单"}</h2>
+            <div class="guide-step__num tnum">02</div>
+            <h2 class="section-title">${isEn ? "First-Launch Checklist" : "首次启动核对清单"}</h2>
             <p class="section-desc">${isEn ? "Your checkmarks persist locally in this browser so you can follow along on your phone." : "勾选状态自动持久化至本地浏览器，照着手机逐项核对即可避免 90% 的首跑异常。"}</p>
           </div>
           <div class="checklist-progress" data-checklist-progress>
@@ -223,7 +225,7 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
               <button type="button" class="text-btn" data-checklist-reset>${isEn ? "Reset" : "重置"}</button>
             </div>
             <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="${checklistItems.length}" aria-valuenow="0" data-checklist-bar>
-              <div class="progress-fill" data-checklist-fill style="width:0%"></div>
+              <div class="progress-fill" data-checklist-fill style="transform:scaleX(0)"></div>
             </div>
           </div>
         </div>
@@ -236,7 +238,8 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
 
     <section class="section wrap" id="presets-guide" data-reveal>
       <div class="section-head">
-        <h2 class="section-title">${isEn ? `3. Choose a Built-In Preset (${m.presetCount})` : `3 · ${m.presetCount} 套一键预设场景选择指南`}</h2>
+        <div class="guide-step__num tnum">03</div>
+        <h2 class="section-title">${isEn ? `Choose a Built-In Preset (${m.presetCount})` : `${m.presetCount} 套一键预设场景选择指南`}</h2>
         <p class="section-desc">${isEn ? `All ${m.presetCount} presets ship ready inside PetitMeow. You can customize any of the ${m.optionCount} options or drag tasks to reorder.` : `${m.presetCount} 套预设已内置于任务页顶部，展开每项任务还可按需调整共 ${m.optionCount} 项细分参数与循环次数。`}</p>
       </div>
       <div class="table-scroll">
@@ -256,7 +259,8 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
     <section class="section section--tinted" id="advanced-guide" data-reveal>
       <div class="wrap">
         <div class="section-head">
-          <h2 class="section-title">${isEn ? "4. Advanced Capabilities & Safeguards" : "4 · 进阶引导：校准、岛屿小地图与硬件急停"}</h2>
+          <div class="guide-step__num tnum">04</div>
+          <h2 class="section-title">${isEn ? "Advanced Capabilities & Safeguards" : "进阶引导：校准、岛屿小地图与硬件急停"}</h2>
         </div>
         <div class="adv-grid">${advancedHtml}</div>
       </div>
@@ -281,7 +285,9 @@ export function renderGuidePage({ lang, release, meta = null, spriteSvg }) {
     bodyHtml,
     spriteSvg,
     pageClass: "page-guide",
+    pageCssKey: "guide",
     release,
     meta: m,
+    assets,
   });
 }

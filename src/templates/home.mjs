@@ -1,22 +1,19 @@
 /**
- * 首页模板（v3 星布谷地可爱治愈大厂版）：
- * - 5 张真机实拍脱敏竖屏 Android 截图组成轻巧克制三台手机扇面舞台（点击中央手机全屏灯箱放大）；
- * - 纯白底粗蜡笔手绘「缇卡」大方陪伴在舞台侧旁（浅色融纸轻柔漂浮，绝零遮挡）；
- * - 精简 4 键圆润胶囊 Dock（移除「主题与风格」）；底部安静一行（移除「日切倒计时」）；首页零 RSA-4096；
- * - 下屏所有区块与子项均配置明显丝滑的 [data-reveal] + --stagger-i 滚屏舒展开场动效。
+ * 首页模板（L2 左文右机双栏 + 非对称治愈 Bento 拼图 × C1 缇卡森系暖纸）：
+ * - 首屏黄金 55:45 双栏：左侧温暖承诺 + Split Pill 架构下拉主钮 + 3 分钟上手 + 轻辅助行 + 4 项统一量词 KPI；
+ * - 右侧暖燕麦点阵画板舞台：5 张真机实拍竖屏交互切屏（默认 app-home 零黑框，点击放大高清灯箱）+ 透明底「缇卡」可点击互动对话气泡；
+ * - 下屏 `#features`：12 列非对称治愈 Bento 拼图 + 8 大分组完整 48 项任务守恒卡 + 4 条架构亮点；
+ * - 精简展示前 24 位活跃贡献者头像（完整 74 位直达 /docs/contributors/），降低首页 HTML 与外部请求开销。
  */
 
 import {
   BACKENDS,
   DEFAULT_UPSTREAM_META,
-  ISSUES_URL,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
   QQ_COMMUNITY_GROUP,
   QQ_DEV_GROUP,
   RELEASES_URL,
-  REPO_URL,
-  SHIZUKU_URL,
   buildPresets,
   countVisionModelPairs,
   formatBytes,
@@ -29,131 +26,166 @@ import { escapeHtml, renderContributorsWallHtml } from "../../scripts/lib/markdo
 import { renderArtFigure, renderPage } from "./layout.mjs";
 
 /**
- * 渲染真机实拍 5 屏竖屏手机展示舞台 + 伴随粗蜡笔手绘「缇卡」。
+ * 渲染 L2 右侧暖燕麦点阵手机舞台（5 张真机交互切屏 + 透明底可点击互动缇卡）。
  */
-function renderRealPhoneStage(lang, screens) {
+function renderL2PhoneStage(lang, screens) {
   const isEn = lang === "en";
-  const slots = ["center", "right", "far-right", "far-left", "left"];
+  const slots = ["center", "peek", "stack", "stack", "out"];
 
-  const cardsHtml = screens.map((s, idx) => {
-    const title = isEn ? s.enTitle : s.zhTitle;
-    const caption = isEn ? s.enCaption : s.zhCaption;
-    const isCenter = idx === 0;
-    const isVisible = idx === 0 || idx === 1 || idx === 4;
-    const src = `/assets/screens/${s.file}`;
+  const cardsHtml = screens
+    .map((s, idx) => {
+      const title = isEn ? s.enTitle : s.zhTitle;
+      const caption = isEn ? s.enCaption : s.zhCaption;
+      const isCenter = idx === 0;
+      const isVisible = idx === 0 || idx === 1;
+      const src = `/assets/screens/${s.file}`;
+      const loadAttr = isCenter
+        ? 'fetchpriority="high"'
+        : isVisible
+          ? ""
+          : 'loading="lazy"';
 
-    return `<article class="phone-card" data-trip-card data-index="${idx}" data-slot="${slots[idx]}" data-src="${src}" data-title="${escapeHtml(title)}" data-caption="${escapeHtml(caption)}" aria-hidden="${isVisible ? "false" : "true"}">
-      <div class="phone-frame">
-        <img class="phone-frame__img" src="${src}" alt="${escapeHtml(title)} — ${escapeHtml(caption)}" width="540" height="1102" decoding="async"${isCenter ? ' fetchpriority="high"' : ' loading="lazy"'}>
-        <button type="button" class="phone-zoom-btn" data-phone-zoom aria-label="${isEn ? `Zoom ${title}` : `放大查看：${title}`}" tabindex="${isCenter ? "0" : "-1"}">
-          ${icon("maximize")}
-        </button>
-      </div>
-    </article>`;
-  }).join("");
+      return `<article class="phone-card" data-trip-card data-index="${idx}" data-slot="${slots[idx]}" data-src="${src}" data-title="${escapeHtml(title)}" data-caption="${escapeHtml(caption)}" aria-hidden="${isVisible ? "false" : "true"}">
+        <div class="phone-frame">
+          <img class="phone-frame__img" src="${src}" alt="${escapeHtml(title)} — ${escapeHtml(caption)}" width="540" height="1102" decoding="async"${loadAttr ? ` ${loadAttr}` : ""}>
+        </div>
+      </article>`;
+    })
+    .join("");
 
-  const dotsHtml = screens.map((s, idx) => {
-    const title = isEn ? s.enTitle : s.zhTitle;
-    return `<button type="button" class="trip-dot${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}"></button>`;
-  }).join("");
+  const dotsHtml = screens
+    .map((s, idx) => {
+      const title = isEn ? s.enTitle : s.zhTitle;
+      return `<button type="button" class="trip-dot${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" aria-label="${escapeHtml(title)}" data-trip-go="${idx}" tabindex="${idx === 0 ? "0" : "-1"}"></button>`;
+    })
+    .join("");
 
   const firstTitle = isEn ? screens[0].enTitle : screens[0].zhTitle;
   const firstCaption = isEn ? screens[0].enCaption : screens[0].zhCaption;
+  const phrases = isEn
+    ? [
+        "Leave today's chores to me~ ✨",
+        "Fishing & woodcutting all lined up!",
+        "Shizuku off-screen mode ready ✦",
+        "Relax & enjoy the starlight~",
+      ]
+    : [
+        "点我换一句鼓励话~ ✨",
+        "今天份日常也交给我吧~ ✨",
+        "钓鱼砍树赶海，我都记好啦！",
+        "Shizuku 息屏挂机稳稳哒 ✦",
+      ];
 
-  return `<div class="hero-showcase">
-    <div class="hero-showcase__spacer" aria-hidden="true"></div>
-    <div class="stage-column">
-      <div class="triptych" data-triptych>
-        <div class="triptych__world" data-trip-world>
-          <div class="triptych__rig" data-trip-rig>
-            ${cardsHtml}
-          </div>
+  return `<div class="l2-stage">
+    <span class="stage-sparkle stage-sparkle--tl" aria-hidden="true">${icon("sparkle")}</span>
+    <div class="triptych" data-triptych>
+      <div class="triptych__world" data-trip-world>
+        <div class="triptych__rig" data-trip-rig>
+          ${cardsHtml}
         </div>
-        <button type="button" class="triptych__arrow triptych__arrow--prev" data-trip-prev aria-label="${isEn ? "Previous screenshot" : "上一张截图"}">${icon("chevron-left")}</button>
-        <button type="button" class="triptych__arrow triptych__arrow--next" data-trip-next aria-label="${isEn ? "Next screenshot" : "下一张截图"}">${icon("chevron-right")}</button>
       </div>
+      <button type="button" class="triptych__arrow triptych__arrow--prev" data-trip-prev aria-label="${isEn ? "Previous screenshot" : "上一张截图"}">${icon("chevron-left")}</button>
+      <button type="button" class="triptych__arrow triptych__arrow--next" data-trip-next aria-label="${isEn ? "Next screenshot" : "下一张截图"}">${icon("chevron-right")}</button>
+    </div>
 
+    <div class="stage-controls">
       <div class="trip-bar">
         <button type="button" class="trip-bar__nav" data-trip-prev aria-label="${isEn ? "Previous screenshot" : "上一张截图"}">${icon("chevron-left")}</button>
         <div class="trip-dots" role="tablist" aria-label="${isEn ? "Real app screenshots" : "真机截图切换"}">${dotsHtml}</div>
         <button type="button" class="trip-bar__nav" data-trip-next aria-label="${isEn ? "Next screenshot" : "下一张截图"}">${icon("chevron-right")}</button>
+        <button type="button" class="stage-zoom-pill" data-phone-zoom aria-label="${isEn ? "Zoom current screenshot" : "放大查看当前真机截图"}">
+          ${icon("maximize")}
+          <span>${isEn ? "Zoom" : "放大查看"}</span>
+        </button>
       </div>
       <div class="trip-meta">
         <strong data-trip-title>${escapeHtml(firstTitle)}</strong>
         <span class="tnum trip-meta__count" data-trip-count>1 / ${screens.length}</span>
-        <span class="trip-meta__cap" data-trip-caption>${escapeHtml(firstCaption)}</span>
       </div>
+      <span class="trip-meta__cap" data-trip-caption>${escapeHtml(firstCaption)}</span>
     </div>
 
-    <div class="hero-mascot">
-      ${renderArtFigure("tika-hero.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika welcoming you to PetitMeow" : "粗蜡笔手绘缇卡托腮欢迎插画", "art-figure--hero-cozy")}
+    <div class="tika-stage-anchor" data-tika-widget data-tika-phrases="${escapeHtml(JSON.stringify(phrases))}">
+      <div class="tika-bubble" data-tika-bubble aria-live="polite">${escapeHtml(phrases[0])}</div>
+      <button type="button" class="tika-mascot-btn" data-tika-btn aria-label="${isEn ? "Say hi to Tika" : "点点缇卡切换互动短句"}">
+        ${renderArtFigure("tika-hero.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika welcoming you to PetitMeow" : "粗蜡笔手绘缇卡托腮欢迎插画", "art-figure--stage-tika", { eager: true })}
+      </button>
     </div>
   </div>`;
 }
 
-export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
+export function renderHomePage({ lang, release, meta = null, spriteSvg = "", assets = null }) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const m = meta && typeof meta === "object" ? { ...DEFAULT_UPSTREAM_META, ...meta } : DEFAULT_UPSTREAM_META;
   const screens = getAppScreens(m);
   const presets = buildPresets(m);
   const latest = release?.latest;
-  const pre = release?.latestPrerelease && release.latestPrerelease.tag !== latest?.tag
-    ? release.latestPrerelease
-    : null;
+  const pre =
+    release?.latestPrerelease && release.latestPrerelease.tag !== latest?.tag
+      ? release.latestPrerelease
+      : null;
   const apk = latest?.apk;
+  const apkX86 = latest?.apkX86_64;
+  const apkUniversal = latest?.apkUniversal;
   const tag = latest?.tag || (m.version ? `v${m.version}` : "latest");
   const apkUrl = apk?.url || RELEASES_URL;
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
+  const x86Size = apkX86?.size ? formatBytes(apkX86.size) : "";
+  const uniSize = apkUniversal?.size ? formatBytes(apkUniversal.size) : "";
   const pubDate = formatDate(latest?.publishedAt);
   const preApkUrl = pre?.apk?.url || RELEASES_URL;
   const preTag = pre?.tag || "";
   const preSize = pre?.apk?.size ? formatBytes(pre.apk.size) : "";
   const preMeta = preTag ? [preTag, preSize].filter(Boolean).join(" · ") : "";
-  const starsDisplay =
-    typeof release?.stars === "number" && Number.isFinite(release.stars)
-      ? String(release.stars)
-      : "—";
-
-  const visionPairs = countVisionModelPairs(m);
-  const featureGroups = getFeatureGroups(m, lang);
 
   const pageTitle = isEn
     ? "PetitMeow — Cozy Open-Source Android Companion for Petit Planet"
     : "星布喵 PetitMeow — 《星布谷地》Android 开源纯视觉自动化客户端";
   const pageDesc = isEn
-    ? `Cozy open-source pure-vision Android companion for Petit Planet: MaaFramework v6.0.0, 720P/1080P Shizuku virtual display, ${m.taskCount} tasks, ${m.presetCount} presets, ${m.optionCount} options, and AGPL-3.0 freedom.`
-    : `《星布谷地》Android 开源纯视觉助手：MaaFramework v6.0.0 四层架构、免电脑 720P/1080P 后台虚拟屏、${m.taskCount} 项任务、${m.presetCount} 套预设与 ${m.optionCount} 项参数，AGPL-3.0 永久免费。`;
+    ? `Cozy open-source pure-vision Android companion for Petit Planet: 720P Shizuku virtual display, ${m.taskCount} tasks, ${m.presetCount} presets, island mapping, and AGPL-3.0 freedom.`
+    : `面向《星布谷地》的独立开源纯视觉 Android 助手：Shizuku 720P 后台虚拟屏、${m.taskCount} 项任务、${m.presetCount} 套一键预设、全岛建图与 AGPL-3.0 永久免费。`;
 
-  const metrics = isEn
+  const visionPairs = countVisionModelPairs(m);
+  const featureGroups = getFeatureGroups(m, lang);
+
+  // 4 项统一量词 KPI（均带明确单位，消除量词视觉落差）
+  const kpiStats = isEn
     ? [
         { val: String(m.taskCount), label: "Automation Tasks" },
-        { val: `${m.groupCount} / ${m.optionCount}`, label: "Groups & Options" },
-        { val: String(m.presetCount), label: "One-Tap Presets" },
-        { val: `${visionPairs} × 2`, label: "Dual-Precision ONNX" },
+        { val: String(m.presetCount), label: "1-Tap Presets" },
+        { val: `${visionPairs}×2`, label: "ONNX Vision Models" },
         { val: String(m.mcpToolCount), label: "Local MCP Tools" },
       ]
     : [
-        { val: String(m.taskCount), label: "自动化任务" },
-        { val: `${m.groupCount} / ${m.optionCount}`, label: "任务分组 / 参数" },
-        { val: String(m.presetCount), label: "一键预设" },
-        { val: `${visionPairs} 组`, label: "双精度 ONNX 模型" },
-        { val: String(m.mcpToolCount), label: "本地 MCP 工具" },
+        { val: `${m.taskCount} 项`, label: "自动化任务" },
+        { val: `${m.presetCount} 套`, label: "一键预设" },
+        { val: `${visionPairs} 组`, label: "双精度模型" },
+        { val: `${m.mcpToolCount} 项`, label: "本地 MCP" },
       ];
 
-  const featureCardsHtml = featureGroups
+  const kpiHtml = kpiStats
+    .map(
+      (item) =>
+        `<div class="l2-stat"><div class="l2-stat__val tnum">${escapeHtml(item.val)}</div><div class="l2-stat__label">${escapeHtml(item.label)}</div></div>`,
+    )
+    .join("");
+
+  const groupCountMap = Object.fromEntries(featureGroups.map((g) => [g.id, g.count]));
+
+  const allGroupsHtml = featureGroups
     .map(
       (g, idx) =>
-        `<article class="cap-item" data-reveal style="--stagger-i:${idx}">
-          <div class="cap-item__head">
+        `<article class="cap-card" data-reveal style="--stagger-i:${idx}">
+          <div class="cap-card__head">
             <span class="pastel-icon pastel-icon--${g.tint}">${icon(g.icon)}</span>
-            <div class="cap-item__titles">
-              <h3 class="cap-item__title">${escapeHtml(g.title)}</h3>
-              ${g.count > 0 ? `<span class="cap-item__count tnum">${isEn ? `${g.count} tasks` : `${g.count} 项任务`}</span>` : ""}
+            <div>
+              <h3>${escapeHtml(g.title)}</h3>
+              <span class="cap-card__count tnum" data-group-task-count="${g.count}">${isEn ? `${g.count} tasks` : `${g.count} 项任务`}</span>
             </div>
           </div>
-          <p class="cap-item__desc">${escapeHtml(g.desc)}</p>
+          <p class="cap-card__desc">${escapeHtml(g.desc)}</p>
         </article>`,
     )
     .join("");
@@ -162,7 +194,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
     ? [
         { k: "Engine Core", v: "MaaFramework v6.0.0 · In-Process Zero-TCP C++20 Agent" },
         { k: "4-Layer Arch", v: "petit_common → perception → services → tasks (zero upward deps)" },
-        { k: "Low-Heat Inference", v: "NEON SIMD + 90s Idle ORT Reaper + NNAPI auto-fallback" },
+        { k: "Low-Heat Inference", v: "ARM64 NEON + 90s Idle ORT Reaper + NNAPI auto-fallback" },
         { k: "Verified Updates", v: "Ed25519 + SHA-256 dual-layer resource & model hotfixes" },
       ]
     : [
@@ -175,14 +207,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
   const archSpecsHtml = archSpecs
     .map(
       (item) =>
-        `<div class="arch-pill"><span class="arch-pill__k">${escapeHtml(item.k)}</span><span class="arch-pill__v">${escapeHtml(item.v)}</span></div>`,
-    )
-    .join("");
-
-  const metricsHtml = metrics
-    .map(
-      (m, idx) =>
-        `<div class="metric-item" data-reveal style="--stagger-i:${idx}"><div class="metric-item__val tnum">${escapeHtml(m.val)}</div><div class="metric-item__label">${escapeHtml(m.label)}</div></div>`,
+        `<div class="arch-item"><strong>${escapeHtml(item.k)}</strong><span>${escapeHtml(item.v)}</span></div>`,
     )
     .join("");
 
@@ -193,42 +218,46 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       <td class="col-key"><strong>${escapeHtml(name)}</strong>${b.recommended ? ` <span class="pastel-tag pastel-tag--sky">${escapeHtml(tagText)}</span>` : ""}</td>
       <td>${escapeHtml(isEn ? b.enPrivilege : b.zhPrivilege)}</td>
       <td>${escapeHtml(isEn ? b.enDisplay : b.zhDisplay)}</td>
-      <td>${escapeHtml(isEn ? b.enTouch : b.zhTouch)}</td>
+      <td class="tnum">${escapeHtml(isEn ? b.enTouch : b.zhTouch)}</td>
     </tr>`;
   }).join("");
 
-  const presetTabs = presets.map((p, idx) => {
-    const name = isEn ? p.enName : p.zhName;
-    return `<button type="button" class="preset-tab${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" data-preset-tab="${escapeHtml(p.id)}"><span class="preset-tab__id tnum">${escapeHtml(p.id)}</span><span class="preset-tab__name">${escapeHtml(name)}</span></button>`;
-  }).join("");
+  const presetTabs = presets
+    .map((p, idx) => {
+      const name = isEn ? p.enName : p.zhName;
+      return `<button type="button" class="preset-tab${idx === 0 ? " is-active" : ""}" role="tab" aria-selected="${idx === 0 ? "true" : "false"}" data-preset-tab="${escapeHtml(p.id)}"><span class="preset-tab__id tnum">${escapeHtml(p.id)}</span><span class="preset-tab__name">${escapeHtml(name)}</span></button>`;
+    })
+    .join("");
 
-  const presetPanels = presets.map((p, idx) => {
-    const name = isEn ? p.enName : p.zhName;
-    const summary = isEn ? p.enSummary : p.zhSummary;
-    const params = isEn ? p.enParams : p.zhParams;
-    const guardrail = isEn ? p.enGuardrail : p.zhGuardrail;
-    const chain = p.tasks
-      .map((task) => `<code class="task-token">${escapeHtml(task)}</code>`)
-      .join('<span class="task-arrow" aria-hidden="true">→</span>');
-    return `<div class="preset-detail" role="tabpanel" data-preset-panel="${escapeHtml(p.id)}"${idx === 0 ? "" : " hidden"}>
-      <h3 class="preset-detail__title">${escapeHtml(name)}</h3>
-      <p class="preset-detail__summary">${escapeHtml(summary)}</p>
-      <div class="preset-detail__group">
-        <div class="detail-label">${isEn ? "Task Pipeline" : "编排任务链"}</div>
-        <div class="task-chain">${chain}</div>
-      </div>
-      <div class="preset-detail__cols">
-        <div>
-          <div class="detail-label">${isEn ? "Default Parameters" : "默认参数与能力"}</div>
-          <p class="detail-text">${escapeHtml(params)}</p>
+  const presetPanels = presets
+    .map((p, idx) => {
+      const name = isEn ? p.enName : p.zhName;
+      const summary = isEn ? p.enSummary : p.zhSummary;
+      const params = isEn ? p.enParams : p.zhParams;
+      const guardrail = isEn ? p.enGuardrail : p.zhGuardrail;
+      const chain = p.tasks
+        .map((task) => `<code class="task-token">${escapeHtml(task)}</code>`)
+        .join('<span class="task-arrow" aria-hidden="true">→</span>');
+      return `<div class="preset-detail" role="tabpanel" data-preset-panel="${escapeHtml(p.id)}"${idx === 0 ? "" : " hidden"}>
+        <h3 class="preset-detail__title">${escapeHtml(name)}</h3>
+        <p class="preset-detail__summary">${escapeHtml(summary)}</p>
+        <div class="preset-detail__group">
+          <div class="detail-label">${isEn ? "Task Pipeline" : "编排任务链"}</div>
+          <div class="task-chain">${chain}</div>
         </div>
-        <div>
-          <div class="detail-label">${isEn ? "Safety Guardrails" : "防呆与安全护栏"}</div>
-          <p class="detail-text">${escapeHtml(guardrail)}</p>
+        <div class="preset-detail__cols">
+          <div>
+            <div class="detail-label">${isEn ? "Default Parameters" : "默认参数与能力"}</div>
+            <p class="detail-text">${escapeHtml(params)}</p>
+          </div>
+          <div>
+            <div class="detail-label">${isEn ? "Safety Guardrails" : "防呆与安全护栏"}</div>
+            <p class="detail-text">${escapeHtml(guardrail)}</p>
+          </div>
         </div>
-      </div>
-    </div>`;
-  }).join("");
+      </div>`;
+    })
+    .join("");
 
   const safetyItems = isEn
     ? [
@@ -288,181 +317,206 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
     })
     .join("");
 
+  // 首页仅精简呈现前 24 位活跃贡献者（大幅缩减 HTML 体积与外部头像请求），完整名单直达 /docs/contributors/
+  const totalContributors = m.contributors?.stats?.total || 0;
+  const compactContributors = m.contributors
+    ? { ...m.contributors, list: (m.contributors.list || []).slice(0, 24) }
+    : null;
+
+  const extraHead = [
+    '<link rel="preload" as="image" href="/assets/screens/app-home.webp" fetchpriority="high">',
+    '<link rel="preload" as="image" href="/assets/art/tika-hero.webp">',
+  ].join("\n  ");
+
   const bodyHtml = `
-    <section class="hero-stage wrap">
-      <div class="hero-header">
-        <div class="hero-kicker">
-          ${icon("sparkle", "hero-kicker__star")}
-          <span>${isEn ? "Petit Planet · Android Open-Source Companion" : "《星布谷地》Android 纯视觉开源助手"}</span>
-        </div>
-        <h1 class="hero-title">${isEn ? "PetitMeow" : "星布喵 PetitMeow"}</h1>
-        <p class="hero-sub">${isEn ? `Cozy, offline automation for your planet — MaaFramework v6.0.0, 720P/1080P Shizuku virtual display, ${m.taskCount} tasks & ${m.presetCount} presets, AGPL-3.0 free forever.` : `把繁琐日常交给星布喵：MaaFramework v6.0.0 四层架构、免电脑 720P/1080P 后台虚拟屏、${m.taskCount} 项任务与 ${m.presetCount} 套一键预设，AGPL-3.0 永久免费。`}</p>
-      </div>
+    <section class="hero-l2">
+      <div class="wrap hero-l2__grid">
+        <div class="hero-l2__copy">
+          <div class="hero-kicker">
+            ${icon("sparkle", "hero-kicker__star")}
+            <span>${escapeHtml(isEn ? `Petit Planet · Open-Source Android Companion · ${tag}` : `《星布谷地》Android 开源纯视觉助手 · ${tag}`)}</span>
+          </div>
 
-      ${renderRealPhoneStage(lang, screens)}
+          <h1 class="hero-title">
+            <span>${isEn ? "PetitMeow" : "星布喵"}</span>
+            <span class="hero-title__pill">${isEn ? "Cozy Vision" : "PetitMeow"}</span>
+          </h1>
 
-      <div class="cta-row">
-        <a class="btn-hero-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>
-          ${icon("download", "btn-hero-primary__ico")}
-          <span class="btn-hero-primary__text">
-            <strong>${isEn ? "Download Android APK" : "Android APK 下载"}</strong>
-            <span class="tnum" data-release-apk-meta>${escapeHtml(tag)}${apkSize ? ` · ${escapeHtml(apkSize)}` : ""}</span>
-          </span>
-        </a>
+          <p class="hero-sub">${isEn ? "Leave daily chores to Tika and PetitMeow — off-screen Shizuku virtual display on Android, AGPL-3.0 free forever." : "把琐碎日常交给缇卡和星布喵，免电脑 Shizuku 息屏挂机，安心享受种田、钓鱼与星光。"}</p>
 
-        <a class="btn-hero-mirror" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
-          ${icon("flash", "btn-hero-mirror__ico")}
-          <span class="btn-hero-mirror__text">
-            <strong>${isEn ? "Mirror酱 Fast Download" : "Mirror酱高速下载"}</strong>
-            <span>${isEn ? "CN CDN Mirror · CDK" : "国内 CDN 加速 · 需 CDK"}</span>
-          </span>
-          ${icon("arrow-up-right", "btn-hero-mirror__ext")}
-        </a>
+          <div class="hero-actions">
+            <div class="split-dl" data-split-dl>
+              <a class="split-dl__main" href="${escapeHtml(apkUrl)}" data-release-apk-link data-release-arch-link="arm64-v8a">
+                ${icon("download")}
+                <span class="split-dl__label">${isEn ? "Download Android APK" : "下载 Android APK"}</span>
+                <span class="split-dl__meta tnum" data-release-apk-meta>${escapeHtml(apkSize || tag)}</span>
+              </a>
+              <button type="button" class="split-dl__caret" data-split-dl-trigger aria-haspopup="menu" aria-expanded="false" aria-controls="hero-abi-menu" aria-label="${isEn ? "More APK architectures" : "选择其他架构安装包"}">
+                ${icon("chevron-down")}
+              </button>
+              <div class="split-dl__menu" id="hero-abi-menu" data-split-dl-menu role="menu" hidden>
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkUrl)}" data-release-arch-link="arm64-v8a">
+                  <span><strong>arm64-v8a</strong> <span class="pastel-tag pastel-tag--sky">${isEn ? "Phones" : "手机首选"}</span></span>
+                  <span class="tnum split-dl__sz" data-release-arch-btn-meta="arm64-v8a">${escapeHtml(apkSize)}</span>
+                </a>
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkX86?.url || `${prefix}/download/#abi-selection`)}" data-release-arch-link="x86_64">
+                  <span><strong>x86_64</strong> <span class="pastel-tag pastel-tag--butter">${isEn ? "Emulators" : "模拟器"}</span></span>
+                  <span class="tnum split-dl__sz" data-release-arch-btn-meta="x86_64">${escapeHtml(x86Size)}</span>
+                </a>
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkUniversal?.url || `${prefix}/download/#abi-selection`)}" data-release-arch-link="universal">
+                  <span><strong>universal</strong> <span class="pastel-tag pastel-tag--blush">${isEn ? "All-in-One" : "通用兼容"}</span></span>
+                  <span class="tnum split-dl__sz" data-release-arch-btn-meta="universal">${escapeHtml(uniSize)}</span>
+                </a>
+                <a class="split-dl__foot" role="menuitem" href="${prefix}/download/">
+                  <span>${isEn ? "Compare 3-ABI & Checksums" : "查看 3-ABI 选包与校验指南"}</span>
+                  ${icon("arrow-right")}
+                </a>
+              </div>
+            </div>
 
-        <a class="cta-soft" href="${prefix}/download/">
-          ${icon("shield-check")}
-          <span class="cta-soft__text">
-            <strong>${isEn ? "Download & ABI Guide" : "下载引导与架构选包"}</strong>
-            <span>${isEn ? "arm64-v8a · x86_64 · universal" : "三架构选型 · 离线资源包"}</span>
-          </span>
-        </a>
+            <a class="btn-secondary hero-guide-btn" href="${prefix}/guide/">
+              ${icon("compass")}
+              <span>${isEn ? "3-Min Quick Guide" : "3 分钟快速上手"}</span>
+            </a>
+          </div>
 
-        <a class="cta-soft" href="${prefix}/guide/">
-          ${icon("compass")}
-          <span class="cta-soft__text">
-            <strong>${isEn ? "3-Min Setup Guide" : "3 分钟使用引导"}</strong>
-            <span>${isEn ? "Shizuku · Root · Accessibility" : "Shizuku · Root · 无障碍"}</span>
-          </span>
-        </a>
-      </div>
-
-      <div class="release-pre-note" data-release-pre-wrap${pre ? "" : " hidden"}>
-        ${icon("flask")}
-        <span>${isEn ? "Latest Beta / Preview:" : "测试通道最新："}</span>
-        <a class="text-link tnum" href="${escapeHtml(preApkUrl)}" data-release-pre-link>
-          <span data-release-pre-meta>${escapeHtml(preMeta)}</span>
-          ${icon("download")}
-        </a>
-        <span aria-hidden="true">·</span>
-        <a class="text-link" href="${escapeHtml(pre?.htmlUrl || RELEASES_URL)}" target="_blank" rel="noopener noreferrer" data-release-pre-page>${isEn ? "Release Notes" : "版本说明"}${icon("arrow-up-right")}</a>
-      </div>
-
-      <div class="dock" data-dock>
-        <a class="dock-pill dock-pill--accent" href="${prefix}/docs/">
-          ${icon("book")}
-          <span>${isEn ? "Docs" : "使用文档"}</span>
-        </a>
-
-        <div class="dock-pop-wrap">
-          <button type="button" class="dock-pill" data-pop-trigger="qq-groups" aria-expanded="false" aria-controls="pop-qq-groups">
-            ${icon("message-circle")}
-            <span>${isEn ? "QQ Groups" : "QQ 群"}</span>
-          </button>
-          <div class="dock-popover dock-popover--qq" id="pop-qq-groups" data-pop-panel="qq-groups" hidden>
+          <div class="hero-helper-row">
+            <a class="helper-pill helper-pill--honey" href="${mirrorUrl}" target="_blank" rel="noopener noreferrer">
+              ${icon("flash")}
+              <span>${isEn ? "Mirror酱 Fast CDN" : "国内高速 Mirror酱"}</span>
+              ${icon("arrow-up-right")}
+            </a>
+            <span class="helper-dot" aria-hidden="true">·</span>
             <button
               type="button"
-              class="pop-item"
+              class="helper-link tnum"
               data-copy-text="${QQ_COMMUNITY_GROUP}"
-              data-copy-toast="${isEn ? `Copied Community QQ group: ${QQ_COMMUNITY_GROUP}` : `已复制用户交流群号：${QQ_COMMUNITY_GROUP}`}"
+              data-copy-toast="${isEn ? `Copied Community QQ group: ${QQ_COMMUNITY_GROUP}` : `已复制官方交流群号：${QQ_COMMUNITY_GROUP}`}"
             >
-              <span class="pop-item__body">
-                <strong>${isEn ? "Community Group" : "用户交流群"}</strong>
-                <span class="pop-item__meta tnum">${QQ_COMMUNITY_GROUP} · ${isEn ? "Open" : "免费开放"}</span>
-              </span>
-              ${icon("copy")}
+              ${icon("message-circle")}
+              <span class="copy-label">${isEn ? `QQ ${QQ_COMMUNITY_GROUP}` : `官方交流群 ${QQ_COMMUNITY_GROUP}`}</span>
             </button>
-            <button
-              type="button"
-              class="pop-item"
-              data-copy-text="${QQ_DEV_GROUP}"
-              data-copy-toast="${isEn ? `Copied Developer QQ group: ${QQ_DEV_GROUP} (GitHub verification required)` : `已复制开发群号：${QQ_DEV_GROUP}（入群需 GitHub 验证）`}"
-            >
-              <span class="pop-item__body">
-                <strong>${isEn ? "Developer Group" : "开发者群"}</strong>
-                <span class="pop-item__meta tnum">${QQ_DEV_GROUP} · ${isEn ? "GitHub verify" : "需 GitHub 验证"}</span>
-              </span>
-              ${icon("copy")}
-            </button>
+            <span class="helper-dot" aria-hidden="true">·</span>
+            <span class="helper-muted">${isEn ? "AGPL-3.0 Free Forever" : "AGPL-3.0 永久免费"}</span>
           </div>
+
+          <div class="release-pre-note" data-release-pre-wrap${pre ? "" : " hidden"}>
+            ${icon("flask")}
+            <span>${isEn ? "Latest Beta:" : "测试通道最新："}</span>
+            <a class="text-link tnum" href="${escapeHtml(preApkUrl)}" data-release-pre-link>
+              <span data-release-pre-meta>${escapeHtml(preMeta)}</span>
+              ${icon("download")}
+            </a>
+            <span aria-hidden="true">·</span>
+            <a class="text-link" href="${escapeHtml(pre?.htmlUrl || RELEASES_URL)}" target="_blank" rel="noopener noreferrer" data-release-pre-page>${isEn ? "Notes" : "说明"}${icon("arrow-up-right")}</a>
+          </div>
+
+          <div class="l2-stats">${kpiHtml}</div>
         </div>
 
-        <a class="dock-pill" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">
-          ${icon("star")}
-          <span class="tnum" data-gh-stars-prefix="GitHub · ★ ">GitHub · ★ ${starsDisplay}</span>
-        </a>
-
-        <a class="dock-pill" href="${ISSUES_URL}" target="_blank" rel="noopener noreferrer">
-          ${icon("bug")}
-          <span>${isEn ? "Issues" : "问题反馈"}</span>
-        </a>
-
-        <div class="dock-pop-wrap">
-          <button type="button" class="dock-pill" data-pop-trigger="links" aria-expanded="false" aria-controls="pop-links">
-            ${icon("link")}
-            <span>${isEn ? "Ecosystem" : "友情链接"}</span>
-          </button>
-          <div class="dock-popover" id="pop-links" data-pop-panel="links" hidden>
-            <a class="pop-link" href="https://maa.plus/" target="_blank" rel="noopener noreferrer"><span>MAA</span>${icon("arrow-up-right")}</a>
-            <a class="pop-link" href="https://maapetit.com/" target="_blank" rel="noopener noreferrer"><span>MaaPetit</span>${icon("arrow-up-right")}</a>
-            <a class="pop-link" href="https://github.com/MaaEnd/MaaEnd" target="_blank" rel="noopener noreferrer"><span>MaaEnd</span>${icon("arrow-up-right")}</a>
-            <a class="pop-link" href="https://github.com/MaaXYZ/MaaFramework" target="_blank" rel="noopener noreferrer"><span>MaaFramework</span>${icon("arrow-up-right")}</a>
-            <a class="pop-link" href="${SHIZUKU_URL}" target="_blank" rel="noopener noreferrer"><span>Shizuku</span>${icon("arrow-up-right")}</a>
-          </div>
-        </div>
-      </div>
-
-      <div class="hero-status">
-        <span>${isEn ? "AGPL-3.0 Free & Open Source" : "AGPL-3.0 开源免费"}</span>
-        <span aria-hidden="true">·</span>
-        <a class="hero-scroll-link" href="#features">${isEn ? "Scroll down to explore PetitMeow" : "向下滑动探索星布喵"}${icon("arrow-down")}</a>
+        ${renderL2PhoneStage(lang, screens)}
       </div>
     </section>
 
-    <section class="metrics-band" id="features">
-      <div class="wrap metrics-grid">${metricsHtml}</div>
+    <section class="section section--tinted" id="features" data-reveal>
+      <div class="wrap">
+        <div class="bento-head">
+          <div class="section-head">
+            <div class="section-kicker">${isEn ? `Core Feature Mosaic · ${m.groupCount} Groups / ${m.taskCount} Tasks` : `核心功能全景 · ${m.groupCount} 大分组 ${m.taskCount} 项任务`}</div>
+            <h2 class="section-title">${isEn ? "Cozy Automation Built Around Your Daily Play" : "一目了然的治愈功能拼图"}</h2>
+          </div>
+          <a class="text-link" href="#capabilities">${isEn ? `Explore all ${m.taskCount} tasks` : `查看全部 ${m.taskCount} 项任务分组`}${icon("arrow-down")}</a>
+        </div>
+
+        <div class="bento-grid">
+          <article class="bento-card bento-card--leaf bento-span-7" data-reveal style="--stagger-i:0">
+            <div class="bento-card__copy">
+              <span class="pastel-tag pastel-tag--sky">${isEn ? `Flagship · ${groupCountMap.periodic || 5} Fishing Scenes` : `旗舰核心 · ${groupCountMap.periodic || 5} 大钓鱼场景`}</span>
+              <h3 class="bento-card__title">${isEn ? "5-Scene Auto Fishing & 30 Hz Bite Hook" : "全能自动钓鱼 & 30 Hz 极速提竿"}</h3>
+              <p class="bento-card__desc">${isEn ? "Fixed, coastal, river, inland pond & bazaar bridge fishing with non-exclusive knock-audio detection, auto-cooking stamina recovery & UID-masked rare catch album." : "覆盖定点、海岸巡逻、河道、鱼塘沿线与星空街市绕桥；支持上钩音效非独占混音、缺体力自动做菜返海与炫彩渔获自动截存。"}</p>
+              <div class="bento-chips">
+                <span class="bento-chip">${isEn ? "4 Cast Strategies" : "4 套抛竿策略"}</span>
+                <span class="bento-chip tnum">${isEn ? `${visionPairs} ONNX Pairs` : `${visionPairs} 组双精度 ONNX`}</span>
+                <span class="bento-chip">${isEn ? "Auto UID Mask" : "UID 自动遮黑"}</span>
+              </div>
+            </div>
+            <div class="bento-card__media">
+              <div class="mini-phone">
+                <img src="/assets/screens/app-settings.webp" alt="${isEn ? "Settings & model options preview" : "设置与视觉模型选项实机画面"}" width="540" height="1102" loading="lazy" decoding="async">
+              </div>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--honey bento-span-5" data-reveal style="--stagger-i:1">
+            <div class="bento-card__top">
+              <span class="pastel-tag pastel-tag--butter">${isEn ? "Daily Claims & Workbenches" : "日常 & 离线工作台"}</span>
+              ${renderArtFigure("tika-mascot.webp", isEn ? "Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手", "art-figure--bento")}
+            </div>
+            <h3 class="bento-card__title">${isEn ? "Daily Routine + Hybrid Flower & Recipe Workbenches" : "日常一条龙 + 杂交花 / 食谱工作台"}</h3>
+            <p class="bento-card__desc">${isEn ? `${groupCountMap.routine || 13} daily claim tasks with zero paid-tap risk; built-in hybrid flower planner, recipe pricing calculator, encyclopedia sync & multi-account catch ledger.` : `${groupCountMap.routine || 13} 项日常领奖严防误触付费项；内置杂交花求解排布、菜谱售价试算、图鉴同步与多账号渔获账本。`}</p>
+            <div class="bento-chips">
+              <span class="bento-chip">${isEn ? "17 Neighbor Chats" : "17 位友邻对话"}</span>
+              <span class="bento-chip">${isEn ? "Full ZIP Backup" : "全量 ZIP 备份"}</span>
+              <span class="bento-chip">${isEn ? "24 Rhythm Charts" : "24 首节奏谱面"}</span>
+            </div>
+          </article>
+
+          <article class="bento-card bento-card--blush bento-span-5" data-reveal style="--stagger-i:2">
+            <span class="pastel-tag pastel-tag--blush">${isEn ? "Gathering & Island Panorama" : "采集与全岛建图"}</span>
+            <h3 class="bento-card__title">${isEn ? "White-Line Woodcutting, Beachcombing & Minimap" : "白线砍树、双道赶海与悬浮小地图"}</h3>
+            <p class="bento-card__desc">${isEn ? "Follow white guidance lines for low-angle orchard chopping & flower picking, snowball-safe beachcombing with tongs, plus interactive FloatingX island panorama editor." : "沿白线低视角摇果砍树与采花、防涉水屏蔽雪球赶海，支持全岛建图与悬浮透明小地图编辑。"}</p>
+          </article>
+
+          <article class="bento-card bento-span-7" data-reveal style="--stagger-i:3">
+            <span class="pastel-tag pastel-tag--neutral">${isEn ? `3 Backends · 5 Remote Bots · ${m.mcpToolCount} MCP Tools` : `三后端 · 5 端 Bot 远控 · ${m.mcpToolCount} 项本地 MCP`}</span>
+            <h3 class="bento-card__title">${isEn ? "Shizuku Off-Screen Mode & Remote Control via QQ / Telegram / WeChat" : "Shizuku 息屏挂机，QQ / Telegram / 微信随时查进度"}</h3>
+            <p class="bento-card__desc">${isEn ? `Supports Shizuku & Root 720P/1080P virtual displays plus zero-privilege Accessibility; opt-in two-way remote commands over QQ Bot v2, Telegram, Discord, KOOK & WeChat ClawBot, and ${m.mcpToolCount} local MCP tools (all OFF by default).` : `支持 Shizuku、Root 后台虚拟屏与零提权无障碍模式；内置 QQ 官方 Bot v2、Telegram、Discord、KOOK 与微信 ClawBot 双向指令，${m.mcpToolCount} 项本地 MCP 工具默认关闭零静默联网。`}</p>
+          </article>
+        </div>
+      </div>
     </section>
 
-    <section class="section wrap" id="capabilities" data-reveal>
+    <section class="section wrap section--deferred" id="capabilities" data-reveal>
       <div class="section-head">
-        <div class="section-kicker">${isEn ? "Full-Stack v0.3.11 Architecture" : "v0.3.11 全栈重构 · 核心能力全景"}</div>
-        <h2 class="section-title">${isEn ? `${m.taskCount} Tasks Across ${m.groupCount} Groups, Built for Cozy Daily Play` : `覆盖 ${m.groupCount} 大分组 ${m.taskCount} 项任务，从日常领奖到离线工作台`}</h2>
-        <p class="section-desc">${isEn ? `Powered by MaaFramework v6.0.0, ${m.templateCount} dual-resolution template sets, and ${visionPairs} dual-precision ONNX model pairs — runs smoothly across Official, Bilibili & Global clients.` : `底层升级 MaaFramework v6.0.0、${m.templateCount} 组双分辨率无损模板与 ${visionPairs} 组双精度 ONNX 视觉模型；支持官服、B 服与国际服一键切换。`}</p>
+        <div class="section-kicker">${escapeHtml(isEn ? `Synced Upstream · ${tag} Architecture` : `上游单源同步 · ${tag} 全栈能力`)}</div>
+        <h2 class="section-title">${isEn ? `All ${m.groupCount} Groups (${m.taskCount} Tasks) at a Glance` : `完整 ${m.groupCount} 大分组 · ${m.taskCount} 项任务全景`}</h2>
+        <p class="section-desc">${isEn ? `Powered by MaaFramework v6.0.0, ${m.templateCount} dual-resolution template sets, and ${visionPairs} dual-precision ONNX model pairs across Official, Bilibili & Global clients.` : `底层基于 MaaFramework v6.0.0、${m.templateCount} 组双分辨率无损模板与 ${visionPairs} 组双精度 ONNX 视觉模型；支持官服、B 服与国际服一键切换。`}</p>
       </div>
-      <div class="cap-grid">${featureCardsHtml}</div>
+      <div class="cap-grid">${allGroupsHtml}</div>
       <div class="arch-strip" data-reveal>${archSpecsHtml}</div>
     </section>
 
-    <section class="section section--tinted" data-reveal>
+    <section class="section section--tinted section--deferred" data-reveal>
       <div class="wrap">
-      <div class="section-head">
-        <h2 class="section-title">${isEn ? "Three Control Backends & Background Virtual Display" : "三后端架构与 720P / 1080P 后台虚拟屏"}</h2>
-        <p class="section-desc">${isEn ? "Run off-screen via Shizuku wireless debugging with zero PC tethering, or fall back seamlessly to standard Accessibility when you prefer zero privileges." : "通过 Shizuku 无线调试免电脑开启独立虚拟屏，息屏或切回日常应用继续挂机；不便提权时亦可自动降级至无障碍前台运行。"}</p>
-      </div>
-      <div class="table-scroll">
-        <table class="spec-table">
-          <thead>
-            <tr>
-              <th>${isEn ? "Backend" : "运行后端"}</th>
-              <th>${isEn ? "Privilege" : "权限要求"}</th>
-              <th>${isEn ? "Display Mode" : "显示模式"}</th>
-              <th>${isEn ? "Touch & Pulse Profile" : "触控与钓鱼脉冲策略"}</th>
-            </tr>
-          </thead>
-          <tbody>${backendRows}</tbody>
-        </table>
-      </div>
-      <div class="section-foot">
-        <a class="text-link" href="${prefix}/guide/#backend-wizard">${isEn ? "Compare steps in the interactive backend wizard" : "前往交互式后端配置向导查看完整步骤与避坑点"}${icon("arrow-right")}</a>
-      </div>
+        <div class="section-head">
+          <h2 class="section-title">${isEn ? "Three Control Backends & Background Virtual Display" : "三后端架构与 720P / 1080P 后台虚拟屏"}</h2>
+          <p class="section-desc">${isEn ? "Run off-screen via Shizuku wireless debugging with zero PC tethering, or fall back seamlessly to standard Accessibility when you prefer zero privileges." : "通过 Shizuku 无线调试免电脑开启独立虚拟屏，息屏或切回日常应用继续挂机；不便提权时亦可自动降级至无障碍前台运行。"}</p>
+        </div>
+        <div class="table-scroll">
+          <table class="spec-table">
+            <thead>
+              <tr>
+                <th>${isEn ? "Backend" : "运行后端"}</th>
+                <th>${isEn ? "Privilege" : "权限要求"}</th>
+                <th>${isEn ? "Display Mode" : "显示模式"}</th>
+                <th>${isEn ? "Touch & Pulse Profile" : "触控与钓鱼脉冲策略"}</th>
+              </tr>
+            </thead>
+            <tbody>${backendRows}</tbody>
+          </table>
+        </div>
+        <div class="section-foot">
+          <a class="text-link" href="${prefix}/guide/#backend-wizard">${isEn ? "Compare steps in the interactive backend wizard" : "前往交互式后端配置向导查看完整步骤与避坑点"}${icon("arrow-right")}</a>
+        </div>
       </div>
     </section>
 
-    <section class="section section--sky" data-reveal>
+    <section class="section section--sky section--deferred" data-reveal>
       <div class="wrap">
         <div class="split-head">
           <div class="section-head">
-            <h2 class="section-title">${isEn ? `${m.taskCount} Tasks × ${m.presetCount} Presets & Island Panorama Mapping` : `${m.taskCount} 项任务 × ${m.presetCount} 套预设与多场景巡逻`}</h2>
-            <p class="section-desc">${isEn ? `From daily claims, ONNX coastal/fish/cast-ring detection, and inland pond fishing to white-line woodcutting & island panoramas — pick any of the ${m.presetCount} built-in presets to inspect its real task pipeline.` : `覆盖每日领奖、ONNX 海岸/鱼影/抛竿圈识别与内陆鱼塘钓鱼、双道赶海、白线砍树、11 级探索辅助与 H_rect 岛屿建图。切换下方 ${m.presetCount} 套真实内置预设查看任务链与护栏。`}</p>
+            <h2 class="section-title">${isEn ? `${m.presetCount} One-Tap Presets & Task Pipelines` : `${m.presetCount} 套一键预设与真实任务编排`}</h2>
+            <p class="section-desc">${isEn ? `Pick any of the ${m.presetCount} built-in presets below to inspect its live task pipeline, default parameters, and safety guardrails.` : `切换下方 ${m.presetCount} 套实时同步的内置预设，直接查看任务链、默认参数与防误触护栏。`}</p>
           </div>
           ${renderArtFigure("tika-mascot.webp", isEn ? "Hand-drawn rough-crayon illustration of Tika waving with an avocado" : "粗蜡笔手绘缇卡抱牛油果挥手特写插画", "art-figure--aside")}
         </div>
@@ -477,7 +531,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       </div>
     </section>
 
-    <section class="section wrap" data-reveal>
+    <section class="section wrap section--deferred" data-reveal>
       <div class="split-feature">
         <div class="split-feature__copy">
           <div class="section-head">
@@ -492,7 +546,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       </div>
     </section>
 
-    <section class="section section--tinted" data-reveal>
+    <section class="section section--tinted section--deferred" data-reveal>
       <div class="wrap">
         <div class="section-head">
           <h2 class="section-title">${isEn ? "Up and Running in Three Steps" : "三步完成首次上手"}</h2>
@@ -501,7 +555,7 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       </div>
     </section>
 
-    <section class="section wrap" data-reveal>
+    <section class="section wrap section--deferred" data-reveal>
       <div class="release-band">
         <div class="release-band__head">
           <div>
@@ -514,20 +568,20 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
       </div>
     </section>
 
-    <section class="section section--tinted" id="contributors" data-reveal>
+    <section class="section section--tinted section--deferred" id="contributors" data-reveal>
       <div class="wrap">
         <div class="release-band__head">
           <div>
             <h2 class="section-title">${isEn ? "Open-Source Contributors" : "开源贡献者"}</h2>
             <p class="section-desc">${escapeHtml(
               isEn
-                ? `Built by ${m.contributors?.stats?.total || 0} community developers across PetitMeow and upstream MaaPetit — synced automatically from GitHub.`
-                : `感谢来自 PetitMeow 本仓与上游源版 MaaPetit 的 ${m.contributors?.stats?.total || 0} 位开源贡献者，头像名单自动与上游仓库同步。`,
+                ? `Built by ${totalContributors} community developers across PetitMeow and upstream MaaPetit — showing top contributors below.`
+                : `感谢来自 PetitMeow 本仓与上游源版 MaaPetit 的 ${totalContributors} 位开源贡献者（首页展示前 24 位活跃贡献者）。`,
             )}</p>
           </div>
-          <a class="text-link" href="${prefix}/docs/contributors/">${isEn ? "Contributors Details" : "查看贡献者明细"}${icon("arrow-right")}</a>
+          <a class="text-link" href="${prefix}/docs/contributors/">${isEn ? `View All ${totalContributors} Contributors` : `查看全部 ${totalContributors} 位贡献者`}${icon("arrow-right")}</a>
         </div>
-        ${renderContributorsWallHtml(m.contributors, { lang, showDetailLink: false })}
+        ${renderContributorsWallHtml(compactContributors, { lang, showDetailLink: false })}
       </div>
     </section>
   `;
@@ -541,7 +595,10 @@ export function renderHomePage({ lang, release, meta = null, spriteSvg }) {
     bodyHtml,
     spriteSvg,
     pageClass: "page-home",
+    pageCssKey: "home",
     release,
     meta: m,
+    assets,
+    extraHead,
   });
 }

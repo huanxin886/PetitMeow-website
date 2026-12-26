@@ -1,115 +1,18 @@
 /* ==========================================================================
-   PetitMeow v3 Design System — Cozy Starlight Daylight & Starry Night Tokens
-   默认：晴空暖纸浅色 (#FDFBF7)；可选：治愈星夜深色 (#11141E)
-   严守 4px 间距网格、无盒中盒、Geist 字体、Reicon 24×24 框与明显丝滑滚屏展开
+   PetitMeow v4 Design System — C1 Cozy Oat & Moss Green / Warm Pine Starry Night
+   默认：午后暖燕麦浅色 (#FDFBF5) + 苔藓牛油果绿 (#3B6B35)；
+   可选：暖松星夜深色 (#151814) + 鼠尾草柔绿 (#8CC67A)；
+   5 档多字体零浪费按需切换（默认 ③ 元气甜圆 ZCOOL KuaiLe + Fredoka），严守 4px 间距网格。
    ========================================================================== */
 
-/* ---- Self-hosted Geist (400/500/600/700, latin & latin-ext) ---- */
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400;
-  src: url("/assets/fonts/geist-latin-ext-400-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400;
-  src: url("/assets/fonts/geist-latin-400-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/assets/fonts/geist-latin-ext-500-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/assets/fonts/geist-latin-500-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/assets/fonts/geist-latin-ext-600-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/assets/fonts/geist-latin-600-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("/assets/fonts/geist-latin-ext-700-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Geist";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("/assets/fonts/geist-latin-700-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-/* ---- Self-hosted Geist Mono (400/500/600/700, latin & latin-ext) ---- */
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 400;
-  src: url("/assets/fonts/geist-mono-latin-ext-400-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
+/* ---- Self-hosted Geist Mono (仅保留命中的 latin 400/600，其余 4 套正文/标题字体由按需 CSS 注入) ---- */
 @font-face {
   font-family: "Geist Mono";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
   src: url("/assets/fonts/geist-mono-latin-400-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/assets/fonts/geist-mono-latin-ext-500-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("/assets/fonts/geist-mono-latin-500-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("/assets/fonts/geist-mono-latin-ext-600-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Geist Mono";
@@ -117,69 +20,57 @@
   font-display: swap;
   font-weight: 600;
   src: url("/assets/fonts/geist-mono-latin-600-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("/assets/fonts/geist-mono-latin-ext-700-normal.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Geist Mono";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("/assets/fonts/geist-mono-latin-700-normal.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
-/* ---- Default: Cozy Starlight Daylight (晴空暖纸浅色 #FDFBF7) ---- */
+/* ---- C1 Default: Cozy Oat & Moss Daylight (午后暖燕麦浅色 #FDFBF5) ---- */
 :root,
 :root[data-theme="light"] {
-  --bg: #FDFBF7;
-  --bg-subtle: #F4F2EA;
-  --bg-sky: #EEF5FF;
+  --bg: #FDFBF5;
+  --bg-subtle: #F5F0E4;
+  --bg-sky: #EEF4E9;
+  --bg-tray: #F3EDE0;
   --bg-elev: #FFFFFF;
-  --bg-hover: #ECE9DF;
-  --border: rgba(24, 24, 27, 0.08);
-  --border-strong: rgba(24, 24, 27, 0.14);
-  --text: #18181B;
-  --text-body: #3E414C;
-  --text-muted: #646873;
-  --accent: #2F7CF6;
-  --accent-hover: #1D68E0;
-  --accent-soft: #EAF3FF;
+  --bg-hover: #ECE5D6;
+  --border: rgba(45, 38, 32, 0.09);
+  --border-strong: rgba(45, 38, 32, 0.16);
+
+  --text: #2D2620;
+  --text-body: #4B4138;
+  --text-muted: #6A5E53;
+  --accent: #3B6B35;
+  --accent-hover: #2E5629;
+  --accent-soft: #EBF4E4;
   --accent-on: #FFFFFF;
 
-  --mirror-bg: linear-gradient(135deg, #D97706 0%, #EA580C 100%);
-  --mirror-bg-hover: linear-gradient(135deg, #B45309 0%, #C2410C 100%);
+  --mirror-bg: linear-gradient(135deg, #9F5B09 0%, #8C4A05 100%);
+  --mirror-bg-hover: linear-gradient(135deg, #874C06 0%, #733B03 100%);
   --mirror-on: #FFFFFF;
-  --mirror-shadow: 0 8px 20px rgba(217, 119, 6, 0.22);
+  --mirror-shadow: 0 8px 20px rgba(140, 74, 5, 0.22);
 
-  --pastel-sky: #EAF3FF;
-  --pastel-sky-ink: #1D68E0;
-  --pastel-butter: #FFF6DF;
-  --pastel-butter-ink: #9A6700;
-  --pastel-blush: #FDECF2;
-  --pastel-blush-ink: #BE386C;
+  --pastel-sky: #EBF4E4;
+  --pastel-sky-ink: #2B5226;
+  --pastel-butter: #FCF1D5;
+  --pastel-butter-ink: #7F4E00;
+  --pastel-blush: #FDEEF3;
+  --pastel-blush-ink: #A02E59;
 
-  --glass: rgba(253, 251, 247, 0.86);
-  --glass-strong: rgba(253, 251, 247, 0.94);
-  --phone-bezel: #1F232C;
-  --overlay-scrim: rgba(17, 20, 30, 0.48);
-  --shadow-pop: 0 12px 28px rgba(24, 24, 27, 0.08);
-  --shadow-phone: 0 18px 40px rgba(24, 24, 27, 0.13);
-  --shadow-phone-wing: 0 10px 24px rgba(24, 24, 27, 0.08);
-  --paper-frame: #FAF8F3;
+  --glass: rgba(253, 251, 245, 0.96);
+  --glass-strong: rgba(253, 251, 245, 0.90);
+  --phone-bezel: #342E28;
+  --overlay-scrim: rgba(21, 24, 20, 0.50);
+  --shadow-pop: 0 12px 28px rgba(45, 38, 32, 0.09);
+  --shadow-phone: 0 22px 48px rgba(56, 42, 26, 0.18), 0 6px 14px rgba(56, 42, 26, 0.09);
+  --shadow-phone-wing: 0 16px 34px rgba(56, 42, 26, 0.14), 0 4px 10px rgba(56, 42, 26, 0.07);
 
-  --font-sans: "Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-display: "PM-Fredoka", "PM-KuaiLe", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans: "PM-Nunito", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --display-weight: 600;
 
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-reveal: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --dur-fast: 160ms;
   --dur-mid: 240ms;
 
@@ -191,42 +82,71 @@
   --wrap-max: 1200px;
 }
 
-/* ---- Optional: Cozy Starry Night (治愈星夜深色 #11141E) ---- */
+/* ---- C1 Optional: Warm Pine Starry Night (暖松星夜深色 #151814) ---- */
 :root[data-theme="dark"] {
-  --bg: #11141E;
-  --bg-subtle: #181C2A;
-  --bg-sky: #151B2D;
-  --bg-elev: #1B2030;
-  --bg-hover: #242A3E;
-  --border: rgba(244, 245, 248, 0.09);
-  --border-strong: rgba(244, 245, 248, 0.16);
-  --text: #F4F5F8;
-  --text-body: #CDD2E0;
-  --text-muted: #9CA3B5;
-  --accent: #60A5FA;
-  --accent-hover: #93C5FD;
-  --accent-soft: rgba(96, 165, 250, 0.16);
-  --accent-on: #11141E;
+  --bg: #151814;
+  --bg-subtle: #1B2019;
+  --bg-sky: #182018;
+  --bg-tray: #1D231B;
+  --bg-elev: #222920;
+  --bg-hover: #2A3327;
+  --border: rgba(245, 242, 234, 0.10);
+  --border-strong: rgba(245, 242, 234, 0.18);
 
-  --mirror-bg: linear-gradient(135deg, #FBBF24 0%, #F59E0B 100%);
-  --mirror-bg-hover: linear-gradient(135deg, #FCD34D 0%, #FBBF24 100%);
-  --mirror-on: #11141E;
-  --mirror-shadow: 0 8px 24px rgba(245, 158, 11, 0.26);
+  --text: #F5F2EA;
+  --text-body: #D2CEC3;
+  --text-muted: #A4A196;
+  --accent: #8CC67A;
+  --accent-hover: #A3D693;
+  --accent-soft: rgba(140, 198, 122, 0.16);
+  --accent-on: #121A10;
 
-  --pastel-sky: rgba(96, 165, 250, 0.16);
-  --pastel-sky-ink: #93C5FD;
-  --pastel-butter: rgba(251, 191, 36, 0.15);
-  --pastel-butter-ink: #FCD34D;
-  --pastel-blush: rgba(244, 114, 182, 0.15);
-  --pastel-blush-ink: #F9A8D4;
+  --mirror-bg: linear-gradient(135deg, #ECC059 0%, #D9A234 100%);
+  --mirror-bg-hover: linear-gradient(135deg, #F5CE71 0%, #E6B142 100%);
+  --mirror-on: #181308;
+  --mirror-shadow: 0 8px 24px rgba(217, 162, 52, 0.24);
 
-  --glass: rgba(17, 20, 30, 0.84);
-  --glass-strong: rgba(17, 20, 30, 0.94);
-  --phone-bezel: #2B3246;
-  --overlay-scrim: rgba(6, 8, 14, 0.72);
-  --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.42);
-  --shadow-phone: 0 20px 48px rgba(0, 0, 0, 0.52);
-  --shadow-phone-wing: 0 12px 28px rgba(0, 0, 0, 0.36);
+  --pastel-sky: rgba(140, 198, 122, 0.16);
+  --pastel-sky-ink: #A6D996;
+  --pastel-butter: rgba(236, 192, 89, 0.16);
+  --pastel-butter-ink: #F6CF72;
+  --pastel-blush: rgba(244, 152, 184, 0.16);
+  --pastel-blush-ink: #F8B4CD;
+
+  --glass: rgba(21, 24, 20, 0.96);
+  --glass-strong: rgba(21, 24, 20, 0.88);
+  --phone-bezel: #323B2F;
+  --overlay-scrim: rgba(8, 10, 8, 0.72);
+  --shadow-pop: 0 14px 36px rgba(0, 0, 0, 0.44);
+  --shadow-phone: 0 20px 48px rgba(0, 0, 0, 0.56);
+  --shadow-phone-wing: 0 12px 28px rgba(0, 0, 0, 0.38);
+}
+
+/* ---- 5-Mode Multi-Font Switching (:root[data-font]) ---- */
+:root[data-font="kuaile"] {
+  --font-display: "PM-Fredoka", "PM-KuaiLe", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans: "PM-Nunito", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --display-weight: 600;
+}
+:root[data-font="marker"] {
+  --font-display: "PM-Nunito", "PM-Marker", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans: "PM-Nunito", "PM-Marker", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --display-weight: 700;
+}
+:root[data-font="wenkai"] {
+  --font-display: "PM-Nunito", "PM-WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", serif;
+  --font-sans: "PM-Nunito", "PM-WenKai", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --display-weight: 700;
+}
+:root[data-font="modern"] {
+  --font-display: "Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-sans: "Geist", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --display-weight: 700;
+}
+:root[data-font="system"] {
+  --font-display: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --font-sans: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --display-weight: 700;
 }
 
 /* ---- View Transitions API 圆心扩散换肤 ---- */
@@ -285,14 +205,6 @@ code, pre, kbd { font-family: var(--font-mono); }
 
 .tnum { font-variant-numeric: tabular-nums; }
 
-.sr-sprite {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-
 .skip-link {
   position: fixed;
   top: -64px;
@@ -313,10 +225,10 @@ code, pre, kbd { font-family: var(--font-mono); }
   outline-offset: 2px;
 }
 
-/* ---- Reicon 24×24 容器 + 18px 内部图形 ---- */
+/* ---- Crisp 24×24 Geometric Stroke Icon Box ---- */
 .ico {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -336,48 +248,418 @@ code, pre, kbd { font-family: var(--font-mono); }
 
 .section {
   overflow-x: clip;
-  padding-top: 96px;
-  padding-bottom: 96px;
+  padding-top: 88px;
+  padding-bottom: 88px;
 }
 .section--tinted { background: var(--bg-subtle); }
 .section--sky { background: var(--bg-sky); }
+.section--deferred {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+.section--deferred.is-revealed {
+  content-visibility: visible;
+}
 
 .section-head {
   max-width: 720px;
-  margin-bottom: 40px;
+  margin-bottom: 36px;
+}
+.section-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  letter-spacing: 0.01em;
+}
+.section-kicker::before {
+  content: "✦";
+  font-size: 12px;
 }
 .section-title {
   margin: 0;
+  font-family: var(--font-display);
   font-size: 32px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-weight: var(--display-weight);
+  line-height: 1.22;
+  letter-spacing: -0.015em;
   color: var(--text);
+  text-wrap: balance;
 }
 .section-desc {
-  margin: 16px 0 0;
+  margin: 12px 0 0;
   font-size: 16px;
   color: var(--text-body);
   line-height: 1.65;
 }
 .section-foot { margin-top: 24px; }
 
-/* ---- 清晰可见、丝滑舒展的滚屏逐层展开 ([data-reveal]) ---- */
+/* ---- Subpage Hero (Shared Across Download / Guide / Docs Index) ---- */
+.page-hero {
+  padding-top: 48px;
+  padding-bottom: 56px;
+  border-bottom: 1px solid var(--border);
+  text-align: center;
+}
+.page-hero__grid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  max-width: 780px;
+  margin: 0 auto;
+}
+.page-hero__copy,
+.page-hero__grid > div {
+  min-width: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.page-hero .dl-release-pill {
+  justify-content: center;
+  margin-left: auto;
+  margin-right: auto;
+}
+.page-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 3.6vw, 40px);
+  font-weight: var(--display-weight);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  text-wrap: balance;
+}
+.page-lead {
+  margin: 16px auto 0;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--text-body);
+  max-width: 680px;
+  text-align: center;
+  text-wrap: pretty;
+}
+.hero-cta-row {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+/* ---- Transparent Alpha-WebP Character Art (Zero White Box, Smooth Dark Sticker Edge) ---- */
+.art-figure {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.art-figure img {
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 8px 16px rgba(45, 38, 32, 0.11));
+}
+:root[data-theme="dark"] .art-figure img {
+  filter:
+    drop-shadow(0 0 1.5px rgba(253, 251, 245, 0.92))
+    drop-shadow(0 0 1.5px rgba(253, 251, 245, 0.92))
+    drop-shadow(0 12px 24px rgba(0, 0, 0, 0.44));
+}
+.art-figure--page {
+  order: -1;
+  width: 152px;
+  margin: 0 auto;
+}
+.art-figure--aside { width: 176px; flex-shrink: 0; }
+.art-figure--tall { width: 280px; max-width: 100%; }
+
+/* ---- Scroll Reveal ([data-reveal], 零常驻合成层 will-change) ---- */
 .js-reveal [data-reveal] {
   opacity: 0;
-  transform: translate3d(0, 32px, 0) scale(0.98);
+  transform: translate3d(0, 24px, 0);
   transition:
-    opacity 540ms var(--ease-reveal) calc(var(--stagger-i, 0) * 70ms),
-    transform 540ms var(--ease-reveal) calc(var(--stagger-i, 0) * 70ms);
-  will-change: opacity, transform;
+    opacity 460ms var(--ease-reveal) calc(min(var(--stagger-i, 0), 4) * 50ms),
+    transform 460ms var(--ease-reveal) calc(min(var(--stagger-i, 0), 4) * 50ms);
 }
 .js-reveal [data-reveal].is-revealed {
   opacity: 1;
   transform: none;
-  will-change: auto;
 }
 
-/* ---- Buttons & Links ---- */
+/* ---- Shared Badges, Pills & Editorial Tables ---- */
+.table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.spec-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.spec-table th {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.spec-table td {
+  padding: 16px 16px 16px 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-body);
+  vertical-align: top;
+}
+.spec-table .col-key {
+  min-width: 160px;
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+.spec-table strong { color: var(--text); font-weight: 600; }
+.table-sub { margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+
+.pastel-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 0 8px;
+  min-height: 24px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.pastel-tag--sky { background: var(--pastel-sky); color: var(--pastel-sky-ink); }
+.pastel-tag--butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
+.pastel-tag--blush { background: var(--pastel-blush); color: var(--pastel-blush-ink); }
+.pastel-tag--muted,
+.pastel-tag--neutral { background: var(--bg-hover); color: var(--text-body); }
+
+.pastel-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.pastel-icon--sky { background: var(--pastel-sky); color: var(--pastel-sky-ink); }
+.pastel-icon--butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
+.pastel-icon--blush { background: var(--pastel-blush); color: var(--pastel-blush-ink); }
+
+.step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+.step-badge--sky { background: var(--pastel-sky); color: var(--pastel-sky-ink); }
+.step-badge--butter { background: var(--pastel-butter); color: var(--pastel-butter-ink); }
+.step-badge--blush { background: var(--pastel-blush); color: var(--pastel-blush-ink); }
+
+.dl-subhead {
+  margin: 32px 0 12px;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: var(--display-weight);
+  color: var(--text);
+}
+
+/* ---- Shared Callouts & Code Blocks (Used on Download / Guide / Docs) ---- */
+.callout {
+  margin: 24px 0;
+  padding: 16px 20px;
+  border-radius: var(--radius-md);
+  border-left: 3px solid var(--accent);
+  background: var(--bg-subtle);
+}
+.callout--tip {
+  border-left-color: var(--accent);
+  background: var(--pastel-sky);
+}
+.callout--tip .callout__title { color: var(--pastel-sky-ink); }
+.callout--warning,
+.callout--important {
+  border-left-color: #B4690E;
+  background: var(--pastel-butter);
+}
+.callout--warning .callout__title,
+.callout--important .callout__title { color: var(--pastel-butter-ink); }
+.callout--caution {
+  border-left-color: #C23668;
+  background: var(--pastel-blush);
+}
+.callout--caution .callout__title { color: var(--pastel-blush-ink); }
+.callout__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.callout__body { font-size: 14px; color: var(--text-body); line-height: 1.65; }
+.callout__body p:last-child, .callout__body ul:last-child { margin-bottom: 0; }
+.callout__body ul { margin: 0; padding-left: 20px; }
+
+.code-block {
+  margin: 20px 0;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  max-width: 100%;
+}
+.code-block__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.code-block__lang {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-elev);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-body);
+  opacity: 0.78;
+  transition: opacity var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
+}
+.code-copy:focus-visible,
+.code-copy.is-copied {
+  opacity: 1;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.code-block pre {
+  margin: 0;
+  padding: 16px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+/* ---- Shared Contributors Wall & Stats (Used on Home & Docs/Contributors) ---- */
+.contributors-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0 0 24px;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.contributors-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.contributors-stat strong {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: var(--display-weight);
+  line-height: 1.15;
+  color: var(--text);
+}
+.contributors-stat span {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.contributors-wall { margin: 20px 0; }
+.contributors-wall__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.contributors-wall__summary { font-size: 14px; color: var(--text-muted); }
+.contributors-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 16px;
+}
+.contributor-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: var(--radius-md);
+  text-align: center;
+  text-decoration: none;
+  color: var(--text-body);
+  min-width: 0;
+  transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.contributor-card__avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  object-fit: cover;
+  border: 2px solid var(--border);
+  background: var(--bg-subtle);
+  flex-shrink: 0;
+}
+.contributor-card--core .contributor-card__avatar { border-color: var(--accent); }
+.contributor-card__name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.contributor-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.contributor-cell__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+/* ---- Buttons & Links (GPU-Friendly Transitions, No box-shadow Animation) ---- */
 .btn-primary,
 .btn-secondary,
 .btn-mirror {
@@ -389,11 +671,11 @@ code, pre, kbd { font-family: var(--font-mono); }
   min-height: 48px;
   max-width: 100%;
   padding: 12px 20px;
-  border-radius: var(--radius-md);
+  border-radius: 9999px;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.25;
-  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out), box-shadow 200ms var(--ease-out);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), transform 120ms var(--ease-out);
 }
 .btn-primary {
   background: var(--accent);
@@ -425,8 +707,7 @@ code, pre, kbd { font-family: var(--font-mono); }
 .btn-mirror:active,
 .icon-btn:active,
 .mini-copy:active,
-.code-copy:active,
-.dock-pill:active {
+.code-copy:active {
   transform: scale(0.97);
 }
 .btn-primary__meta {
@@ -442,7 +723,7 @@ code, pre, kbd { font-family: var(--font-mono); }
   gap: 4px;
   color: var(--accent);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
 }
 .text-btn {
   padding: 4px 8px;
@@ -464,12 +745,16 @@ code, pre, kbd { font-family: var(--font-mono); }
 
 @media (hover: hover) and (pointer: fine) {
   .btn-primary:hover { background: var(--accent-hover); }
-  .btn-secondary:hover { background: var(--bg-hover); }
+  .btn-secondary:hover { background: var(--bg-hover); border-color: var(--accent); }
   .btn-mirror:hover { background: var(--mirror-bg-hover); transform: translateY(-1px); }
   .btn-mirror:hover::after { transform: translateX(110%); }
   .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
   .text-btn:hover { color: var(--text); background: var(--bg-hover); }
   .icon-btn:hover { background: var(--bg-hover); color: var(--text); }
+  .code-block:hover .code-copy,
+  .code-copy:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
+  .contributor-card:hover { background: var(--bg-elev); color: var(--accent); transform: translateY(-2px); }
+  .contributor-card:hover .contributor-card__name { color: var(--accent); }
 }
 
 /* ---- Toast ---- */
@@ -494,4 +779,31 @@ code, pre, kbd { font-family: var(--font-mono); }
 .toast.is-open {
   opacity: 1;
   transform: translate3d(-50%, 0, 0);
+}
+
+/* ---- Print Safety & Global Reduced Motion ---- */
+@media print {
+  .js-reveal [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .site-header,
+  .btt-btn,
+  .mobile-toc-bar {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .js-reveal [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
