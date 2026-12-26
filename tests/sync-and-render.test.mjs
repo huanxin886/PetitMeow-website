@@ -28,7 +28,7 @@ import {
   pickReleaseAssets,
 } from "../scripts/lib/releases.mjs";
 import { renderDownloadPage } from "../src/templates/download.mjs";
-import { getFeatureGroups } from "../src/data/site-data.mjs";
+import { countVisionModelPairs, getFeatureGroups } from "../src/data/site-data.mjs";
 import {
   TRACKED_UPSTREAM_PATHS,
   computeDocsFingerprint,
@@ -75,10 +75,29 @@ describe("upstream-meta: single-source derivation & fingerprint", () => {
     assert.equal(meta.presetCount, Array.isArray(ifaceRaw.preset) ? ifaceRaw.preset.length : 0);
     assert.equal(meta.optionCount, ifaceRaw.option ? Object.keys(ifaceRaw.option).length : 0);
 
+    const manifestModels = Array.isArray(manifestJson.models) ? manifestJson.models : [];
+    assert.ok(manifestModels.length > 0, "manifest.json must declare non-empty models");
+    const expectedModelNames = manifestModels
+      .filter((m) => m && typeof m.path === "string")
+      .map((m) => path.posix.basename(m.path));
     const modelNames = meta.models.map((m) => m.fileName);
-    assert.ok(modelNames.includes("fish_det.onnx"), "must include fish_det.onnx");
-    assert.ok(modelNames.includes("coastal_seg.onnx"), "must include coastal_seg.onnx");
-    assert.ok(modelNames.includes("reticle_cls.onnx"), "must include reticle_cls.onnx");
+    // 单源一致性：不写死会随上游迭代退役的模型名，严格校验与 manifest.json 1:1 对齐
+    assert.deepEqual(modelNames, expectedModelNames, "parsed models must match manifest.json 1:1");
+    assert.ok(
+      meta.models.some((m) => m.role.startsWith("ocr_")),
+      "must include at least one OCR model",
+    );
+    const expectedVisionPairs = manifestModels.filter((m) => {
+      const fileName = typeof m?.path === "string" ? path.posix.basename(m.path) : "";
+      const role = typeof m?.role === "string" ? m.role : "";
+      return fileName.endsWith(".onnx") && !role.startsWith("ocr_") && !fileName.endsWith("_int8.onnx");
+    }).length;
+    assert.ok(expectedVisionPairs > 0, "manifest.json must declare non-OCR ONNX vision models");
+    assert.equal(
+      countVisionModelPairs(meta),
+      expectedVisionPairs,
+      "countVisionModelPairs must derive directly from manifest.json",
+    );
     if (!manifestRaw.includes("fish_n_640")) {
       assert.equal(
         modelNames.some((n) => n.includes("fish_n_640")),
@@ -95,8 +114,12 @@ describe("upstream-meta: single-source derivation & fingerprint", () => {
       assert.ok(meta.optionCount >= 184);
       assert.ok(meta.mcpToolCount >= 62);
       assert.ok(meta.mcpResourceCount >= 6);
-      assert.ok(modelNames.includes("fish_det_int8.onnx"), "must include fish_det_int8.onnx");
-      assert.ok((manifestJson.models || []).length > 0);
+      if (expectedModelNames.some((n) => n.endsWith("_int8.onnx"))) {
+        assert.ok(
+          modelNames.some((n) => n.endsWith("_int8.onnx")),
+          "must preserve int8 quantized ONNX models declared in manifest.json",
+        );
+      }
     }
 
     const fp = await computeDocsFingerprint(upstreamDir);
