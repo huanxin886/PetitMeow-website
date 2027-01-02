@@ -2,12 +2,11 @@
  * 全站公共 HTML 壳模板（C1 缇卡同源治愈森系 × L2 排版 × 固定自托管「元气甜圆」字体）：
  * - 默认午后暖燕麦浅色 (#FDFBF5) + 可选暖松星夜深色 (#151814)，首帧防闪烁初始化并同步 theme-color；
  * - 固定自托管 7 份 WOFF2（ZCOOL KuaiLe 2 层 CJK + Fredoka + Nunito + Geist Mono）直接内联于 base.css；
- * - 唯一 64px 吸顶顶栏（含 1.7 KiB 迷你 WebP 品牌图标、实时 Star、安全三角形双栏文档菜单）；
+ * - 唯一 64px 吸顶顶栏（含 1.7 KiB 迷你 WebP 品牌图标、扁平主导航直达链接与实时 Star）；
  * - 外置强缓存描边 SVG Sprite、按需输出真机截图灯箱（仅首页）、搜索弹窗与返回顶部进度环。
  */
 
 import {
-  DOC_GROUPS,
   ISSUES_URL,
   MIRRORCHYAN_EN_URL,
   MIRRORCHYAN_ZH_URL,
@@ -70,70 +69,6 @@ function getAltLangPath(currentPath, lang) {
   }
   const stripped = currentPath.replace(/^\/en(\/|$)/, "/");
   return stripped || "/";
-}
-
-function renderDocsMegaMenu(lang, release, meta, activeNav = "") {
-  const t = getUiText(lang, release, meta);
-  const catalog = getDocCatalog(meta);
-  const groups = DOC_GROUPS[lang];
-  const prefix = lang === "en" ? "/en" : "";
-
-  const userDocs = catalog.filter((d) => d.group === "user");
-  const devDocs = catalog.filter((d) => d.group === "dev");
-
-  const renderDocItems = (docs) =>
-    docs
-      .map((d) => {
-        const title = lang === "en" ? d.enTitle : d.zhTitle;
-        const desc = lang === "en" ? d.enDesc : d.zhDesc;
-        return `<a class="mega-item" role="menuitem" href="${prefix}/docs/${d.slug}/">${icon(d.icon, "mega-item__ico")}<span class="mega-item__body"><span class="mega-item__title">${escapeHtml(title)}</span><span class="mega-item__desc">${escapeHtml(desc)}</span></span></a>`;
-      })
-      .join("");
-
-  const quickItems = t.quickLinks
-    .map((q) => {
-      const ext = q.external ? ' target="_blank" rel="noopener noreferrer"' : "";
-      const extIcon = q.external ? icon("arrow-up-right", "mega-item__ext") : "";
-      return `<a class="mega-item" role="menuitem" href="${escapeHtml(q.href)}"${ext}>${icon(q.icon, "mega-item__ico")}<span class="mega-item__body"><span class="mega-item__title">${escapeHtml(q.title)}${extIcon}</span><span class="mega-item__desc">${escapeHtml(q.desc)}</span></span></a>`;
-    })
-    .join("");
-
-  const panes = {
-    user: renderDocItems(userDocs),
-    dev: renderDocItems(devDocs),
-    quick: quickItems,
-  };
-
-  const navButtons = groups
-    .map(
-      (g, idx) =>
-        `<button type="button" class="mega-cat${idx === 0 ? " is-active" : ""}" role="menuitem" data-mega-cat="${g.id}" aria-controls="mega-pane-${g.id}" aria-expanded="${idx === 0 ? "true" : "false"}"><span class="mega-cat__body"><span class="mega-cat__title">${escapeHtml(g.title)}</span><span class="mega-cat__desc">${escapeHtml(g.desc)}</span></span>${icon("chevron-right", "mega-cat__arrow")}</button>`,
-    )
-    .join("");
-
-  const paneHtml = groups
-    .map(
-      (g, idx) =>
-        `<div class="mega-pane${idx === 0 ? " is-active" : ""}" id="mega-pane-${g.id}" data-mega-pane="${g.id}" role="menu" aria-label="${escapeHtml(g.title)}">${panes[g.id]}</div>`,
-    )
-    .join("");
-
-  const allDocsLabel = lang === "en" ? "Browse all documentation" : "浏览全部文档目录";
-
-  return `<div class="nav-mega" data-mega-root>
-    <a class="nav-link nav-mega__trigger${activeNav === "docs" ? " is-current" : ""}" href="${prefix}/docs/" data-mega-trigger aria-haspopup="true" aria-expanded="false" aria-controls="docs-mega-panel">
-      <span>${escapeHtml(t.navDocs)}</span>${icon("chevron-down", "nav-mega__chev")}
-    </a>
-    <div class="mega-panel" id="docs-mega-panel" data-mega-panel hidden>
-      <div class="mega-panel__left" data-mega-left role="menu">${navButtons}</div>
-      <div class="mega-panel__right" data-mega-right>
-        ${paneHtml}
-        <div class="mega-panel__foot">
-          <a class="text-link" href="${prefix}/docs/">${escapeHtml(allDocsLabel)}${icon("arrow-right")}</a>
-        </div>
-      </div>
-    </div>
-  </div>`;
 }
 
 export function renderPage({
@@ -273,10 +208,10 @@ export function renderPage({
       ${renderBrand({ t, homeHref, showSub: true, lazy: false, ariaLabel: t.brandName })}
 
       <nav class="site-nav" aria-label="${isEn ? "Main navigation" : "主导航"}">
-        <a class="nav-link${activeNav === "download" ? " is-current" : ""}" href="${downloadHref}">${escapeHtml(t.navDownload)}</a>
-        <a class="nav-link${activeNav === "guide" ? " is-current" : ""}" href="${guideHref}">${escapeHtml(t.navGuide)}</a>
-        ${renderDocsMegaMenu(lang, release, meta, activeNav)}
-        <a class="nav-link${activeNav === "changelog" ? " is-current" : ""}" href="${changelogHref}">${escapeHtml(t.navChangelog)}</a>
+        <a class="nav-link${activeNav === "download" ? " is-current" : ""}" href="${downloadHref}"${activeNav === "download" ? ' aria-current="page"' : ""}>${escapeHtml(t.navDownload)}</a>
+        <a class="nav-link${activeNav === "guide" ? " is-current" : ""}" href="${guideHref}"${activeNav === "guide" ? ' aria-current="page"' : ""}>${escapeHtml(t.navGuide)}</a>
+        <a class="nav-link${activeNav === "docs" ? " is-current" : ""}" href="${docsHref}"${activeNav === "docs" ? ' aria-current="page"' : ""}>${escapeHtml(t.navDocs)}</a>
+        <a class="nav-link${activeNav === "changelog" ? " is-current" : ""}" href="${changelogHref}"${activeNav === "changelog" ? ' aria-current="page"' : ""}>${escapeHtml(t.navChangelog)}</a>
       </nav>
 
       <div class="header-actions">
@@ -313,10 +248,11 @@ export function renderPage({
         </button>
       </div>
       <div class="mobile-drawer__body">
-        <a class="drawer-link" href="${downloadHref}">${escapeHtml(t.navDownload)}</a>
-        <a class="drawer-link" href="${guideHref}">${escapeHtml(t.navGuide)}</a>
-        <a class="drawer-link" href="${docsHref}">${escapeHtml(t.navDocs)}</a>
+        <a class="drawer-link" href="${downloadHref}"${activeNav === "download" ? ' aria-current="page"' : ""}>${escapeHtml(t.navDownload)}</a>
+        <a class="drawer-link" href="${guideHref}"${activeNav === "guide" ? ' aria-current="page"' : ""}>${escapeHtml(t.navGuide)}</a>
+        <a class="drawer-link" href="${docsHref}"${activeNav === "docs" ? ' aria-current="page"' : ""}>${escapeHtml(t.navDocs)}</a>
         <div class="drawer-group">${mobileDocsLinks}</div>
+        <a class="drawer-link" href="${changelogHref}"${activeNav === "changelog" ? ' aria-current="page"' : ""}>${escapeHtml(t.navChangelog)}</a>
         <div class="drawer-foot">
           <a class="btn-secondary" href="${escapeHtml(altPath)}">${icon("globe")}<span>${escapeHtml(t.switchLangLabel)}</span></a>
           <a class="btn-secondary" href="${REPO_URL}" target="_blank" rel="noopener noreferrer">${icon("github")}<span class="tnum" data-gh-stars-prefix="GitHub · ★ ">GitHub · ★ ${starsDisplay}</span></a>

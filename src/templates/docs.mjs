@@ -181,11 +181,13 @@ export function renderDocArticlePage({
       </aside>
 
       <article class="docs-main">
-        <div class="docs-crumb">
+        <nav class="docs-crumb" aria-label="${isEn ? "Breadcrumb" : "面包屑导航"}">
           <a href="${prefix}/docs/">${escapeHtml(t.navDocs)}</a>
           <span aria-hidden="true">/</span>
           <span>${escapeHtml(groupLabel)}</span>
-        </div>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">${escapeHtml(title)}</span>
+        </nav>
 
         <header class="docs-header">
           <h1 class="docs-title">${escapeHtml(title)}</h1>

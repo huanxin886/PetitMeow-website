@@ -361,12 +361,10 @@ export const DOC_GROUPS = {
   zh: [
     { id: "user", title: "用户指南", desc: "总览、安装、后端、校准与日常使用" },
     { id: "dev", title: "开发与架构", desc: "源码构建、视觉寻路与 CI/CD" },
-    { id: "quick", title: "快捷入口", desc: "下载校验、上手向导、版本与贡献者" },
   ],
   en: [
     { id: "user", title: "User Guides", desc: "Overview, backends, calibration & MCP" },
     { id: "dev", title: "Architecture & Dev", desc: "Source builds, vision nav & CI/CD" },
-    { id: "quick", title: "Quick Links", desc: "Downloads, setup, releases & contributors" },
   ],
 };
 
@@ -608,8 +606,8 @@ export const BACKENDS = [
     enName: "Shizuku (Wireless Debugging)",
     zhTag: "推荐",
     enTag: "Recommended",
-    zhPrivilege: "免 Root · 本机无线调试启动",
-    enPrivilege: "No Root · Local Wireless Debugging",
+    zhPrivilege: "免 Root · Android 11+ 本机无线调试（Android 10 需一次电脑 ADB）",
+    enPrivilege: "No Root · Android 11+ Wireless Debugging (Android 10 requires one-time PC ADB)",
     zhDisplay: "Android 10+ 后台虚拟屏（720P / 1080P），息屏/切后台继续运行",
     enDisplay: "Android 10+ background virtual display (720P / 1080P), runs off-screen",
     zhTouch: "5 触点并发 · 钓鱼红线 45ms / 115ms · 自动双指捏合建图",
@@ -617,14 +615,14 @@ export const BACKENDS = [
     zhMinimap: "支持 Display #0 透明 FloatingX 悬浮小地图（穿透 ↔ 编辑）",
     enMinimap: "Supports Display #0 FloatingX overlay minimap (pass-through / edit)",
     zhSteps: [
-      "前往 Shizuku 官网安装 Shizuku，开启手机「开发者选项 → 无线调试」。",
-      "在 Shizuku 内完成无线调试配对并启动服务（全程无需连接电脑）。",
+      "前往 Shizuku 官网安装 Shizuku，开启手机「开发者选项 → 无线调试」（Android 10 改为开启「USB 调试」）。",
+      "Android 11+ 在 Shizuku 内完成无线调试配对并启动服务（全程无需连接电脑）；Android 10 需先通过电脑执行一次 ADB 命令引导启动 Shizuku。",
       "打开 PetitMeow「设置 → 运行后端」，选择 Shizuku 并点击授权。",
       "显示模式选「后台虚拟屏 720P（1280×720@240dpi）」，在队列勾选 PetitStartApp 即可息屏挂机。",
     ],
     enSteps: [
-      "Install Shizuku from its official site and enable Developer Options → Wireless Debugging.",
-      "Pair and start Shizuku directly on-device via wireless debugging (no PC needed).",
+      "Install Shizuku from its official site and enable Developer Options → Wireless Debugging (or USB Debugging on Android 10).",
+      "On Android 11+, pair and start Shizuku directly on-device via wireless debugging (no PC needed); Android 10 requires a one-time PC ADB command to start Shizuku.",
       "Open PetitMeow Settings → Control Backend, choose Shizuku, and grant permission.",
       "Select 720P (1280×720@240dpi) Background Virtual Display and enable PetitStartApp in your queue.",
     ],
@@ -795,16 +793,9 @@ export function getFaqItems(meta) {
 }
 
 /**
- * 界面文案字典（动态结合 release 最新版本号与 upstreamMeta 贡献者数）。
+ * 界面文案字典（中英双语公共导航、搜索与页脚文案）。
  */
-export function getUiText(lang = "zh", release = null, meta = null) {
-  const m = resolveMeta(meta);
-  const stableTag = release?.latestStable?.tag || release?.latest?.tag || (m.version ? `v${m.version}` : "");
-  const preTag = release?.latestPrerelease?.tag || "";
-  const versionTagLabel =
-    stableTag && preTag && preTag !== stableTag ? `${stableTag} / ${preTag}` : stableTag || preTag;
-  const contribTotal = m.contributors?.stats?.total || 0;
-
+export function getUiText(lang = "zh") {
   if (lang === "en") {
     return {
       langCode: "en",
@@ -833,28 +824,6 @@ export function getUiText(lang = "zh", release = null, meta = null) {
       prevDoc: "Previous",
       nextDoc: "Next",
       backToTop: "Back to top",
-      quickLinks: [
-        { href: "/en/download/", title: "Download & Verify", desc: "APK direct link, checksums & offline resource packs", icon: "download" },
-        { href: "/en/guide/", title: "3-Min Setup Guide", desc: "Interactive backend wizard & first-launch checklist", icon: "compass" },
-        {
-          href: "/en/docs/changelog/",
-          title: "Changelog",
-          desc: versionTagLabel
-            ? `Latest ${versionTagLabel} release milestones, vision upgrades & fixes`
-            : "Release milestones, vision upgrades, island mapping & privacy updates",
-          icon: "clock",
-        },
-        {
-          href: "/en/docs/contributors/",
-          title: "Contributors",
-          desc:
-            contribTotal > 0
-              ? `${contribTotal} open-source contributors & upstream avatar wall`
-              : "Open-source contributors & upstream avatar wall",
-          icon: "users",
-        },
-        { href: ISSUES_URL, title: "GitHub Issues", desc: "Official bug reports & device calibration submissions", icon: "bug", external: true },
-      ],
       footerNotice:
         "Independent open-source project (AGPL-3.0-only) · Free forever via GitHub Releases · Optional MirrorChyan fast CDN download · Community QQ 152598498 · Dev QQ 1139544355 (GitHub verification required) · No paid groups.",
       footerDisclaimer:
@@ -894,28 +863,6 @@ export function getUiText(lang = "zh", release = null, meta = null) {
     prevDoc: "上一篇",
     nextDoc: "下一篇",
     backToTop: "返回顶部",
-    quickLinks: [
-      { href: "/download/", title: "下载引导与校验", desc: "APK 直链、选包指南与离线资源包", icon: "download" },
-      { href: "/guide/", title: "3 分钟使用引导", desc: "三后端配置向导与首次启动核对清单", icon: "compass" },
-      {
-        href: "/docs/changelog/",
-        title: "更新日志",
-        desc: versionTagLabel
-          ? `最新 ${versionTagLabel} 版本动态、视觉模型与体验更新记录`
-          : "版本里程碑、视觉热路径优化、岛屿建图与安全隐私演进记录",
-        icon: "clock",
-      },
-      {
-        href: "/docs/contributors/",
-        title: "贡献者名单",
-        desc:
-          contribTotal > 0
-            ? `共 ${contribTotal} 位开源贡献者与上游源版头像墙`
-            : "开源贡献者与上游源版头像墙",
-        icon: "users",
-      },
-      { href: ISSUES_URL, title: "GitHub Issues", desc: "提交 Bug 反馈、功能建议与机型校准样本", icon: "bug", external: true },
-    ],
     footerNotice:
       "独立开源项目（AGPL-3.0-only）· 软件本体永久免费 · 官方免费通过 GitHub Releases 发布 · 支持 Mirror酱高速下载 · 官方交流群 152598498 · 开发群 1139544355（需 GitHub 验证），无任何付费群，谨防倒卖。",
     footerDisclaimer:

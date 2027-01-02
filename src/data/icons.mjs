@@ -1,6 +1,6 @@
 /**
  * 极简高精度 1.5px 圆头描边 SVG 图标注册表（外置强缓存 Sprite）。
- * 原生几何描边路径（stroke="currentColor" stroke-width="1.5" round）全套 45 枚实站图标总计约 11 KiB，
+ * 原生几何描边路径（stroke="currentColor" stroke-width="1.5" round）全套 43 枚实站图标总计约 10 KiB，
  * 输出为带内容哈希的单一外部文件 `/assets/icons.<hash>.svg`（immutable 1 年缓存），HTML 零内联体积膨胀。
  */
 
@@ -17,7 +17,6 @@ const ICON_PATHS = {
   "arrow-up": '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
   "arrow-up-right": '<path d="M7 17 17 7"/><path d="M7 7h10v10"/>',
   book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
-  bug: '<path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6Z"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   "chevron-down": '<path d="m6 9 6 6 6-6"/>',
   "chevron-left": '<path d="m15 18-6-6 6-6"/>',
@@ -42,7 +41,6 @@ const ICON_PATHS = {
   layers: '<path d="m12 3 9 4.5-9 4.5-9-4.5L12 3Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20V6.5Z"/><path d="M9 4v13.5M15 6.5V20"/>',
-  maximize: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   "message-circle": '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   mobile: '<rect width="12" height="18" x="6" y="3" rx="2.5"/><path d="M11 17h2"/>',

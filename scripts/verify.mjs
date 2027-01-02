@@ -711,6 +711,102 @@ async function run() {
     );
   });
 
+  // 5b. Shift-Left 防回退门禁：顶栏 Mega-Menu 彻底移除（HTML/CSS/JS 零残留）与 P0 文档体验校验
+  await checkAsync("Shift-Left: Zero Mega-Menu residue across dist HTML, CSS & JS bundles", async () => {
+    const htmlViolations = [];
+    for (const [absFile, { content: html }] of pageMap.entries()) {
+      const relPage = path.relative(DIST, absFile);
+      if (/\b(?:nav-mega|mega-panel)\b/.test(html)) {
+        htmlViolations.push(relPage);
+      }
+    }
+    assert.deepEqual(
+      htmlViolations,
+      [],
+      `Mega-Menu markup leaked into dist HTML: ${htmlViolations.join(", ")}`,
+    );
+
+    const assetsDir = path.join(DIST, "assets");
+    const assetFiles = await readdir(assetsDir);
+
+    const cssViolations = [];
+    for (const f of assetFiles.filter((name) => name.endsWith(".css"))) {
+      const css = await readFile(path.join(assetsDir, f), "utf8");
+      if (/\.nav-mega\b|\.mega-panel\b/.test(css)) {
+        cssViolations.push(f);
+      }
+    }
+    assert.deepEqual(
+      cssViolations,
+      [],
+      `Mega-Menu CSS rules leaked into dist/assets/*.css: ${cssViolations.join(", ")}`,
+    );
+
+    const jsViolations = [];
+    for (const f of assetFiles.filter((name) => name.endsWith(".js"))) {
+      const js = await readFile(path.join(assetsDir, f), "utf8");
+      if (/\binitMegaMenu\b/.test(js)) {
+        jsViolations.push(f);
+      }
+    }
+    assert.deepEqual(
+      jsViolations,
+      [],
+      `initMegaMenu leaked into dist/assets/*.js: ${jsViolations.join(", ")}`,
+    );
+  });
+
+  await checkAsync("Shift-Left: Docs breadcrumb terminal title, same-group doc-pager & mobile drawer changelog", async () => {
+    for (const [absFile, { content: html }] of pageMap.entries()) {
+      const relPage = path.relative(DIST, absFile).replace(/\\/g, "/");
+      const isEnPage = relPage.startsWith("en/");
+      const expectedChangelogHref = isEnPage ? "/en/docs/changelog/" : "/docs/changelog/";
+      const drawerMatch = html.match(/<div class="mobile-drawer__body">([\s\S]*?)<\/div>\s*<\/div>\s*<\/div>/);
+      assert.ok(drawerMatch, `${relPage} missing .mobile-drawer__body`);
+      assert.ok(
+        drawerMatch[1].includes(`<a class="drawer-link" href="${expectedChangelogHref}"`),
+        `${relPage} mobile drawer missing top-level Changelog link (${expectedChangelogHref})`,
+      );
+    }
+
+    for (const prefix of ["", "en"]) {
+      const base = prefix ? path.join(DIST, prefix, "docs") : path.join(DIST, "docs");
+      for (const doc of DOC_CATALOG) {
+        const html = await readFile(path.join(base, doc.slug, "index.html"), "utf8");
+        const crumbMatch = html.match(/<nav class="docs-crumb"[^>]*>([\s\S]*?)<\/nav>/);
+        assert.ok(crumbMatch, `${prefix || "zh"}/docs/${doc.slug} missing <nav class="docs-crumb">`);
+        assert.ok(
+          crumbMatch[1].includes('aria-current="page"'),
+          `${prefix || "zh"}/docs/${doc.slug} breadcrumb missing terminal aria-current="page"`,
+        );
+      }
+
+      const qqbotHtml = await readFile(path.join(base, "qqbot-guide", "index.html"), "utf8");
+      const qqbotPager = qqbotHtml.match(/<nav class="doc-pager"[\s\S]*?<\/nav>/)?.[0] || "";
+      assert.equal(
+        qqbotPager.includes("/docs/architecture/"),
+        false,
+        `${prefix || "zh"}/docs/qqbot-guide doc-pager must not cross from user group into dev/architecture`,
+      );
+
+      const archHtml = await readFile(path.join(base, "architecture", "index.html"), "utf8");
+      const archPager = archHtml.match(/<nav class="doc-pager"[\s\S]*?<\/nav>/)?.[0] || "";
+      assert.equal(
+        archPager.includes("/docs/qqbot-guide/"),
+        false,
+        `${prefix || "zh"}/docs/architecture doc-pager must not cross from dev group into user/qqbot-guide`,
+      );
+
+      const buildingHtml = await readFile(path.join(base, "building", "index.html"), "utf8");
+      const buildingPager = buildingHtml.match(/<nav class="doc-pager"[\s\S]*?<\/nav>/)?.[0] || "";
+      assert.equal(
+        buildingPager.includes("/docs/changelog/"),
+        false,
+        `${prefix || "zh"}/docs/building doc-pager must not cross from dev group into release/changelog`,
+      );
+    }
+  });
+
   // 6. 首页专项验收红线 & 门禁 5（首屏 LCP 零 lazy + head preload）
   for (const homeRel of ["index.html", path.join("en", "index.html")]) {
     await checkAsync(`Homepage constraints & Gate 5 LCP preload/no-lazy: ${homeRel}`, async () => {

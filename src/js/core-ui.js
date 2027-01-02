@@ -3,7 +3,6 @@
  * - 统一模态栈（独占 Tab 焦点陷阱 / IME 安全 Esc / 零抖动滚动锁）与统一浮层关闭注册表；
  * - 同步 targetTheme View Transitions 圆心扩散换肤（C1 午后暖燕麦 #FDFBF5 / 暖松星夜 #151814）；
  * - 首页 L2 Hero 分裂下载胶囊（3-ABI 架构与预览通道下拉、键盘导航与 focusout 自动收起）；
- * - 桌面安全三角形双栏文档菜单（纯数学防越界钳制零 FSL + 全键盘导航 + >768px 触控展开）；
  * - 移动端抽屉与文档底部目录抽屉（事件委托关闭，兼容懒克隆 TOC）；
  * - 全屏高清真机截图灯箱（按钮零吞点 + 10px 水平轴锁定滑切 + 键盘左右键与 Esc 恢复聚焦）；
  * - 全局搜索弹窗（IME 保护、并发去重与失败可重试索引、Enter 关闭防锁滚、事件委托与 ARIA 完整同步）。
@@ -296,255 +295,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     5. 桌面双栏多级菜单（安全三角形 + 全键盘导航 + >768px 触控展开 + 零 FSL 视口钳制）
-     ------------------------------------------------------------------------ */
-  function pointInTriangle(p, a, b, c) {
-    const sign = (p1, p2, p3) => (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
-    const d1 = sign(p, a, b);
-    const d2 = sign(p, b, c);
-    const d3 = sign(p, c, a);
-    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
-  }
-
-  function initMegaMenu() {
-    const rootEl = document.querySelector("[data-mega-root]");
-    if (!rootEl) return;
-    const trigger = rootEl.querySelector("[data-mega-trigger]");
-    const panel = rootEl.querySelector("[data-mega-panel]");
-    const leftCol = rootEl.querySelector("[data-mega-left]");
-    const rightCol = rootEl.querySelector("[data-mega-right]");
-    if (!trigger || !panel || !leftCol || !rightCol) return;
-
-    const cats = Array.from(leftCol.querySelectorAll("[data-mega-cat]"));
-    const panes = Array.from(rightCol.querySelectorAll("[data-mega-pane]"));
-
-    const OPEN_DELAY = 120;
-    const CLOSE_DELAY = 240;
-    const TRIANGLE_HOLD_MS = 220;
-
-    let openTimer = 0;
-    let closeTimer = 0;
-    let switchTimer = 0;
-    let resizeRaf = 0;
-    let isOpen = false;
-    let hoveredCat = null;
-    const pointerTrail = [];
-
-    const entry = {
-      container: rootEl,
-      isOpen: () => isOpen,
-      close: closeMenu,
-    };
-    registerDropdown(entry);
-
-    function resetPending() {
-      clearTimeout(openTimer);
-      clearTimeout(closeTimer);
-      clearTimeout(switchTimer);
-      pointerTrail.length = 0;
-      hoveredCat = null;
-    }
-
-    // 纯数学按静态父锚点与视口宽度计算偏移，杜绝先写 left 再读 getBoundingClientRect() 的 FSL
-    function clampPanelPosition() {
-      const margin = 16;
-      const vw = window.innerWidth;
-      const panelWidth = Math.min(640, vw - margin * 2);
-      const anchorLeft = rootEl.getBoundingClientRect().left;
-      let desiredLeft = -120;
-      const screenRight = anchorLeft + desiredLeft + panelWidth;
-      if (screenRight > vw - margin) {
-        desiredLeft -= screenRight - (vw - margin);
-      }
-      if (anchorLeft + desiredLeft < margin) {
-        desiredLeft = margin - anchorLeft;
-      }
-      panel.style.left = `${Math.round(desiredLeft)}px`;
-    }
-
-    function openMenu() {
-      clearTimeout(closeTimer);
-      if (isOpen) return;
-      closeAllDropdowns(entry, false);
-      pointerTrail.length = 0;
-      clearTimeout(switchTimer);
-      clampPanelPosition();
-      isOpen = true;
-      rootEl.classList.add("is-open");
-      panel.hidden = false;
-      trigger.setAttribute("aria-expanded", "true");
-    }
-
-    function closeMenu(restoreTrigger = false) {
-      resetPending();
-      if (!isOpen) return;
-      isOpen = false;
-      rootEl.classList.remove("is-open");
-      panel.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      if (restoreTrigger) trigger.focus({ preventScroll: true });
-    }
-
-    function activateCategory(catId) {
-      clearTimeout(switchTimer);
-      cats.forEach((btn) => {
-        const active = btn.dataset.megaCat === catId;
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-expanded", active ? "true" : "false");
-      });
-      panes.forEach((pane) => {
-        pane.classList.toggle("is-active", pane.dataset.megaPane === catId);
-      });
-    }
-
-    function getRightFocusables() {
-      const paneLinks = Array.from(rightCol.querySelectorAll(".mega-pane.is-active a, .mega-pane.is-active button"));
-      const footLinks = Array.from(rightCol.querySelectorAll(".mega-panel__foot a"));
-      return paneLinks.concat(footLinks);
-    }
-
-    // >768px 粗指针触控设备（如平板横屏）首次点击展开双栏菜单，再次点击直达文档页
-    trigger.addEventListener("click", (e) => {
-      if (!finePointer.matches && window.innerWidth > 768 && !isOpen) {
-        e.preventDefault();
-        openMenu();
-      }
-    });
-
-    rootEl.addEventListener("pointermove", (e) => {
-      if (!isOpen || !finePointer.matches) return;
-      pointerTrail.push({ x: e.clientX, y: e.clientY });
-      if (pointerTrail.length > 4) pointerTrail.shift();
-    });
-
-    rootEl.addEventListener("pointerenter", () => {
-      if (!finePointer.matches) return;
-      clearTimeout(closeTimer);
-      if (isOpen) return;
-      clearTimeout(openTimer);
-      openTimer = window.setTimeout(openMenu, OPEN_DELAY);
-    });
-
-    rootEl.addEventListener("pointerleave", () => {
-      if (!finePointer.matches) return;
-      clearTimeout(openTimer);
-      clearTimeout(switchTimer);
-      hoveredCat = null;
-      pointerTrail.length = 0;
-      clearTimeout(closeTimer);
-      closeTimer = window.setTimeout(() => closeMenu(false), CLOSE_DELAY);
-    });
-
-    cats.forEach((catBtn, idx) => {
-      catBtn.addEventListener("pointerenter", (e) => {
-        if (!finePointer.matches) return;
-        const targetId = catBtn.dataset.megaCat;
-        hoveredCat = targetId;
-        clearTimeout(switchTimer);
-
-        const prev = pointerTrail.length >= 2 ? pointerTrail[0] : null;
-        const curr = { x: e.clientX, y: e.clientY };
-        const rect = rightCol.getBoundingClientRect();
-
-        if (prev && curr.x >= prev.x && rect.width > 0) {
-          const topV = { x: rect.left, y: rect.top - 12 };
-          const botV = { x: rect.left, y: rect.bottom + 12 };
-          if (pointInTriangle(curr, prev, topV, botV)) {
-            switchTimer = window.setTimeout(() => {
-              if (isOpen && hoveredCat === targetId) activateCategory(targetId);
-            }, TRIANGLE_HOLD_MS);
-            return;
-          }
-        }
-        activateCategory(targetId);
-      });
-
-      catBtn.addEventListener("pointerleave", () => {
-        if (hoveredCat === catBtn.dataset.megaCat) hoveredCat = null;
-      });
-      catBtn.addEventListener("focus", () => {
-        openMenu();
-        activateCategory(catBtn.dataset.megaCat);
-      });
-      catBtn.addEventListener("click", () => activateCategory(catBtn.dataset.megaCat));
-
-      catBtn.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowDown") {
-          e.preventDefault();
-          const next = cats[(idx + 1) % cats.length];
-          activateCategory(next.dataset.megaCat);
-          next.focus();
-        } else if (e.key === "ArrowUp") {
-          e.preventDefault();
-          const prev = cats[(idx - 1 + cats.length) % cats.length];
-          activateCategory(prev.dataset.megaCat);
-          prev.focus();
-        } else if (e.key === "ArrowRight") {
-          e.preventDefault();
-          activateCategory(catBtn.dataset.megaCat);
-          getRightFocusables()[0]?.focus();
-        }
-      });
-    });
-
-    rightCol.addEventListener("pointerenter", () => {
-      clearTimeout(switchTimer);
-      clearTimeout(closeTimer);
-      hoveredCat = null;
-    });
-    rightCol.addEventListener("click", (e) => {
-      if (e.target.closest("a")) closeMenu(false);
-    });
-    rightCol.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        leftCol.querySelector(".mega-cat.is-active")?.focus();
-        return;
-      }
-      const items = getRightFocusables();
-      if (items.length === 0) return;
-      const curIdx = items.indexOf(document.activeElement);
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        items[(curIdx + 1 + items.length) % items.length]?.focus();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        items[(curIdx - 1 + items.length) % items.length]?.focus();
-      } else if (e.key === "Home") {
-        e.preventDefault();
-        items[0]?.focus();
-      } else if (e.key === "End") {
-        e.preventDefault();
-        items[items.length - 1]?.focus();
-      }
-    });
-
-    trigger.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        openMenu();
-        cats[0]?.focus();
-      }
-    });
-
-    rootEl.addEventListener("focusout", (e) => {
-      if (!rootEl.contains(e.relatedTarget)) closeMenu(false);
-    });
-    window.addEventListener(
-      "resize",
-      () => {
-        if (!isOpen || resizeRaf) return;
-        resizeRaf = requestAnimationFrame(() => {
-          resizeRaf = 0;
-          if (isOpen) clampPanelPosition();
-        });
-      },
-      { passive: true },
-    );
-  }
-
-  /* ------------------------------------------------------------------------
-     6. 移动端抽屉与文档底部目录抽屉（接入统一模态栈 + 链接事件委托关闭）
+     5. 移动端抽屉与文档底部目录抽屉（接入统一模态栈 + 链接事件委托关闭）
      ------------------------------------------------------------------------ */
   function initDrawerPair(id, openSel, closeSel, modalSel, panelSel) {
     const modal = document.querySelector(modalSel);
@@ -580,7 +331,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     7. 全屏高清截图灯箱（按钮零吞点 + 10px 水平轴锁定滑切 + 键盘左右键与恢复聚焦）
+     6. 全屏高清截图灯箱（按钮零吞点 + 10px 水平轴锁定滑切 + 键盘左右键与恢复聚焦）
      ------------------------------------------------------------------------ */
   function initLightbox() {
     const modal = document.querySelector("[data-lightbox]");
@@ -721,7 +472,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     8. 全局搜索弹窗（IME 保护、可重试索引、Enter 关窗防锁滚、事件委托与 ARIA 同步）
+     7. 全局搜索弹窗（IME 保护、可重试索引、Enter 关窗防锁滚、事件委托与 ARIA 同步）
      ------------------------------------------------------------------------ */
   function initSearchModal() {
     const modal = document.querySelector("[data-search-modal]");
@@ -1000,7 +751,6 @@
 
   initThemeToggle();
   initSplitDownload();
-  initMegaMenu();
   initDrawerPair("nav-drawer", "[data-drawer-open]", "[data-drawer-close]", "[data-drawer]", ".mobile-drawer__panel");
   initDrawerPair("toc-sheet", "[data-mobile-toc-open]", "[data-mobile-toc-close]", "[data-mobile-toc]", ".mobile-toc-sheet__panel");
   initSearchModal();

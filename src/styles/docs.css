@@ -208,11 +208,16 @@
 .docs-main { min-width: 0; }
 .docs-crumb {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 13px;
   color: var(--text-muted);
   margin-bottom: 16px;
+}
+.docs-crumb [aria-current="page"] {
+  color: var(--text-body);
+  font-weight: 500;
 }
 .docs-header {
   padding-bottom: 28px;
@@ -322,7 +327,7 @@
 }
 .prose blockquote p:last-child { margin-bottom: 0; }
 
-/* 文档表格：防预设/任务 ID 挤压断词 */
+/* 文档表格：防预设/任务 ID 挤压断词，同时允许长代码串在窄屏折行避免撑爆宽表 */
 .prose table {
   width: 100%;
   border-collapse: collapse;
@@ -348,7 +353,10 @@
   word-break: normal;
   overflow-wrap: break-word;
 }
-.prose td code { white-space: nowrap; }
+.prose td code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 
 /* ---- Collapsible Upstream <details> Blocks ---- */
 .doc-details {

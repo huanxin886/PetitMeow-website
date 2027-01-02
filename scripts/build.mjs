@@ -870,7 +870,12 @@ async function build() {
     );
   }
 
-  // 2. 编译全部双语上游文档
+  // 2. 编译全部双语上游文档（上下篇翻页严格限定在同 doc.group 受众组内，避免跨组跳页）
+  const docsByGroup = new Map();
+  for (const doc of docCatalog) {
+    if (!docsByGroup.has(doc.group)) docsByGroup.set(doc.group, []);
+    docsByGroup.get(doc.group).push(doc);
+  }
   let docCount = 0;
   for (const lang of ["zh", "en"]) {
     const prefix = lang === "en" ? "/en" : "";
@@ -923,13 +928,15 @@ async function build() {
         }
       }
 
+      const groupDocs = docsByGroup.get(doc.group) || [];
+      const groupIdx = groupDocs.indexOf(doc);
       const pageHtml = renderDocArticlePage({
         lang,
         doc,
         articleHtml: compiled.html,
         toc: compiled.toc,
-        prevDoc: i > 0 ? docCatalog[i - 1] : null,
-        nextDoc: i < docCatalog.length - 1 ? docCatalog[i + 1] : null,
+        prevDoc: groupIdx > 0 ? groupDocs[groupIdx - 1] : null,
+        nextDoc: groupIdx >= 0 && groupIdx < groupDocs.length - 1 ? groupDocs[groupIdx + 1] : null,
         release,
         meta,
         sourceFileOverride: resolvedSourceRel,
