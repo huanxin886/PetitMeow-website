@@ -292,7 +292,7 @@
   position: absolute;
   top: calc(100% + 8px);
   left: 0;
-  width: 288px;
+  width: 312px;
   max-width: calc(100vw - 32px);
   padding: 8px;
   border-radius: var(--radius-lg);
@@ -304,6 +304,46 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* 紧凑型多节点加速线路切换条（纯 --font-sans，绝不触发首页显示字体子集外字符） */
+.dl-mirror-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  margin-bottom: 4px;
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+.dl-mirror-bar--compact {
+  gap: 4px;
+}
+.dl-mirror-bar__label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.dl-mirror-bar__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dl-mirror-pill {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-body);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.dl-mirror-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
 }
 .split-dl__item {
   display: flex;
@@ -1015,6 +1055,8 @@
   }
   .split-dl__item:hover { background: var(--bg-subtle); }
   .split-dl__foot:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .dl-mirror-pill:hover { border-color: var(--accent); color: var(--accent); }
+  .dl-mirror-pill.is-active:hover { color: var(--accent-on); }
   .helper-pill--honey:hover { background: var(--pastel-butter-hover); }
   .helper-link:hover { color: var(--accent); background: var(--bg-hover); }
   .phone-card[data-slot="peek"]:hover .phone-frame {

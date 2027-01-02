@@ -32,6 +32,7 @@ export const TRACKED_UPSTREAM_PATHS = [
   "app/src/main/assets/contributors.json",
   "resource/interface.json",
   "resource/manifest.json",
+  "resource/resource/data/help_index.json",
 ];
 
 // 与上游 .gitignore 保持一致：仅存在于本地开发仓的私有架构/审计目录不纳入官网公开文档指纹
@@ -443,16 +444,93 @@ async function loadContributors(upstreamDir) {
   };
 }
 
+function normalizeErrorLocale(rawLoc) {
+  if (!rawLoc || typeof rawLoc !== "object") {
+    return { title: "", hint: "", nextActionLabel: "", cause: "", steps: [] };
+  }
+  return {
+    title: typeof rawLoc.title === "string" ? rawLoc.title.trim() : "",
+    hint: typeof rawLoc.hint === "string" ? rawLoc.hint.trim() : "",
+    nextActionLabel: typeof rawLoc.nextActionLabel === "string" ? rawLoc.nextActionLabel.trim() : "",
+    cause: typeof rawLoc.cause === "string" ? rawLoc.cause.trim() : "",
+    steps: Array.isArray(rawLoc.steps)
+      ? rawLoc.steps.map((s) => (typeof s === "string" ? s.trim() : "")).filter(Boolean)
+      : [],
+  };
+}
+
+/**
+ * 优雅解析上游 resource/resource/data/help_index.json：
+ * 旧版上游尚未包含该文件时返回 available: false 与空 errors 数组，保证向后兼容。
+ */
+function normalizeHelpIndex(raw) {
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.errors)) {
+    return {
+      available: false,
+      schemaVersion: 0,
+      version: "",
+      counts: null,
+      errors: [],
+      observabilityErrorCount: 0,
+    };
+  }
+
+  const seenCodes = new Set();
+  const errors = [];
+  for (const item of raw.errors) {
+    if (!item || typeof item !== "object") continue;
+    const code = typeof item.code === "string" ? item.code.trim() : "";
+    if (!code || seenCodes.has(code)) continue;
+    seenCodes.add(code);
+    errors.push({
+      code,
+      domain: typeof item.domain === "string" && item.domain.trim() ? item.domain.trim() : "runtime",
+      source: typeof item.source === "string" ? item.source.trim() : "",
+      severity:
+        typeof item.severity === "string" && item.severity.trim()
+          ? item.severity.trim().toLowerCase()
+          : "warn",
+      stage: typeof item.stage === "string" ? item.stage.trim() : "",
+      module: typeof item.module === "string" ? item.module.trim() : "",
+      retryPolicy: typeof item.retryPolicy === "string" ? item.retryPolicy.trim() : "",
+      userHintKey: typeof item.userHintKey === "string" ? item.userHintKey.trim() : "",
+      nextActionKey: typeof item.nextActionKey === "string" ? item.nextActionKey.trim() : "",
+      actionType: typeof item.actionType === "string" && item.actionType.trim() ? item.actionType.trim() : "NONE",
+      actionTarget: typeof item.actionTarget === "string" ? item.actionTarget.trim() : "",
+      docSlug:
+        typeof item.docSlug === "string" && item.docSlug.trim() ? item.docSlug.trim() : "troubleshooting",
+      zh: normalizeErrorLocale(item.zh),
+      en: normalizeErrorLocale(item.en),
+    });
+  }
+
+  const obsCount =
+    Number.isInteger(raw.counts?.observability_errors) && raw.counts.observability_errors > 0
+      ? raw.counts.observability_errors
+      : errors.filter((e) => e.source === "ObservabilityErrorCode" && e.code !== "UNKNOWN").length;
+
+  return {
+    available: true,
+    schemaVersion: Number(raw.schema_version) || 1,
+    version: typeof raw.version === "string" ? raw.version.trim() : "",
+    counts: raw.counts && typeof raw.counts === "object" ? raw.counts : null,
+    errors,
+    observabilityErrorCount: obsCount,
+  };
+}
+
 /**
  * 从上游仓库目录实时加载并派生全站结构化元数据。
  */
 export async function loadUpstreamMeta(upstreamDir) {
-  const [iface, manifest, contributors] = await Promise.all([
+  const [iface, manifest, contributors, rawHelpIndex] = await Promise.all([
     readJsonSafe(path.join(upstreamDir, "resource", "interface.json")),
     readJsonSafe(path.join(upstreamDir, "resource", "manifest.json")),
     loadContributors(upstreamDir),
+    readJsonSafe(path.join(upstreamDir, "resource", "resource", "data", "help_index.json")),
   ]);
 
+  const helpIndex = normalizeHelpIndex(rawHelpIndex);
   const { mcpToolCount, mcpResourceCount, mcpSource } = await extractMcpCounts(
     upstreamDir,
     manifest,
@@ -463,9 +541,18 @@ export async function loadUpstreamMeta(upstreamDir) {
         .filter((t) => t && typeof t.name === "string")
         .map((t) => ({
           name: t.name,
+          entry: typeof t.entry === "string" ? t.entry : t.name,
           label: typeof t.label === "string" ? t.label : t.name,
           group: Array.isArray(t.group) ? t.group : typeof t.group === "string" ? [t.group] : [],
+          maturity:
+            t.maturity === "new" || t.maturity === "experimental" || t.maturity === "stable"
+              ? t.maturity
+              : "stable",
+          defaultCheck: Boolean(t.default_check),
           description: typeof t.description === "string" ? t.description : "",
+          option: Array.isArray(t.option)
+            ? t.option.filter((o) => typeof o === "string" && o.trim())
+            : [],
         }))
     : [];
 
@@ -475,8 +562,54 @@ export async function loadUpstreamMeta(upstreamDir) {
         .map((g) => ({
           name: g.name,
           label: typeof g.label === "string" ? g.label : g.name,
+          description: typeof g.description === "string" ? g.description : "",
         }))
     : [];
+
+  const globalOptions = Array.isArray(iface?.global_option)
+    ? iface.global_option
+        .filter((name) => typeof name === "string" && name.trim())
+        .map((name) => name.trim())
+    : [];
+
+  // 剥离 pipeline_override 仅保留速查与搜索所需元数据，杜绝冗余体积与原型污染
+  const options = Object.create(null);
+  if (iface?.option && typeof iface.option === "object") {
+    for (const [optName, rawOpt] of Object.entries(iface.option)) {
+      if (!optName || !rawOpt || typeof rawOpt !== "object") continue;
+      options[optName] = {
+        name: optName,
+        type: typeof rawOpt.type === "string" && rawOpt.type.trim() ? rawOpt.type.trim() : "select",
+        label: typeof rawOpt.label === "string" && rawOpt.label.trim() ? rawOpt.label.trim() : optName,
+        description: typeof rawOpt.description === "string" ? rawOpt.description.trim() : "",
+        defaultCase: typeof rawOpt.default_case === "string" ? rawOpt.default_case : "",
+        cases: Array.isArray(rawOpt.cases)
+          ? rawOpt.cases
+              .filter((c) => c && typeof c === "object" && typeof c.name === "string")
+              .map((c) => ({
+                name: c.name,
+                label: typeof c.label === "string" && c.label.trim() ? c.label.trim() : c.name,
+                description: typeof c.description === "string" ? c.description.trim() : "",
+                option: Array.isArray(c.option)
+                  ? c.option.filter((sub) => typeof sub === "string" && sub.trim())
+                  : [],
+              }))
+          : [],
+        inputs: Array.isArray(rawOpt.inputs)
+          ? rawOpt.inputs
+              .filter((inp) => inp && typeof inp === "object" && typeof inp.name === "string")
+              .map((inp) => ({
+                name: inp.name,
+                label: typeof inp.label === "string" && inp.label.trim() ? inp.label.trim() : inp.name,
+                defaultValue:
+                  inp.default !== undefined && inp.default !== null ? String(inp.default) : "",
+                pipelineType: typeof inp.pipeline_type === "string" ? inp.pipeline_type : "string",
+                description: typeof inp.description === "string" ? inp.description.trim() : "",
+              }))
+          : [],
+      };
+    }
+  }
 
   const presets = Array.isArray(iface?.preset)
     ? iface.preset
@@ -546,8 +679,11 @@ export async function loadUpstreamMeta(upstreamDir) {
     mcpSource,
     tasks,
     groups,
+    globalOptions,
+    options,
     presets,
     models,
     contributors,
+    helpIndex,
   };
 }

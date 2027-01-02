@@ -16,6 +16,7 @@ import { Marked } from "marked";
 import { DOC_CATALOG, REPO_SLUG, REPO_URL, SITE_ORIGIN } from "../../src/data/site-data.mjs";
 import { icon } from "../../src/data/icons.mjs";
 import { sanitizeContributorEntry } from "./upstream-meta.mjs";
+import { createSearchEntry } from "./search-index.mjs";
 
 const RAW_REPO_BASE = `https://raw.githubusercontent.com/${REPO_SLUG}/main`;
 
@@ -55,21 +56,20 @@ function safeFromCodePoint(num, original) {
   }
 }
 
-function decodeHtmlEntities(str) {
+export function decodeHtmlEntities(str) {
   return String(str ?? "")
     .replace(/&(amp|lt|gt|quot|apos);|&#39;|&#x27;/gi, (m) => ENTITY_MAP[m.toLowerCase()] || m)
     .replace(/&#(\d+);/g, (m, code) => safeFromCodePoint(Number(code), m))
     .replace(/&#x([0-9a-f]+);/gi, (m, hex) => safeFromCodePoint(parseInt(hex, 16), m));
 }
 
-function stripToPlainText(htmlOrMd) {
+export function stripToPlainText(htmlOrMd) {
   return decodeHtmlEntities(
     String(htmlOrMd ?? "")
       .replace(/<[^>]*>/g, "")
       .replace(/`([^`]+)`/g, "$1")
       .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-      .replace(/[*_~]/g, ""),
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1"),
   )
     .replace(/\s+/g, " ")
     .trim();
@@ -251,20 +251,18 @@ export function renderContributorsArticle({
     upstreamOnlyList.length > 0 ? heading(upstreamTitle) + upstreamTable : "",
   ].join("\n");
 
-  const namesExcerpt = safeList
-    .slice(0, 12)
-    .map((c) => c.login)
-    .join(", ");
-
   const searchEntries = [
-    {
+    createSearchEntry({
       title: pageTitle || (isEn ? "Contributors" : "贡献者名单"),
       pageTitle: pageTitle || (isEn ? "Contributors" : "贡献者名单"),
       url: pageUrl,
-      excerpt: isEn
-        ? `${stats.total} open-source contributors for PetitMeow and upstream MaaPetit: ${namesExcerpt}`
-        : `共 ${stats.total} 位 PetitMeow 与上游 MaaPetit 开源贡献者：${namesExcerpt}`,
-    },
+      kind: "doc",
+      group: "release",
+      body: isEn
+        ? `${stats.total} open-source contributors for PetitMeow and upstream MaaPetit: ${safeList.map((c) => c.login).join(", ")}`
+        : `共 ${stats.total} 位 PetitMeow 与上游 MaaPetit 开源贡献者：${safeList.map((c) => c.login).join("、")}`,
+      lang,
+    }),
   ];
 
   return { html, toc, searchEntries };
@@ -543,6 +541,7 @@ const REPO_FILE_TO_ROUTE = new Map();
 const BILINGUAL_SHARED_FILES = new Map();
 
 for (const doc of DOC_CATALOG) {
+  if (doc.synthetic || !doc.zhFile || !doc.enFile) continue;
   if (doc.zhFile === doc.enFile) {
     BILINGUAL_SHARED_FILES.set(doc.zhFile, doc.slug);
   } else {
@@ -665,6 +664,9 @@ export function compileMarkdown(
     pageUrl = "/docs/manual/",
     pageTitle = "",
     contributors = null,
+    searchKind = "doc",
+    searchGroup = "",
+    emitHeadingIds = true,
   } = {},
 ) {
   const { markdown: cleaned, detailsBlocks, nonce } = preprocessUpstreamMarkdown(rawMarkdown, {
@@ -693,6 +695,13 @@ export function compileMarkdown(
       const depth = token.depth;
       const renderedInline = this.parser.parseInline(token.tokens);
       const plain = stripToPlainText(renderedInline);
+      const tag = `h${Math.min(6, Math.max(2, depth))}`;
+
+      if (!emitHeadingIds) {
+        if (plain) currentSection.textParts.push(plain);
+        return `<${tag} class="cl-subhead">${renderedInline}</${tag}>\n`;
+      }
+
       const id = slugify(plain);
 
       if (depth === 2 || depth === 3) {
@@ -701,18 +710,20 @@ export function compileMarkdown(
           searchSections.push({ ...currentSection });
         }
         currentSection = { title: plain, anchor: id, textParts: [] };
+      } else if (plain) {
+        currentSection.textParts.push(plain);
       }
 
-      const tag = `h${Math.min(6, Math.max(2, depth))}`;
       return `<${tag} id="${escapeHtml(id)}" class="doc-heading"><span>${renderedInline}</span><button type="button" class="heading-anchor" data-copy-anchor="#${escapeHtml(id)}" aria-label="${escapeHtml(anchorLabel)}" title="${escapeHtml(anchorLabel)}">${icon("hashtag")}</button></${tag}>\n`;
     },
 
     paragraph(token) {
       const html = this.parser.parseInline(token.tokens);
-      const plain = stripToPlainText(html);
+      const rawPlain = stripToPlainText(html);
       const isPlaceholder =
-        plain.includes(nonce) &&
-        (/^PMDETAILS(OPEN|CLOSE)/.test(plain) || plain === `PMCONTRIBWALL${nonce}TOKEN`);
+        rawPlain.includes(nonce) &&
+        (/^PMDETAILS(OPEN|CLOSE)/.test(rawPlain) || rawPlain === `PMCONTRIBWALL${nonce}TOKEN`);
+      const plain = rawPlain.replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i, "").trim();
       if (plain && !isPlaceholder) currentSection.textParts.push(plain);
       return `<p>${html}</p>\n`;
     },
@@ -728,9 +739,15 @@ export function compileMarkdown(
     },
 
     listitem(token) {
+      // 仅直接采集紧列表的 text 节点，松列表的 paragraph / 嵌套 list / code / blockquote 由各自钩子入库，避免重复入索引
+      for (const child of token.tokens || []) {
+        if (child.type === "text") {
+          const rendered = child.tokens ? this.parser.parseInline(child.tokens) : child.text;
+          const plain = stripToPlainText(rendered);
+          if (plain) currentSection.textParts.push(plain);
+        }
+      }
       const content = this.parser.parse(token.tokens);
-      const plain = stripToPlainText(content);
-      if (plain) currentSection.textParts.push(plain);
       return `<li>${content}</li>\n`;
     },
 
@@ -738,6 +755,9 @@ export function compileMarkdown(
       const langRaw = (token.lang || "").trim().split(/\s+/)[0] || "text";
       const langLabel = escapeHtml(langRaw);
       const escapedCode = escapeHtml(token.text);
+      // 完整索引围栏代码块内容，确保 gradlew / get_task_status / JSON 键名等 100% 可搜
+      const codePlain = String(token.text ?? "").replace(/\s+/g, " ").trim();
+      if (codePlain) currentSection.textParts.push(codePlain);
       return `<div class="code-block"><div class="code-block__head"><span class="code-block__lang">${langLabel}</span><button type="button" class="code-copy" data-copy-code aria-label="${escapeHtml(copyLabel)}">${icon("copy")}<span class="copy-label">${escapeHtml(copyLabel)}</span></button></div><pre><code class="language-${langLabel}">${escapedCode}</code></pre></div>\n`;
     },
 
@@ -762,7 +782,10 @@ export function compileMarkdown(
       let headCells = "";
       for (const cell of token.header) {
         const align = cell.align ? ` style="text-align:${cell.align}"` : "";
-        headCells += `<th${align}>${this.parser.parseInline(cell.tokens)}</th>`;
+        const renderedHead = this.parser.parseInline(cell.tokens);
+        const plainHead = stripToPlainText(renderedHead);
+        if (plainHead) currentSection.textParts.push(plainHead);
+        headCells += `<th${align}>${renderedHead}</th>`;
       }
       let bodyRows = "";
       for (const row of token.rows) {
@@ -823,15 +846,17 @@ export function compileMarkdown(
     searchSections.push({ ...currentSection });
   }
 
-  const searchEntries = searchSections.map((sec) => {
-    const joined = sec.textParts.join(" ").replace(/\s+/g, " ").trim();
-    return {
+  const searchEntries = searchSections.map((sec) =>
+    createSearchEntry({
       title: sec.title || pageTitle,
       pageTitle,
       url: sec.anchor ? `${pageUrl}#${sec.anchor}` : pageUrl,
-      excerpt: joined.slice(0, 220),
-    };
-  });
+      kind: searchKind,
+      group: searchGroup,
+      body: sec.textParts.join(" "),
+      lang,
+    }),
+  );
 
   return { html, toc, searchEntries };
 }

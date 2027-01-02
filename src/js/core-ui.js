@@ -289,7 +289,8 @@
       });
 
       wrap.addEventListener("focusout", (e) => {
-        if (isOpen && !wrap.contains(e.relatedTarget)) close(false);
+        // 仅当焦点明确移至容器外另一个元素时收起（relatedTarget 为 null 时由全局 click 负责，防止 Safari 点按钮或点标签误关）
+        if (isOpen && e.relatedTarget && !wrap.contains(e.relatedTarget)) close(false);
       });
     });
   }
@@ -472,8 +473,263 @@
   }
 
   /* ------------------------------------------------------------------------
-     7. 全局搜索弹窗（IME 保护、可重试索引、Enter 关窗防锁滚、事件委托与 ARIA 同步）
+     7. 全局锚点折叠块自动展开助手（覆盖更新日志历史组、README 折叠表与速查卡）
      ------------------------------------------------------------------------ */
+  let anchorFlashTimer = 0;
+  let lastAnchorEl = null;
+
+  function expandAndRevealHash(rawHash, shouldScroll = true) {
+    if (!rawHash || rawHash === "#") return;
+    let id = "";
+    try {
+      id = decodeURIComponent(rawHash.replace(/^#/, ""));
+    } catch {
+      return;
+    }
+    if (!id) return;
+    const target = document.getElementById(id);
+    if (!target) return;
+
+    let openedDetails = false;
+    let node = target;
+    while (node && node !== document.body) {
+      if (node.tagName === "DETAILS" && !node.open) {
+        node.open = true;
+        openedDetails = true;
+      }
+      node = node.parentElement;
+    }
+
+    if (shouldScroll || openedDetails) {
+      requestAnimationFrame(() => {
+        target.scrollIntoView({
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+          block: "start",
+        });
+        if (lastAnchorEl && lastAnchorEl !== target) {
+          lastAnchorEl.classList.remove("is-anchor-flash");
+        }
+        target.classList.add("is-anchor-flash");
+        lastAnchorEl = target;
+        clearTimeout(anchorFlashTimer);
+        anchorFlashTimer = window.setTimeout(() => {
+          target.classList.remove("is-anchor-flash");
+          if (lastAnchorEl === target) lastAnchorEl = null;
+        }, 1800);
+      });
+    }
+  }
+
+  function initHashDetailsOpener() {
+    if (window.location.hash) {
+      expandAndRevealHash(window.location.hash, false);
+    }
+    window.addEventListener("hashchange", () => expandAndRevealHash(window.location.hash, true));
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest('a[href^="#"]');
+      if (!a) return;
+      const hash = a.getAttribute("href");
+      if (hash && hash.length > 1) {
+        window.setTimeout(() => expandAndRevealHash(hash, true), 0);
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------------
+     8. 全局全文加权高亮搜索弹窗（分类过滤 / 拼音别名 / 错码置顶 / <mark> ±70 字窗口）
+     ------------------------------------------------------------------------ */
+  const SEARCH_KIND_LABELS = isEn
+    ? {
+        error: "Error",
+        task: "Task",
+        option: "Option",
+        guide: "Guide",
+        doc: "Doc",
+        changelog: "Log",
+      }
+    : {
+        error: "故障码",
+        task: "任务",
+        option: "参数",
+        guide: "引导",
+        doc: "文档",
+        changelog: "日志",
+      };
+
+  function matchesSearchCategory(kind, filter) {
+    if (filter === "all") return true;
+    if (filter === "error") return kind === "error";
+    if (filter === "task_option") return kind === "task" || kind === "option";
+    if (filter === "guide_doc") return kind === "guide" || kind === "doc";
+    if (filter === "changelog") return kind === "changelog";
+    return true;
+  }
+
+  function countBoundedHits(haystack, needle, maxHits = 5) {
+    if (!haystack || !needle) return 0;
+    let count = 0;
+    let pos = 0;
+    while (count < maxHits) {
+      const idx = haystack.indexOf(needle, pos);
+      if (idx === -1) break;
+      count++;
+      pos = idx + needle.length;
+    }
+    return count;
+  }
+
+  function appendHighlightedText(parentEl, rawText, tokens) {
+    const text = String(rawText || "");
+    if (!text) return;
+    if (!tokens || tokens.length === 0) {
+      parentEl.appendChild(document.createTextNode(text));
+      return;
+    }
+    const lower = text.toLowerCase();
+    const spans = [];
+    for (const tk of tokens) {
+      if (!tk) continue;
+      let pos = 0;
+      let guard = 0;
+      while (guard < 16) {
+        const idx = lower.indexOf(tk, pos);
+        if (idx === -1) break;
+        spans.push([idx, idx + tk.length]);
+        pos = idx + tk.length;
+        guard++;
+      }
+    }
+    if (spans.length === 0) {
+      parentEl.appendChild(document.createTextNode(text));
+      return;
+    }
+    spans.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    const merged = [spans[0]];
+    for (let i = 1; i < spans.length; i++) {
+      const prev = merged[merged.length - 1];
+      const cur = spans[i];
+      if (cur[0] <= prev[1]) {
+        if (cur[1] > prev[1]) prev[1] = cur[1];
+      } else {
+        merged.push(cur);
+      }
+    }
+    let cursor = 0;
+    for (const [start, end] of merged) {
+      if (start > cursor) {
+        parentEl.appendChild(document.createTextNode(text.slice(cursor, start)));
+      }
+      const mark = document.createElement("mark");
+      mark.textContent = text.slice(start, end);
+      parentEl.appendChild(mark);
+      cursor = end;
+    }
+    if (cursor < text.length) {
+      parentEl.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+  }
+
+  function buildContextWindow(bodyText, tokens, radius = 70) {
+    const text = String(bodyText || "");
+    if (!text) return "";
+    const lower = text.toLowerCase();
+    let bestIdx = -1;
+    let bestLen = 0;
+    for (const tk of tokens) {
+      if (!tk) continue;
+      const idx = lower.indexOf(tk);
+      if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+        bestIdx = idx;
+        bestLen = tk.length;
+      }
+    }
+    if (bestIdx === -1) {
+      return text.length > radius * 2 ? `${text.slice(0, radius * 2).trim()}…` : text;
+    }
+    const start = Math.max(0, bestIdx - radius);
+    const end = Math.min(text.length, bestIdx + bestLen + radius);
+    const prefix = start > 0 ? "…" : "";
+    const suffix = end < text.length ? "…" : "";
+    return `${prefix}${text.slice(start, end).trim()}${suffix}`;
+  }
+
+  function normalizeSearchItem(raw) {
+    const title = String(raw.t || raw.title || "");
+    const pageTitle = String(raw.p || raw.pageTitle || "");
+    const url = String(raw.u || raw.url || "/");
+    const kind = String(raw.k || "doc");
+    const id = String(raw.id || "");
+    const body = String(raw.b || raw.excerpt || "");
+    const kw = String(raw.kw || "");
+    return {
+      title,
+      pageTitle,
+      url,
+      kind,
+      id,
+      body,
+      kw,
+      idL: id.toLowerCase(),
+      titleL: title.toLowerCase(),
+      pageL: pageTitle.toLowerCase(),
+      kwL: kw.toLowerCase(),
+      bodyL: body.toLowerCase(),
+    };
+  }
+
+  function rankSearchItems(entries, rawQuery, filter = "all") {
+    const q = String(rawQuery || "").trim().toLowerCase();
+    if (!q || !Array.isArray(entries)) return [];
+    const tokens = q.split(/\s+/).filter(Boolean);
+    const scored = [];
+    for (const item of entries) {
+      if (!matchesSearchCategory(item.kind, filter)) continue;
+
+      let allMatched = true;
+      let score = 0;
+      const exactId = Boolean(item.idL && item.idL === q);
+      let idScored = exactId;
+      if (exactId) score += 30;
+
+      for (const tk of tokens) {
+        const hitId = item.idL ? item.idL.includes(tk) : false;
+        const hitTitle = item.titleL.includes(tk);
+        const hitKw = item.kwL ? item.kwL.includes(tk) : false;
+        const hitPage = item.pageL.includes(tk);
+        const bodyHits = countBoundedHits(item.bodyL, tk, 5);
+
+        if (!hitId && !hitTitle && !hitKw && !hitPage && bodyHits === 0) {
+          allMatched = false;
+          break;
+        }
+
+        // id 仅计分一次，彻底避免单 token 子串二次叠加反超精确 ID 命中
+        if (hitId && !idScored) {
+          score += item.idL === tk ? 30 : 14;
+          idScored = true;
+        }
+        if (hitTitle) {
+          score += 10;
+          if (item.titleL.startsWith(tk)) score += 4;
+        }
+        if (hitKw) score += 6;
+        if (hitPage) score += 3;
+        if (bodyHits > 0) score += bodyHits * 2;
+      }
+
+      if (!allMatched) continue;
+
+      // changelog 条目统一乘 0.25 降权，避免历史日志淹没排障码与正文手册
+      if (item.kind === "changelog") {
+        score *= 0.25;
+      }
+      scored.push({ item, score, exactId });
+    }
+
+    scored.sort((a, b) => Number(b.exactId) - Number(a.exactId) || b.score - a.score);
+    return scored;
+  }
+
   function initSearchModal() {
     const modal = document.querySelector("[data-search-modal]");
     const dialog = modal?.querySelector(".search-modal__dialog");
@@ -483,6 +739,7 @@
 
     const openBtns = document.querySelectorAll("[data-search-open]");
     const closeBtns = modal.querySelectorAll("[data-search-close]");
+    const filterBtns = Array.from(modal.querySelectorAll("[data-search-filter]"));
     const chipsWrap = modal.querySelector("[data-search-chips]");
     const chipBtns = Array.from(modal.querySelectorAll("[data-search-chip]"));
     const emptyEl = modal.querySelector("[data-search-empty]");
@@ -495,6 +752,7 @@
 
     let indexData = null;
     let indexPromise = null;
+    let activeFilter = "all";
     let selectedIndex = -1;
     let lastTrigger = null;
     let closeTimer = 0;
@@ -507,14 +765,17 @@
     function ensureIndex() {
       if (indexData) return Promise.resolve(indexData);
       if (indexPromise) return indexPromise;
-      indexPromise = fetch(isEn ? "/search-en.json" : "/search-zh.json")
+      const indexUrl =
+        window.__PM_ASSETS__?.searchIndex ||
+        (isEn ? "/assets/search-en.json" : "/assets/search-zh.json");
+      indexPromise = fetch(indexUrl)
         .then((res) => {
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           return res.json();
         })
         .then((data) => {
           if (!Array.isArray(data)) throw new Error("Invalid search index");
-          indexData = data;
+          indexData = data.map(normalizeSearchItem);
           return indexData;
         })
         .catch(() => {
@@ -570,23 +831,8 @@
         return;
       }
       const tokens = q.split(/\s+/).filter(Boolean);
-      const scored = [];
-      for (const item of indexData) {
-        const titleL = (item.title || "").toLowerCase();
-        const pageL = (item.pageTitle || "").toLowerCase();
-        const excL = (item.excerpt || "").toLowerCase();
-        const combined = `${titleL} ${pageL} ${excL}`;
-        if (!tokens.every((tk) => combined.includes(tk))) continue;
-        let score = 0;
-        for (const tk of tokens) {
-          if (titleL.includes(tk)) score += 6;
-          if (pageL.includes(tk)) score += 3;
-          if (excL.includes(tk)) score += 1;
-        }
-        scored.push({ item, score });
-      }
-      scored.sort((a, b) => b.score - a.score);
-      const top = scored.slice(0, 14);
+      const scored = rankSearchItems(indexData, q, activeFilter);
+      const top = scored.slice(0, 18);
       if (top.length === 0) {
         clearResults(noResultText);
         return;
@@ -607,15 +853,24 @@
         head.className = "search-result__head";
         const titleSpan = document.createElement("span");
         titleSpan.className = "search-result__title";
-        titleSpan.textContent = item.title;
+        appendHighlightedText(titleSpan, item.title, tokens);
+
+        const metaWrap = document.createElement("span");
+        metaWrap.className = "search-result__meta";
+        const badge = document.createElement("span");
+        badge.className = `search-result__badge search-result__badge--${item.kind}`;
+        badge.textContent = SEARCH_KIND_LABELS[item.kind] || item.kind;
         const pageSpan = document.createElement("span");
         pageSpan.className = "search-result__page";
         pageSpan.textContent = item.pageTitle;
-        head.append(titleSpan, pageSpan);
+        metaWrap.append(badge, pageSpan);
+
+        head.append(titleSpan, metaWrap);
 
         const exc = document.createElement("p");
         exc.className = "search-result__excerpt";
-        exc.textContent = item.excerpt;
+        const snippet = buildContextWindow(item.body, tokens, 70);
+        appendHighlightedText(exc, snippet, tokens);
 
         a.append(head, exc);
         frag.appendChild(a);
@@ -624,6 +879,22 @@
       resultsEl.hidden = false;
       resultsEl.replaceChildren(frag);
       selectedIndex = 0;
+    }
+
+    function navigateToSearchHref(href) {
+      if (!href) return;
+      try {
+        const dest = new URL(href, window.location.origin);
+        if (dest.origin === window.location.origin && dest.pathname === window.location.pathname && dest.hash) {
+          history.pushState(null, "", dest.hash);
+          expandAndRevealHash(dest.hash, true);
+          window.dispatchEvent(new HashChangeEvent("hashchange"));
+          return;
+        }
+      } catch {
+        // 回退标准跳转
+      }
+      window.location.href = href;
     }
 
     function closeSearch(restoreFocus = true) {
@@ -651,7 +922,6 @@
       lastTrigger = triggerEl || document.activeElement;
       modal.hidden = false;
       pushModal({ id: "search", container: dialog, close: closeSearch });
-      // 在下一帧同步激活入场过渡、聚焦并全选旧词方便连续检索，同时清除偶发前导 `/`
       requestAnimationFrame(() => {
         if (!isSearchOpen) return;
         modal.classList.add("is-open");
@@ -671,7 +941,19 @@
       }
     }
 
-    // 单一事件委托替代每次按键为结果项逐个绑定闭包
+    filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeFilter = btn.dataset.searchFilter || "all";
+        filterBtns.forEach((b) => {
+          const on = (b.dataset.searchFilter || "all") === activeFilter;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-pressed", String(on));
+        });
+        if (input.value.trim()) renderMatches(input.value);
+        input.focus();
+      });
+    });
+
     resultsEl.addEventListener("pointerover", (e) => {
       if (!finePointer.matches) return;
       const item = e.target.closest(".search-result");
@@ -682,7 +964,21 @@
       }
     });
     resultsEl.addEventListener("click", (e) => {
-      if (e.target.closest(".search-result")) closeSearch(false);
+      const link = e.target.closest(".search-result");
+      if (!link) return;
+      const href = link.getAttribute("href");
+      closeSearch(false);
+      if (href && href.includes("#")) {
+        try {
+          const dest = new URL(href, window.location.origin);
+          if (dest.origin === window.location.origin && dest.pathname === window.location.pathname) {
+            e.preventDefault();
+            navigateToSearchHref(href);
+          }
+        } catch {
+          // 交由浏览器默认跳转处理
+        }
+      }
     });
 
     openBtns.forEach((btn) => btn.addEventListener("click", () => openSearch(btn)));
@@ -711,7 +1007,7 @@
           const href = selected.getAttribute("href");
           // 跳转前必须先关弹窗与解锁滚动，杜绝同页 #hash 锚点锁死正文
           closeSearch(false);
-          if (href) window.location.href = href;
+          navigateToSearchHref(href);
         }
       }
     });
@@ -747,11 +1043,15 @@
     showToast,
     openLightbox,
     setUseIcon,
+    expandAndRevealHash,
+    normalizeSearchItem,
+    rankSearchItems,
   };
 
   initThemeToggle();
   initSplitDownload();
   initDrawerPair("nav-drawer", "[data-drawer-open]", "[data-drawer-close]", "[data-drawer]", ".mobile-drawer__panel");
   initDrawerPair("toc-sheet", "[data-mobile-toc-open]", "[data-mobile-toc-close]", "[data-mobile-toc]", ".mobile-toc-sheet__panel");
+  initHashDetailsOpener();
   initSearchModal();
 })();

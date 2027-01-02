@@ -9,6 +9,7 @@ import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseReleaseDownloadProxyPath } from "../src/worker.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = path.resolve(__dirname, "..", "dist");
@@ -49,9 +50,34 @@ function isInsideDist(targetPath) {
 
 const server = http.createServer(async (req, res) => {
   try {
+    let url;
+    try {
+      url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
+    } catch {
+      res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Bad Request");
+      return;
+    }
+
+    // 在 decodeURIComponent 之前直接复用生产 worker.mjs 严格路径校验，保证本地与边缘 1:1 一致
+    if (url.pathname.startsWith("/dl/")) {
+      const parsedDl = parseReleaseDownloadProxyPath(url.pathname);
+      if (parsedDl) {
+        res.writeHead(302, {
+          ...SECURITY_HEADERS,
+          Location: parsedDl.upstreamUrl,
+          "Cache-Control": "no-store",
+        });
+        res.end();
+      } else {
+        res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Bad Request");
+      }
+      return;
+    }
+
     let pathname;
     try {
-      const url = new URL(req.url || "/", `http://127.0.0.1:${PORT}`);
       pathname = decodeURIComponent(url.pathname);
     } catch {
       res.writeHead(400, { ...SECURITY_HEADERS, "Content-Type": "text/plain; charset=utf-8" });

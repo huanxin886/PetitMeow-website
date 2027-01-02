@@ -648,6 +648,7 @@ async function run() {
       "/assets/fonts/*",
       "/assets/*.css",
       "/assets/*.js",
+      "/assets/*.json",
       "/assets/icons.*.svg",
       "/assets/og-cover.*.png",
       "/assets/art/*",
@@ -811,6 +812,11 @@ async function run() {
   for (const homeRel of ["index.html", path.join("en", "index.html")]) {
     await checkAsync(`Homepage constraints & Gate 5 LCP preload/no-lazy: ${homeRel}`, async () => {
       const html = await readFile(path.join(DIST, homeRel), "utf8");
+      assert.equal(
+        /\/assets\/reference\.[a-f0-9]{8}\.(?:css|js)/.test(html),
+        false,
+        `${homeRel} must not load route-split reference CSS/JS (zero homepage bloat)`,
+      );
       assert.ok(html.includes('data-theme="light"'), `${homeRel} must default to light theme`);
       assert.equal(html.includes("data-font-picker"), false, `${homeRel} must not contain font switcher`);
       assert.equal(html.includes("float-nav"), false, `${homeRel} must not contain .float-nav`);
@@ -1043,8 +1049,8 @@ async function run() {
     const assetsDir = path.join(DIST, "assets");
     const cssFiles = (await readdir(assetsDir)).filter((f) => f.endsWith(".css"));
     assert.ok(
-      cssFiles.length >= 5,
-      `Expected >= 5 route CSS bundles in dist/assets/, got: ${cssFiles.join(", ")}`,
+      cssFiles.length >= 6,
+      `Expected >= 6 route CSS bundles in dist/assets/ (including reference.*.css), got: ${cssFiles.join(", ")}`,
     );
 
     const violations = [];
@@ -1168,16 +1174,160 @@ async function run() {
     );
   });
 
-  // 12. JSON / XML / 单源无残留 / Workflow 合法性校验
-  for (const name of ["search-zh.json", "search-en.json"]) {
-    await checkAsync(`Valid search index: ${name}`, async () => {
-      const data = JSON.parse(await readFile(path.join(DIST, name), "utf8"));
-      assert.ok(Array.isArray(data) && data.length >= 20);
+  // 12. P1 全文哈希搜索索引、独立更新日志、速查/排障深链中心、国内加速下载线路与单源校验
+  let searchZhData = [];
+  let searchEnData = [];
+  let searchZhUrl = "";
+  let searchEnUrl = "";
+
+  await checkAsync("P1 Gate: Hashed /assets/search-{zh,en}.*.json (0 legacy root, 0 220-char truncation)", async () => {
+    const assetsDir = path.join(DIST, "assets");
+    const assetFiles = await readdir(assetsDir);
+    const zhFiles = assetFiles.filter((f) => /^search-zh\.[a-f0-9]{8}\.json$/.test(f));
+    const enFiles = assetFiles.filter((f) => /^search-en\.[a-f0-9]{8}\.json$/.test(f));
+    assert.equal(zhFiles.length, 1, `Expected 1 hashed search-zh.<8hex>.json, got: ${zhFiles.join(", ")}`);
+    assert.equal(enFiles.length, 1, `Expected 1 hashed search-en.<8hex>.json, got: ${enFiles.join(", ")}`);
+    assert.equal(await fileExistsNonEmpty(path.join(DIST, "search-zh.json")), false, "Legacy unhashed dist/search-zh.json must not exist");
+    assert.equal(await fileExistsNonEmpty(path.join(DIST, "search-en.json")), false, "Legacy unhashed dist/search-en.json must not exist");
+
+    searchZhUrl = `/assets/${zhFiles[0]}`;
+    searchEnUrl = `/assets/${enFiles[0]}`;
+    searchZhData = JSON.parse(await readFile(path.join(assetsDir, zhFiles[0]), "utf8"));
+    searchEnData = JSON.parse(await readFile(path.join(assetsDir, enFiles[0]), "utf8"));
+
+    const validKinds = new Set(["error", "task", "option", "guide", "doc", "changelog"]);
+    for (const [label, data] of [
+      [zhFiles[0], searchZhData],
+      [enFiles[0], searchEnData],
+    ]) {
+      assert.ok(Array.isArray(data) && data.length >= 60, `${label} must have >= 60 entries`);
       for (const entry of data) {
-        assert.ok(entry.title && entry.url && entry.url.startsWith("/"));
+        assert.ok(entry.t && entry.u && entry.u.startsWith("/"), `${label} invalid entry: ${JSON.stringify(entry).slice(0, 120)}`);
+        assert.ok(validKinds.has(entry.k), `${label} invalid kind "${entry.k}"`);
       }
-    });
-  }
+      const manualEntries = data.filter((e) => e.u.includes("/docs/manual/"));
+      assert.ok(manualEntries.length >= 5, `${label} missing manual entries`);
+      assert.ok(
+        manualEntries.some((e) => (e.b || "").length > 400),
+        `${label} manual search body appears truncated (expected > 400 chars without 220-char cap)`,
+      );
+      const allText = data.map((e) => `${e.id || ""} ${e.t} ${e.b} ${e.kw || ""}`).join("\n").toLowerCase();
+      assert.ok(allText.includes("gradlew"), `${label} missing code-block token "gradlew"`);
+      assert.ok(allText.includes("get_task_status"), `${label} missing MCP token "get_task_status"`);
+    }
+    const zhJoined = searchZhData.map((e) => `${e.t} ${e.b} ${e.kw || ""}`).join("\n");
+    assert.ok(zhJoined.includes("受限设置"), "ZH search index missing 受限设置");
+
+    for (const [absFile, { content }] of pageMap.entries()) {
+      const rel = path.relative(DIST, absFile).replace(/\\/g, "/");
+      const expectedUrl = rel.startsWith("en/") ? searchEnUrl : searchZhUrl;
+      assert.ok(
+        content.includes(`searchIndex:"${expectedUrl}"`),
+        `${rel} missing injected window.__PM_ASSETS__.searchIndex="${expectedUrl}"`,
+      );
+    }
+  });
+
+  await checkAsync("P1 Gate: Independent changelog template (TOC <= 20, 0 collision suffixes, archive <details>)", async () => {
+    const cleanChangelogIdRe =
+      /^(?:v\d+(?:-\d+)*(?:-(?:beta|alpha|rc|preview)[-\da-z]*)?|series-v\d+-\d+-x|series-other|unreleased)$/;
+
+    for (const rel of [
+      path.join("docs", "changelog", "index.html"),
+      path.join("en", "docs", "changelog", "index.html"),
+    ]) {
+      const html = await readFile(path.join(DIST, rel), "utf8");
+      const tocMatch = html.match(/<ul class="toc-list" data-toc-list>([\s\S]*?)<\/ul>/);
+      assert.ok(tocMatch, `${rel} missing desktop TOC list`);
+      const tocIds = [...tocMatch[1].matchAll(/data-toc-link="([^"]+)"/g)].map((m) => m[1]);
+      assert.ok(tocIds.length >= 1 && tocIds.length <= 20, `${rel} TOC count must be 1..20 (got ${tocIds.length})`);
+      assert.equal(new Set(tocIds).size, tocIds.length, `${rel} duplicate TOC ids found`);
+      for (const id of tocIds) {
+        assert.match(id, cleanChangelogIdRe, `${rel} TOC id "${id}" is not a clean version/series anchor`);
+      }
+      assert.ok(html.includes('class="doc-details cl-archive-group"'), `${rel} missing folded archive <details>`);
+
+      const allIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+      assert.equal(new Set(allIds).size, allIds.length, `${rel} contains duplicate HTML id attributes`);
+    }
+  });
+
+  await checkAsync("P1 Gate: /docs/reference/ & /docs/troubleshooting/ unique anchors, route assets & 100% searchability", async () => {
+    const upstreamDir = await resolveUpstreamSourceDir(ROOT);
+    const upstreamMeta = await loadUpstreamMeta(upstreamDir);
+    const zhSearchIds = new Set(searchZhData.map((e) => e.id).filter(Boolean));
+    const enSearchIds = new Set(searchEnData.map((e) => e.id).filter(Boolean));
+
+    for (const [langKey, prefix, searchIds] of [
+      ["zh", "", zhSearchIds],
+      ["en", "en", enSearchIds],
+    ]) {
+      const refRel = prefix ? path.join(prefix, "docs", "reference", "index.html") : path.join("docs", "reference", "index.html");
+      const trRel = prefix ? path.join(prefix, "docs", "troubleshooting", "index.html") : path.join("docs", "troubleshooting", "index.html");
+
+      for (const rel of [refRel, trRel]) {
+        const html = await readFile(path.join(DIST, rel), "utf8");
+        assert.match(html, /\/assets\/reference\.[a-f0-9]{8}\.css/, `${rel} must load route-split reference CSS`);
+        assert.match(html, /\/assets\/reference\.[a-f0-9]{8}\.js/, `${rel} must load route-split reference JS`);
+        const allIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+        assert.equal(new Set(allIds).size, allIds.length, `${rel} contains duplicate HTML id attributes`);
+      }
+
+      const refHtml = await readFile(path.join(DIST, refRel), "utf8");
+      const refIds = new Set([...refHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+      for (const task of upstreamMeta.tasks) {
+        assert.ok(refIds.has(`task-${task.name}`), `${refRel} missing #task-${task.name}`);
+        assert.ok(searchIds.has(task.name), `${langKey} search index missing task "${task.name}"`);
+      }
+      for (const optName of Object.keys(upstreamMeta.options || {})) {
+        assert.ok(refIds.has(`opt-${optName}`), `${refRel} missing #opt-${optName}`);
+        assert.ok(searchIds.has(optName), `${langKey} search index missing option "${optName}"`);
+      }
+
+      const trHtml = await readFile(path.join(DIST, trRel), "utf8");
+      const trIds = new Set([...trHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+      if (upstreamMeta.helpIndex?.available && upstreamMeta.helpIndex.errors.length > 0) {
+        assert.ok(
+          upstreamMeta.helpIndex.observabilityErrorCount >= 87,
+          `Expected >= 87 ObservabilityErrorCode entries in help_index.json, got ${upstreamMeta.helpIndex.observabilityErrorCount}`,
+        );
+        for (const err of upstreamMeta.helpIndex.errors) {
+          assert.ok(trIds.has(`err-${err.code}`), `${trRel} missing #err-${err.code}`);
+          assert.ok(searchIds.has(err.code), `${langKey} search index missing error code "${err.code}"`);
+        }
+      } else {
+        assert.ok(trIds.has("symptom-abi-mismatch"), `${trRel} missing fallback symptom card`);
+      }
+    }
+  });
+
+  await checkAsync("P1 Gate: CN default GitHub mirror links (gh-proxy.com + data-raw-href) & multi-node switcher", async () => {
+    for (const zhRel of ["index.html", path.join("download", "index.html")]) {
+      const html = await readFile(path.join(DIST, zhRel), "utf8");
+      assert.ok(
+        html.includes('href="https://gh-proxy.com/https://github.com/huanxin886/PetitMeow/releases/download/'),
+        `${zhRel} must default release asset links to https://gh-proxy.com/ acceleration`,
+      );
+      assert.ok(
+        html.includes('data-raw-href="https://github.com/huanxin886/PetitMeow/releases/download/'),
+        `${zhRel} must preserve data-raw-href original GitHub URL`,
+      );
+      for (const mirrorId of ["gh-proxy", "ghproxy-net", "worker", "direct"]) {
+        assert.ok(html.includes(`data-dl-mirror="${mirrorId}"`), `${zhRel} missing mirror switcher pill ${mirrorId}`);
+      }
+    }
+    for (const enRel of [path.join("en", "index.html"), path.join("en", "download", "index.html")]) {
+      const html = await readFile(path.join(DIST, enRel), "utf8");
+      assert.ok(
+        html.includes('href="https://github.com/huanxin886/PetitMeow/releases/download/'),
+        `${enRel} must default EN release asset links to direct GitHub URL`,
+      );
+      assert.ok(
+        html.includes('data-raw-href="https://github.com/huanxin886/PetitMeow/releases/download/'),
+        `${enRel} must preserve data-raw-href on EN download links`,
+      );
+    }
+  });
 
   await checkAsync("Valid dist/release.json & dual-channel fields", async () => {
     const data = JSON.parse(await readFile(path.join(DIST, "release.json"), "utf8"));
@@ -1288,6 +1438,7 @@ async function run() {
       "app/src/main/assets/contributors.json",
       "resource/interface.json",
       "resource/manifest.json",
+      "resource/resource/data/help_index.json",
     ]) {
       assert.ok(yml.includes(reqPath), `deploy.yml sparse-checkout missing ${reqPath}`);
     }
@@ -1574,6 +1725,60 @@ async function run() {
       assert.equal(partialBody.source, "worker-partial-live");
       assert.equal(partialBody.stars, 88);
       assert.equal(partialBody.latest.tag, "v0.2.3");
+
+      // /dl/:tag/:asset 流式反代安全路由单测（合法资产精确映射 + 路径穿越/越权严格拒绝）
+      let seenDlUpstream = "";
+      let seenDlRedirect = "";
+      globalThis.fetch = async (url, init) => {
+        seenDlUpstream = String(url);
+        seenDlRedirect = init?.redirect || "";
+        return new Response("mock-apk-stream", {
+          status: 200,
+          headers: {
+            "Content-Type": "application/vnd.android.package-archive",
+            "Content-Length": "15",
+          },
+        });
+      };
+      const dlOkRes = await workerModule.fetch(
+        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk"),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(dlOkRes.status, 200);
+      assert.equal(
+        seenDlUpstream,
+        "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk",
+      );
+      assert.equal(seenDlRedirect, "follow");
+      assert.equal(
+        dlOkRes.headers.get("content-disposition"),
+        'attachment; filename="PetitMeow-0.4.13-arm64-v8a.apk"',
+      );
+      assert.equal(await dlOkRes.text(), "mock-apk-stream");
+
+      for (const badPath of [
+        "/dl/onlyone",
+        "/dl/v0.4.13/a/b.apk",
+        "/dl/..%2Fevil/a.apk",
+        "/dl/v0.4.13/..%2Fsecret.apk",
+        "/dl/v0.4.13/a..b.apk",
+        "/dl/bad$tag/a.apk",
+      ]) {
+        const badRes = await workerModule.fetch(
+          new Request(`https://petitmeow.cn${badPath}`),
+          mockEnv,
+          mockCtx,
+        );
+        assert.equal(badRes.status, 400, `/dl/ bad path "${badPath}" must return 400`);
+      }
+
+      const dlPostRes = await workerModule.fetch(
+        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk", { method: "POST" }),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(dlPostRes.status, 405, "POST /dl/ must return 405");
 
       // 退避期 / 全上游 403 限流降级测试：回退静态快照时必须强制 no-store、剥离 ETag 且不写缓存
       globalThis.fetch = async () => new Response("rate limited", { status: 403 });

@@ -80,6 +80,8 @@ export function renderPage({
   bodyHtml = "",
   pageClass = "",
   pageCssKey = "home",
+  pageCssKeys = null,
+  pageJsKey = "",
   release = null,
   meta = null,
   assets = null,
@@ -109,13 +111,28 @@ export function renderPage({
       : "—";
 
   const baseCssHref = assets?.baseCss || "/styles.css";
-  const pageCssHref = assets?.pageCss?.[pageCssKey] || "";
+  const cssKeyList =
+    Array.isArray(pageCssKeys) && pageCssKeys.length > 0
+      ? pageCssKeys
+      : pageCssKey
+        ? [pageCssKey]
+        : [];
+  const pageCssLinksHtml = cssKeyList
+    .map((key) => assets?.pageCss?.[key] || "")
+    .filter(Boolean)
+    .map((href) => `<link rel="stylesheet" href="${escapeHtml(href)}">`)
+    .join("\n  ");
   const appJsHref = assets?.appJs || "/app.js";
+  const pageJsHref = pageJsKey ? assets?.pageJs?.[pageJsKey] || "" : "";
   const iconSpriteUrl = assets?.iconSprite || "";
+  const searchIndexUrl =
+    (isEn ? assets?.searchIndex?.en : assets?.searchIndex?.zh) ||
+    (isEn ? "/assets/search-en.json" : "/assets/search-zh.json");
 
-  // 防闪烁主题初始化脚本（首帧同步 theme-color 消除暗色状态栏闪白）
+  // 防闪烁主题初始化脚本（首帧同步 theme-color 消除暗色状态栏闪白，同时注入哈希资产路径）
   const safeSpriteJson = JSON.stringify(iconSpriteUrl).replace(/</g, "\\u003c");
-  const initScript = `<script>(function(){var d=document.documentElement;window.__PM_ASSETS__={sprite:${safeSpriteJson}};try{var th=localStorage.getItem('pm_theme');d.dataset.theme=th==='dark'?'dark':'light';}catch(e){d.dataset.theme='light';}if(d.dataset.theme==='dark'){var mc=document.querySelector('meta[name="theme-color"]');if(mc)mc.content='#151814';}})();</script>`;
+  const safeSearchJson = JSON.stringify(searchIndexUrl).replace(/</g, "\\u003c");
+  const initScript = `<script>(function(){var d=document.documentElement;window.__PM_ASSETS__={sprite:${safeSpriteJson},searchIndex:${safeSearchJson}};try{var th=localStorage.getItem('pm_theme');d.dataset.theme=th==='dark'?'dark':'light';}catch(e){d.dataset.theme='light';}if(d.dataset.theme==='dark'){var mc=document.querySelector('meta[name="theme-color"]');if(mc)mc.content='#151814';}})();</script>`;
 
   const seoIndexMeta = noIndex
     ? `<meta name="robots" content="noindex, nofollow">`
@@ -134,12 +151,34 @@ export function renderPage({
     .join("");
 
   const quickSearchTopics = isEn
-    ? ["Shizuku", "Fishing", "Woodcutting", "Calibration", "MCP"]
-    : ["Shizuku", "自动钓鱼", "白线砍树", "实机校准", "MCP"];
+    ? ["Shizuku", "Fishing", "Entire screen", "Calibration", "MCP"]
+    : ["Shizuku", "自动钓鱼", "受限设置", "实机校准", "MCP"];
   const quickSearchChipsHtml = quickSearchTopics
     .map(
       (kw) =>
         `<button type="button" class="search-chip" data-search-chip="${escapeHtml(kw)}">${escapeHtml(kw)}</button>`,
+    )
+    .join("");
+
+  const searchFilterDefs = isEn
+    ? [
+        { id: "all", label: "All" },
+        { id: "error", label: "Error Codes" },
+        { id: "task_option", label: "Tasks & Options" },
+        { id: "guide_doc", label: "Guides & Docs" },
+        { id: "changelog", label: "Changelog" },
+      ]
+    : [
+        { id: "all", label: "全部" },
+        { id: "error", label: "故障码" },
+        { id: "task_option", label: "任务参数" },
+        { id: "guide_doc", label: "指南文档" },
+        { id: "changelog", label: "更新日志" },
+      ];
+  const searchFiltersHtml = searchFilterDefs
+    .map(
+      (f, i) =>
+        `<button type="button" class="search-filter-pill${i === 0 ? " is-active" : ""}" data-search-filter="${f.id}" aria-pressed="${i === 0 ? "true" : "false"}">${escapeHtml(f.label)}</button>`,
     )
     .join("");
 
@@ -197,7 +236,7 @@ export function renderPage({
   <meta name="twitter:image" content="${escapeHtml(ogImageUrl)}">
   ${initScript}
   <link rel="stylesheet" href="${escapeHtml(baseCssHref)}">
-  ${pageCssHref ? `<link rel="stylesheet" href="${escapeHtml(pageCssHref)}">` : ""}
+  ${pageCssLinksHtml}
   ${extraHead}
 </head>
 <body class="${escapeHtml(pageClass)}">
@@ -346,6 +385,9 @@ export function renderPage({
         <input type="search" class="search-modal__input" data-search-input aria-label="${escapeHtml(t.searchLabel)}" placeholder="${escapeHtml(t.searchPlaceholder)}" autocomplete="off" spellcheck="false">
         <button type="button" class="icon-btn" data-search-close aria-label="${escapeHtml(t.closeModalLabel)}">${icon("xmark")}</button>
       </div>
+      <div class="search-modal__filters" data-search-filters role="group" aria-label="${isEn ? "Filter search results" : "按分类过滤搜索结果"}">
+        ${searchFiltersHtml}
+      </div>
       <div class="search-modal__chips" data-search-chips>
         <span class="search-modal__chips-label">${isEn ? "Popular:" : "热门检索："}</span>
         ${quickSearchChipsHtml}
@@ -367,7 +409,7 @@ ${lightboxHtml}
     ${icon("arrow-up", "btt-btn__ico")}
   </button>
 
-  <script src="${escapeHtml(appJsHref)}" defer></script>
+  <script src="${escapeHtml(appJsHref)}" defer></script>${pageJsHref ? `\n  <script src="${escapeHtml(pageJsHref)}" defer></script>` : ""}
 </body>
 </html>`;
 }

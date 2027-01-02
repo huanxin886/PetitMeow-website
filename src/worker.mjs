@@ -30,6 +30,18 @@ const LIVE_CACHE_TTL_SEC = 300;
 const FAIL_BACKOFF_MS = 20_000;
 const STATIC_RELEASE_URL = "https://petitmeow.cn/release.json";
 const LIVE_CACHE_KEY_URL = "https://petitmeow.cn/api/github-live.json";
+const SAFE_DL_TAG_RE = /^[A-Za-z0-9._+-]{1,80}$/;
+const SAFE_DL_ASSET_RE = /^[A-Za-z0-9._-]{1,120}$/;
+const SAFE_RANGE_RE = /^bytes=\d*-\d*(?:,\s*\d*-\d*)*$/i;
+const DL_HEADER_TIMEOUT_MS = 15_000;
+const DL_FORWARD_HEADERS = [
+  "content-type",
+  "content-length",
+  "content-range",
+  "accept-ranges",
+  "etag",
+  "last-modified",
+];
 
 // 模块级并发合并与失败退避状态（Isolate 生命周期内有效）
 let inflightRefresh = null;
@@ -248,6 +260,135 @@ async function handleGithubLive(env, ctx, url) {
   );
 }
 
+/**
+ * 解析并严格校验 /dl/:tag/:asset 官网专属中转路径（零开放代理、零路径穿越）。
+ */
+export function parseReleaseDownloadProxyPath(pathname) {
+  if (typeof pathname !== "string" || !pathname.startsWith("/dl/")) return null;
+  const rest = pathname.slice(4);
+  if (!rest || rest.includes("%") || rest.includes("\\") || rest.includes("\0")) return null;
+  const segments = rest.split("/");
+  if (segments.length !== 2) return null;
+  const [tag, asset] = segments;
+  if (!SAFE_DL_TAG_RE.test(tag) || !SAFE_DL_ASSET_RE.test(asset)) return null;
+  if (tag === "." || asset === "." || tag.includes("..") || asset.includes("..")) return null;
+  return {
+    tag,
+    asset,
+    upstreamUrl: `https://github.com/${REPO_SLUG}/releases/download/${tag}/${asset}`,
+  };
+}
+
+/**
+ * 流式反代 huanxin886/PetitMeow GitHub Releases 资产下载（零内存缓冲，支持 Range 断点续传与仅限响应头阶段超时）。
+ */
+async function handleReleaseDownloadProxy(request, url) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return withSecurityHeaders(
+      new Response("Method Not Allowed", {
+        status: 405,
+        headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" },
+      }),
+      url,
+    );
+  }
+
+  const parsed = parseReleaseDownloadProxyPath(url.pathname);
+  if (!parsed) {
+    return withSecurityHeaders(
+      new Response("Invalid release download path", {
+        status: 400,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      }),
+      url,
+    );
+  }
+
+  const upstreamHeaders = new Headers({
+    "User-Agent": "PetitMeow-Website",
+    Accept: "application/octet-stream, */*",
+  });
+  const rangeHeader = (request.headers.get("Range") || "").trim();
+  if (rangeHeader && rangeHeader.length <= 128 && SAFE_RANGE_RE.test(rangeHeader)) {
+    upstreamHeaders.set("Range", rangeHeader);
+  }
+
+  // 仅对建连与响应头阶段设 15s 超时，拿到响应头即在 finally 清除定时器，避免中断大 APK 流式下载
+  const controller = new AbortController();
+  const headerTimer = setTimeout(() => controller.abort(), DL_HEADER_TIMEOUT_MS);
+  let upstreamRes;
+  try {
+    upstreamRes = await fetch(parsed.upstreamUrl, {
+      method: request.method,
+      headers: upstreamHeaders,
+      redirect: "follow",
+      signal: controller.signal,
+    });
+  } catch (err) {
+    const isTimeout = err?.name === "AbortError";
+    return withSecurityHeaders(
+      new Response(isTimeout ? "Upstream download timed out" : "Upstream download unreachable", {
+        status: isTimeout ? 504 : 502,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      }),
+      url,
+    );
+  } finally {
+    clearTimeout(headerTimer);
+  }
+
+  if (!upstreamRes.ok) {
+    // 取消未读上游流，防止 Workers runtime 滞留连接槽或触发 stalled HTTP response 告警
+    await upstreamRes.body?.cancel?.().catch(() => {});
+    if (upstreamRes.status === 416) {
+      const rangeOutHeaders = new Headers({
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
+      const contentRange = upstreamRes.headers.get("content-range");
+      if (contentRange) rangeOutHeaders.set("Content-Range", contentRange);
+      return withSecurityHeaders(
+        new Response("Range Not Satisfiable", {
+          status: 416,
+          headers: rangeOutHeaders,
+        }),
+        url,
+      );
+    }
+    const status = upstreamRes.status === 404 ? 404 : 502;
+    return withSecurityHeaders(
+      new Response(status === 404 ? "Release asset not found" : "Upstream download failed", {
+        status,
+        headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+      }),
+      url,
+    );
+  }
+
+  const outHeaders = new Headers();
+  for (const name of DL_FORWARD_HEADERS) {
+    const val = upstreamRes.headers.get(name);
+    if (val) outHeaders.set(name, val);
+  }
+  if (!outHeaders.has("content-type")) {
+    outHeaders.set("content-type", "application/octet-stream");
+  }
+  outHeaders.set("Content-Disposition", `attachment; filename="${parsed.asset}"`);
+  outHeaders.set("Cache-Control", "public, max-age=3600");
+
+  if (request.method === "HEAD") {
+    await upstreamRes.body?.cancel?.().catch(() => {});
+  }
+
+  return withSecurityHeaders(
+    new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+      status: upstreamRes.status,
+      headers: outHeaders,
+    }),
+    url,
+  );
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -255,6 +396,10 @@ export default {
     if (url.hostname === "www.petitmeow.cn") {
       const target = new URL(`https://petitmeow.cn${url.pathname}${url.search}`);
       return Response.redirect(target.toString(), 301);
+    }
+
+    if (url.pathname.startsWith("/dl/")) {
+      return handleReleaseDownloadProxy(request, url);
     }
 
     if (

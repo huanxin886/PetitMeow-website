@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
 import {
   buildStepSummaryMarkdown,
@@ -28,7 +29,15 @@ import {
   pickReleaseAssets,
 } from "../scripts/lib/releases.mjs";
 import { renderDownloadPage } from "../src/templates/download.mjs";
-import { countVisionModelPairs, getFeatureGroups } from "../src/data/site-data.mjs";
+import { renderHomePage } from "../src/templates/home.mjs";
+import { compileChangelogArticle, parseChangelogMarkdown } from "../src/templates/changelog.mjs";
+import { renderReferencePage, renderTroubleshootingPage } from "../src/templates/reference.mjs";
+import {
+  countVisionModelPairs,
+  getFeatureGroups,
+  wrapReleaseDownloadUrl,
+} from "../src/data/site-data.mjs";
+import workerModule, { parseReleaseDownloadProxyPath } from "../src/worker.mjs";
 import {
   TRACKED_UPSTREAM_PATHS,
   computeDocsFingerprint,
@@ -705,5 +714,414 @@ describe("check-upstream-sync: decision matrix & live state fetching", () => {
         .filter(Boolean);
       assert.deepEqual(paths, TRACKED_UPSTREAM_PATHS);
     }
+  });
+});
+
+describe("P1: independent changelog, full-text search, reference/troubleshooting & CN download mirrors", () => {
+  it("folds changelog past latest 5 releases into minor-series <details> with clean version TOC", () => {
+    const versions = [
+      ["0.4.13", "2027-01-01"],
+      ["0.4.12", "2026-12-30"],
+      ["0.4.11", "2026-12-30"],
+      ["0.4.10", "2026-12-29"],
+      ["0.4.9", "2026-12-28"],
+      ["0.4.8", "2026-12-27"],
+      ["0.3.11", "2026-12-23"],
+      ["0.2.0", "2026-12-06"],
+      ["0.1.0", "2026-12-06"],
+    ];
+    const md = [
+      "# 更新日志",
+      "",
+      "> 版本说明。",
+      "",
+      ...versions.flatMap(([v, d]) => [
+        `## [${v}] - ${d}`,
+        "",
+        "### 新增",
+        `- Release ${v} feature entry`,
+        "",
+        "### 修复",
+        `- Release ${v} bugfix entry`,
+        "",
+      ]),
+    ].join("\n");
+
+    const parsed = parseChangelogMarkdown(md);
+    assert.equal(parsed.releases.length, 9);
+    assert.equal(parsed.releases[0].id, "v0-4-13");
+
+    const compiled = compileChangelogArticle(md, { lang: "zh", pageUrl: "/docs/changelog/", pageTitle: "更新日志" });
+    assert.equal(compiled.expandedCount, 5);
+    assert.equal(compiled.archiveGroupCount, 4);
+    assert.equal(compiled.toc.length, 9);
+    assert.deepEqual(
+      compiled.toc.map((x) => x.id),
+      [
+        "v0-4-13",
+        "v0-4-12",
+        "v0-4-11",
+        "v0-4-10",
+        "v0-4-9",
+        "series-v0-4-x",
+        "series-v0-3-x",
+        "series-v0-2-x",
+        "series-v0-1-x",
+      ],
+    );
+    assert.ok(compiled.html.includes('id="v0-3-11"'), "archived release must preserve deep-link version anchor");
+    assert.equal(compiled.searchEntries.length, 9);
+    assert.ok(compiled.searchEntries.every((e) => e.k === "changelog"));
+  });
+
+  it("indexes full-text paragraphs, code blocks & GFM alerts without 220-char truncation while preserving -- slugger", () => {
+    const longPara = "A".repeat(480) + " unique-tail-marker";
+    const md = [
+      "## Main Interface & Task Queue",
+      "",
+      longPara,
+      "",
+      "```bash",
+      "./gradlew :app:testDebugUnitTest --tests get_task_status",
+      "```",
+      "",
+      "> [!WARNING]",
+      "> Android 13+ must enable 受限设置 before Accessibility.",
+    ].join("\n");
+
+    const compiled = compileMarkdown(md, {
+      sourceRelPath: "docs/zh/user/manual.md",
+      lang: "zh",
+      pageUrl: "/docs/manual/",
+      pageTitle: "用户手册",
+    });
+
+    assert.equal(compiled.toc[0]?.id, "main-interface--task-queue");
+    assert.equal(compiled.searchEntries.length, 1);
+    const body = compiled.searchEntries[0].b;
+    assert.ok(body.length > 480, "body must not be truncated at 220 chars");
+    assert.ok(body.includes("unique-tail-marker"), "tail of long paragraph must be indexed");
+    assert.ok(body.includes("gradlew"), "fenced code block must be indexed");
+    assert.ok(body.includes("get_task_status"), "MCP tool inside code block must be indexed");
+    assert.ok(body.includes("受限设置"), "GFM alert content must be indexed");
+    assert.equal(body.includes("[!WARNING]"), false, "GFM alert marker tag should be stripped from body");
+  });
+
+  it("loads help_index.json gracefully when present and falls back cleanly when absent", async () => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "pm-help-idx-"));
+    try {
+      await mkdir(path.join(tmp, "docs", "zh", "user"), { recursive: true });
+      await mkdir(path.join(tmp, "resource", "resource", "data"), { recursive: true });
+      await writeFile(path.join(tmp, "docs", "zh", "user", "manual.md"), "# Manual\n", "utf8");
+      await writeFile(
+        path.join(tmp, "resource", "interface.json"),
+        JSON.stringify({
+          version: "0.4.13",
+          global_option: ["Game_ClientServer"],
+          group: [{ name: "periodic", label: "自动钓鱼", description: "钓鱼分组" }],
+          task: [
+            {
+              name: "PetitSixPondFishing",
+              label: "双排六池钓鱼",
+              group: ["periodic"],
+              maturity: "new",
+              description: "六池连钓测试",
+              option: ["SixPond_Mode"],
+            },
+          ],
+          option: {
+            Game_ClientServer: {
+              type: "select",
+              label: "服务器",
+              description: "选择客户端渠道",
+              default_case: "official",
+              cases: [{ name: "official", label: "官服" }],
+            },
+            SixPond_Mode: {
+              type: "switch",
+              label: "极速抛竿",
+              description: "开启极速抛竿",
+              default_case: "off",
+              cases: [
+                { name: "on", label: "开启" },
+                { name: "off", label: "关闭" },
+              ],
+            },
+          },
+          preset: [],
+        }),
+        "utf8",
+      );
+      await writeFile(
+        path.join(tmp, "resource", "manifest.json"),
+        JSON.stringify({ version: "0.4.13", mcp: { tools: 68, resources: 6 }, models: [] }),
+        "utf8",
+      );
+
+      // 无 help_index.json 时平滑回退
+      const metaFallback = await loadUpstreamMeta(tmp);
+      assert.equal(metaFallback.helpIndex.available, false);
+      assert.deepEqual(metaFallback.helpIndex.errors, []);
+      assert.equal(metaFallback.mcpToolCount, 68);
+      assert.equal(metaFallback.tasks[0].maturity, "new");
+      assert.ok(metaFallback.options.SixPond_Mode);
+
+      const trFallbackHtml = renderTroubleshootingPage({
+        lang: "zh",
+        doc: { slug: "troubleshooting", group: "user", zhTitle: "错误码排障中心", enTitle: "Error Code Troubleshooting", zhDesc: "d", enDesc: "d" },
+        meta: metaFallback,
+      });
+      assert.ok(trFallbackHtml.includes('id="symptom-abi-mismatch"'));
+
+      // 存在 help_index.json 时完整渲染确定性 #err-* 锚点
+      await writeFile(
+        path.join(tmp, "resource", "resource", "data", "help_index.json"),
+        JSON.stringify({
+          schema_version: 1,
+          version: "0.4.13",
+          counts: { errors: 1, observability_errors: 1 },
+          errors: [
+            {
+              code: "GUARD_TOOL_BROKEN",
+              domain: "runtime",
+              source: "ObservabilityErrorCode",
+              severity: "warn",
+              actionType: "JUMP_TASK_OPTIONS",
+              docSlug: "troubleshooting",
+              zh: {
+                title: "工具耐久耗尽保护停机",
+                hint: "鱼竿已损坏且无备用工具。",
+                nextActionLabel: "检查任务修理选项",
+                cause: "耐久归零主动停机。",
+                steps: ["补充备用工具。", "开启自动修理后重试。"],
+              },
+              en: {
+                title: "Tool Durability Guard Stop",
+                hint: "Rod broke with no spare.",
+                nextActionLabel: "Check repair options",
+                cause: "Stopped to avoid empty swings.",
+                steps: ["Restock spare tool.", "Enable auto repair."],
+              },
+            },
+          ],
+        }),
+        "utf8",
+      );
+
+      const metaFull = await loadUpstreamMeta(tmp);
+      assert.equal(metaFull.helpIndex.available, true);
+      assert.equal(metaFull.helpIndex.errors.length, 1);
+
+      const refHtml = renderReferencePage({
+        lang: "zh",
+        doc: { slug: "reference", group: "user", zhTitle: "任务与参数速查", enTitle: "Reference", zhDesc: "d", enDesc: "d" },
+        meta: metaFull,
+      });
+      assert.ok(refHtml.includes('id="task-PetitSixPondFishing"'));
+      assert.ok(refHtml.includes('id="opt-SixPond_Mode"'));
+      assert.ok(refHtml.includes('id="opt-Game_ClientServer"'));
+
+      const trFullHtml = renderTroubleshootingPage({
+        lang: "zh",
+        doc: { slug: "troubleshooting", group: "user", zhTitle: "错误码排障中心", enTitle: "Troubleshooting", zhDesc: "d", enDesc: "d" },
+        meta: metaFull,
+      });
+      assert.ok(trFullHtml.includes('id="err-GUARD_TOOL_BROKEN"'));
+      assert.ok(trFullHtml.includes("工具耐久耗尽保护停机"));
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("wraps CN release asset links via gh-proxy.com, preserves data-raw-href, and validates /dl/ proxy strictly", async () => {
+    const rawApk = "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk";
+    assert.equal(wrapReleaseDownloadUrl(rawApk, "gh-proxy"), `https://gh-proxy.com/${rawApk}`);
+    assert.equal(wrapReleaseDownloadUrl(rawApk, "ghproxy-net"), `https://ghproxy.net/${rawApk}`);
+    assert.equal(wrapReleaseDownloadUrl(rawApk, "worker"), "/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk");
+    assert.equal(wrapReleaseDownloadUrl(rawApk, "direct"), rawApk);
+    assert.equal(
+      wrapReleaseDownloadUrl("https://github.com/huanxin886/PetitMeow/releases", "gh-proxy"),
+      "https://github.com/huanxin886/PetitMeow/releases",
+    );
+
+    const parsedValid = parseReleaseDownloadProxyPath("/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk");
+    assert.equal(parsedValid?.upstreamUrl, rawApk);
+    assert.equal(parseReleaseDownloadProxyPath("/dl/./repo.apk"), null);
+    assert.equal(parseReleaseDownloadProxyPath("/dl/v0.4.13/."), null);
+    assert.equal(parseReleaseDownloadProxyPath("/dl/../other/repo.apk"), null);
+    assert.equal(parseReleaseDownloadProxyPath("/dl/v0.4.13/sub/file.apk"), null);
+    assert.equal(parseReleaseDownloadProxyPath("/dl/v0.4.13/%2e%2e.apk"), null);
+
+    const sampleRelease = {
+      stars: 50,
+      latest: {
+        tag: "v0.4.13",
+        publishedAt: "2027-01-01T00:00:00Z",
+        htmlUrl: "https://github.com/huanxin886/PetitMeow/releases/tag/v0.4.13",
+        apk: { name: "PetitMeow-0.4.13-arm64-v8a.apk", url: rawApk, size: 95000000 },
+      },
+      history: [],
+    };
+    const zhHome = renderHomePage({ lang: "zh", release: sampleRelease });
+    const enHome = renderHomePage({ lang: "en", release: sampleRelease });
+    assert.ok(zhHome.includes(`href="https://gh-proxy.com/${rawApk}"`));
+    assert.ok(zhHome.includes(`data-raw-href="${rawApk}"`));
+    assert.ok(enHome.includes(`href="${rawApk}"`));
+    assert.ok(enHome.includes(`data-raw-href="${rawApk}"`));
+
+    // 验证 Worker /dl/ 路由：非法路径返回 400、416 透传 Content-Range 且取消未读流、Range 校验与超时返回 504
+    const mockEnv = { ASSETS: { async fetch() { return new Response("ok"); } } };
+    const mockCtx = { waitUntil() {} };
+    for (const badUrl of [
+      "https://petitmeow.cn/dl/v0.4.13/%2e%2e/secret",
+      "https://petitmeow.cn/dl/v0.4.13/sub/file.apk",
+      "https://petitmeow.cn/dl/only-tag",
+    ]) {
+      const badRes = await workerModule.fetch(new Request(badUrl), mockEnv, mockCtx);
+      assert.equal(badRes.status, 400, `Expected 400 for ${badUrl}`);
+    }
+
+    const origFetch = globalThis.fetch;
+    try {
+      let seenRange = null;
+      let canceled416 = false;
+      globalThis.fetch = async (_url, init) => {
+        seenRange = init?.headers?.get?.("Range") ?? null;
+        return {
+          ok: false,
+          status: 416,
+          headers: new Headers({ "Content-Range": "bytes */95000000" }),
+          body: {
+            async cancel() {
+              canceled416 = true;
+            },
+          },
+        };
+      };
+      const res416 = await workerModule.fetch(
+        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk", {
+          headers: { Range: "bytes=999999999-" },
+        }),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(res416.status, 416, "416 Range Not Satisfiable must pass through");
+      assert.equal(res416.headers.get("content-range"), "bytes */95000000");
+      assert.equal(res416.headers.get("cache-control"), "no-store");
+      assert.equal(seenRange, "bytes=999999999-");
+      assert.equal(canceled416, true, "416 error branch must cancel unread upstream body");
+
+      // 非法 Range 头不得透传到上游
+      let seenInvalidRange = "unset";
+      globalThis.fetch = async (_url, init) => {
+        seenInvalidRange = init?.headers?.get?.("Range") ?? null;
+        return new Response("ok-stream", { status: 200 });
+      };
+      const resBadRange = await workerModule.fetch(
+        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk", {
+          headers: { Range: "items=0-5; evil=1" },
+        }),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(resBadRange.status, 200);
+      assert.equal(seenInvalidRange, null, "Malformed Range header must not be forwarded upstream");
+
+      // 响应头阶段 AbortError 超时必须返回 504 + no-store
+      globalThis.fetch = async () => {
+        const err = new Error("aborted");
+        err.name = "AbortError";
+        throw err;
+      };
+      const res504 = await workerModule.fetch(
+        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk"),
+        mockEnv,
+        mockCtx,
+      );
+      assert.equal(res504.status, 504);
+      assert.equal(res504.headers.get("cache-control"), "no-store");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("ranks exact ID search hits strictly above partial substring ID matches in real core-ui.js", async () => {
+    const coreUiCode = await readFile(path.join(ROOT, "src", "js", "core-ui.js"), "utf8");
+    const fakeDocument = {
+      documentElement: { dataset: { lang: "zh", theme: "light" }, clientWidth: 1280, classList: { add() {}, remove() {} } },
+      body: { style: {} },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      addEventListener() {},
+      getElementById: () => null,
+    };
+    const fakeWindow = {
+      innerWidth: 1280,
+      location: { hash: "", origin: "https://petitmeow.cn", pathname: "/" },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      addEventListener() {},
+      setTimeout,
+      clearTimeout,
+    };
+    const ctx = vm.createContext({
+      window: fakeWindow,
+      document: fakeDocument,
+      getComputedStyle: () => ({ scrollbarGutter: "" }),
+      localStorage: { getItem: () => null, setItem() {} },
+      requestAnimationFrame: () => 0,
+      URL,
+      Set,
+      Array,
+      Number,
+      String,
+      Boolean,
+      Math,
+    });
+    vm.runInContext(coreUiCode, ctx);
+
+    const { normalizeSearchItem, rankSearchItems } = fakeWindow.__PM__;
+    assert.equal(typeof rankSearchItems, "function");
+
+    const sampleEntries = [
+      {
+        id: "Fishing_CustomStopLimits",
+        t: "自定义停止上限 (Fishing_CustomStopLimits)",
+        p: "任务与参数速查",
+        u: "/docs/reference/#opt-Fishing_CustomStopLimits",
+        k: "option",
+        b: "配合 Fishing_CustomStop 使用，超过上限自动停止钓鱼 Fishing_CustomStop Fishing_CustomStop。",
+        kw: "diaoyu Fishing_CustomStop",
+      },
+      {
+        id: "Fishing_CustomStop",
+        t: "自定义停止条件 (Fishing_CustomStop)",
+        p: "任务与参数速查",
+        u: "/docs/reference/#opt-Fishing_CustomStop",
+        k: "option",
+        b: "按数量或时长控制自动停止。",
+      },
+      {
+        id: "Fishing_RadiantScreenshotMode",
+        t: "炫彩截图模式 (Fishing_RadiantScreenshotMode)",
+        p: "任务与参数速查",
+        u: "/docs/reference/#opt-Fishing_RadiantScreenshotMode",
+        k: "option",
+        b: "配合 Fishing_RadiantScreenshot 调整炫彩截图保存策略。",
+      },
+      {
+        id: "Fishing_RadiantScreenshot",
+        t: "炫彩渔获自动截图 (Fishing_RadiantScreenshot)",
+        p: "任务与参数速查",
+        u: "/docs/reference/#opt-Fishing_RadiantScreenshot",
+        k: "option",
+        b: "钓到炫彩鱼自动截存。",
+      },
+    ].map(normalizeSearchItem);
+
+    const resStop = rankSearchItems(sampleEntries, "Fishing_CustomStop", "all");
+    assert.equal(resStop[0]?.item.id, "Fishing_CustomStop", "Exact ID Fishing_CustomStop must rank #1");
+
+    const resRadiant = rankSearchItems(sampleEntries, "Fishing_RadiantScreenshot", "all");
+    assert.equal(resRadiant[0]?.item.id, "Fishing_RadiantScreenshot", "Exact ID Fishing_RadiantScreenshot must rank #1");
   });
 });

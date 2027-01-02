@@ -75,6 +75,57 @@
   white-space: nowrap;
 }
 
+/* ---- Download Route Mirror Switcher Bar (4px Grid) ---- */
+.dl-mirror-bar {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elev);
+  border: 1px solid var(--border-strong);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dl-mirror-bar__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.dl-mirror-bar__label .ico {
+  color: var(--accent);
+}
+.dl-mirror-bar__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dl-mirror-pill {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-body);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.dl-mirror-pill.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-on);
+}
+.dl-mirror-bar__hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
 .abi-grid {
   margin-top: 24px;
   display: grid;
@@ -526,6 +577,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .dl-mirror-pill:hover { border-color: var(--accent); color: var(--accent); }
+  .dl-mirror-pill.is-active:hover { color: var(--accent-on); }
   .verify-details__summary:hover { color: var(--text); }
   .mini-copy:hover { opacity: 1; border-color: var(--accent); color: var(--accent); }
   .verify-arch-pill:hover:not(.is-active):not([aria-pressed="true"]) { border-color: var(--accent); color: var(--text); }

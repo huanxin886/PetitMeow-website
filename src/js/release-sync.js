@@ -41,10 +41,15 @@
   );
 
   const SAFE_URL_RE = /^https:\/\/github\.com\/huanxin886\/PetitMeow\/[^\s"'<>]+$/;
+  const DOWNLOAD_ASSET_RE =
+    /^https:\/\/github\.com\/huanxin886\/PetitMeow\/releases\/download\/([A-Za-z0-9._+-]+)\/([A-Za-z0-9._-]+)$/;
   const SAFE_TAG_RE = /^[A-Za-z0-9._+-]{1,80}$/;
   const SAFE_ASSET_RE = /^[A-Za-z0-9._-]{1,120}$/;
   const SHA256_RE = /^[a-f0-9]{64}$/i;
+  const MIRROR_STORAGE_KEY = "pm_dl_mirror";
+  const VALID_MIRRORS = new Set(["gh-proxy", "ghproxy-net", "worker", "direct"]);
 
+  let activeMirror = isEn ? "direct" : "gh-proxy";
   let activeVerifyArch = "arm64-v8a";
   let starAnimRaf = 0;
   let currentArchFilenames = {
@@ -55,6 +60,80 @@
 
   function isSafeRepoUrl(url) {
     return typeof url === "string" && SAFE_URL_RE.test(url);
+  }
+
+  function wrapDownloadUrl(rawUrl, mirrorId) {
+    if (typeof rawUrl !== "string") return "";
+    const trimmed = rawUrl.trim();
+    const match = DOWNLOAD_ASSET_RE.exec(trimmed);
+    if (!match) return trimmed;
+    const [, tag, asset] = match;
+    if (tag.includes("..") || asset.includes("..")) return trimmed;
+    if (mirrorId === "gh-proxy") return `https://gh-proxy.com/${trimmed}`;
+    if (mirrorId === "ghproxy-net") return `https://ghproxy.net/${trimmed}`;
+    if (mirrorId === "worker") return `/dl/${tag}/${asset}`;
+    return trimmed;
+  }
+
+  function setAssetLink(el, rawUrl) {
+    if (!el) return;
+    if (isSafeRepoUrl(rawUrl) && DOWNLOAD_ASSET_RE.test(rawUrl)) {
+      el.dataset.rawHref = rawUrl;
+      el.setAttribute("href", wrapDownloadUrl(rawUrl, activeMirror));
+    } else {
+      delete el.dataset.rawHref;
+      el.setAttribute("href", rawUrl || RELEASES_URL);
+    }
+  }
+
+  function applyMirrorToPage(mirrorId, persist = false) {
+    const next = VALID_MIRRORS.has(mirrorId) ? mirrorId : isEn ? "direct" : "gh-proxy";
+    activeMirror = next;
+    if (persist) {
+      try {
+        localStorage.setItem(MIRROR_STORAGE_KEY, next);
+      } catch {
+        // 隐私模式或存储受限时仅当前会话生效
+      }
+    }
+    document.querySelectorAll("[data-dl-mirror]").forEach((btn) => {
+      const on = btn.dataset.dlMirror === next;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+    document.querySelectorAll("a[data-raw-href]").forEach((a) => {
+      const raw = a.dataset.rawHref || "";
+      if (isSafeRepoUrl(raw) && DOWNLOAD_ASSET_RE.test(raw)) {
+        a.setAttribute("href", wrapDownloadUrl(raw, next));
+      }
+    });
+  }
+
+  function initDownloadMirrorSwitcher() {
+    const buttons = Array.from(document.querySelectorAll("[data-dl-mirror]"));
+    try {
+      const saved = localStorage.getItem(MIRROR_STORAGE_KEY);
+      if (saved && VALID_MIRRORS.has(saved)) {
+        activeMirror = saved;
+      }
+    } catch {
+      // 忽略存储读取异常
+    }
+    applyMirrorToPage(activeMirror, false);
+
+    buttons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = btn.dataset.dlMirror || "";
+        if (!VALID_MIRRORS.has(chosen)) return;
+        applyMirrorToPage(chosen, true);
+      });
+    });
+
+    window.addEventListener("storage", (e) => {
+      if (e.key === MIRROR_STORAGE_KEY && e.newValue && VALID_MIRRORS.has(e.newValue)) {
+        applyMirrorToPage(e.newValue, false);
+      }
+    });
   }
 
   function formatBytesClient(bytes) {
@@ -198,7 +277,7 @@
     if (asset && isSafeRepoUrl(asset.url)) {
       const sizeStr = formatBytesClient(asset.size);
       links.forEach((a) => {
-        a.setAttribute("href", asset.url);
+        setAssetLink(a, asset.url);
         a.hidden = false;
       });
       labels.forEach((el) => {
@@ -209,7 +288,7 @@
       });
     } else {
       links.forEach((a) => {
-        a.setAttribute("href", RELEASES_URL);
+        setAssetLink(a, RELEASES_URL);
         a.hidden = true;
       });
       labels.forEach((el) => {
@@ -241,11 +320,11 @@
     });
     document.querySelectorAll(`[data-release-arch-link="${archKey}"]`).forEach((a) => {
       if (validAsset) {
-        a.setAttribute("href", asset.url);
+        setAssetLink(a, asset.url);
         a.hidden = false;
       } else if (a.dataset.fallbackHref) {
         // 首页分裂菜单项缺架构包时重置为安全引导地址，与 SSR 回退行为完全一致
-        a.setAttribute("href", a.dataset.fallbackHref);
+        setAssetLink(a, a.dataset.fallbackHref);
         a.hidden = false;
       } else {
         a.hidden = true;
@@ -331,7 +410,7 @@
         abiEntries.forEach(({ label, asset }) => {
           const a = document.createElement("a");
           a.className = "history-abi-pill tnum";
-          a.setAttribute("href", asset.url);
+          setAssetLink(a, asset.url);
           if (typeof asset.name === "string" && SAFE_ASSET_RE.test(asset.name)) {
             a.setAttribute("title", asset.name);
           }
@@ -370,7 +449,7 @@
     const metaStr = sizeStr ? `${latest.tag} · ${sizeStr}` : latest.tag;
     const releasePageUrl = isSafeRepoUrl(latest.htmlUrl) ? latest.htmlUrl : RELEASES_URL;
 
-    document.querySelectorAll("[data-release-apk-link]").forEach((a) => a.setAttribute("href", apk.url));
+    document.querySelectorAll("[data-release-apk-link]").forEach((a) => setAssetLink(a, apk.url));
     // 首页主下载胶囊仅写包体积，与 SSR 严格幂等避免首屏 CTA 跳宽 CLS
     document.querySelectorAll("[data-release-apk-size]").forEach((el) => {
       el.textContent = sizeStr || latest.tag;
@@ -396,7 +475,7 @@
 
     if (isSafeRepoUrl(latest.shaSumsUrl)) {
       document.querySelectorAll("[data-release-shasums-link]").forEach((a) => {
-        a.setAttribute("href", latest.shaSumsUrl);
+        setAssetLink(a, latest.shaSumsUrl);
         a.hidden = false;
       });
     } else {
@@ -428,7 +507,7 @@
         : null;
     const splitPreSize = pre ? formatBytesClient(pre.apk.size) : "";
     document.querySelectorAll("[data-release-split-pre-link]").forEach((a) => {
-      a.setAttribute("href", pre ? pre.apk.url : a.dataset.fallbackHref || RELEASES_URL);
+      setAssetLink(a, pre ? pre.apk.url : a.dataset.fallbackHref || RELEASES_URL);
     });
     document.querySelectorAll("[data-release-split-pre-tag]").forEach((el) => {
       el.textContent = pre ? pre.tag : el.dataset.fallbackTag || "Beta";
@@ -451,7 +530,7 @@
       const preMeta = [pre.tag, preSize].filter(Boolean).join(" · ");
       const preSub = [pre.tag, preSize, preDate].filter(Boolean).join(" · ");
       document.querySelectorAll("[data-release-pre-link]").forEach((a) => {
-        a.setAttribute("href", pre.apk.url);
+        setAssetLink(a, pre.apk.url);
       });
       document.querySelectorAll("[data-release-pre-meta]").forEach((el) => {
         el.textContent = preMeta;
@@ -473,7 +552,7 @@
         el.hidden = !hasPreX86 && !hasPreUni;
       });
       document.querySelectorAll("[data-release-pre-x86_64-link]").forEach((a) => {
-        if (hasPreX86) a.setAttribute("href", pre.apkX86_64.url);
+        if (hasPreX86) setAssetLink(a, pre.apkX86_64.url);
         a.hidden = !hasPreX86;
       });
       document.querySelectorAll("[data-release-pre-x86_64-label]").forEach((el) => {
@@ -483,7 +562,7 @@
         }
       });
       document.querySelectorAll("[data-release-pre-universal-link]").forEach((a) => {
-        if (hasPreUni) a.setAttribute("href", pre.apkUniversal.url);
+        if (hasPreUni) setAssetLink(a, pre.apkUniversal.url);
         a.hidden = !hasPreUni;
       });
       document.querySelectorAll("[data-release-pre-universal-label]").forEach((el) => {
@@ -713,6 +792,7 @@
     }
   }
 
+  initDownloadMirrorSwitcher();
   initVerifyArchTabs();
   hydrateGithubLive();
 })();

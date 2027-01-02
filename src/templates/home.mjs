@@ -13,7 +13,10 @@ import {
   countVisionModelPairs,
   formatBytes,
   getAppScreens,
+  getDefaultDownloadMirror,
   getFeatureGroups,
+  getOrderedDownloadMirrors,
+  resolveDownloadLink,
   resolveMeta,
 } from "../data/site-data.mjs";
 import { icon } from "../data/icons.mjs";
@@ -117,19 +120,30 @@ export function renderHomePage({ lang, release, meta = null, assets = null }) {
   const apkX86 = latest?.apkX86_64;
   const apkUniversal = latest?.apkUniversal;
   const tag = latest?.tag || (m.version ? `v${m.version}` : "latest");
-  const apkUrl = apk?.url || RELEASES_URL;
+  const apkLink = resolveDownloadLink(apk?.url || RELEASES_URL, lang);
+  const x86Link = resolveDownloadLink(apkX86?.url || `${prefix}/download/#abi-selection`, lang);
+  const uniLink = resolveDownloadLink(apkUniversal?.url || `${prefix}/download/#abi-selection`, lang);
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
   const x86Size = apkX86?.size ? formatBytes(apkX86.size) : "";
   const uniSize = apkUniversal?.size ? formatBytes(apkUniversal.size) : "";
-  const preApkUrl = pre?.apk?.url || RELEASES_URL;
+  const preApkLink = resolveDownloadLink(pre?.apk?.url || RELEASES_URL, lang);
   const preTag = pre?.tag || "";
   const preSize = pre?.apk?.size ? formatBytes(pre.apk.size) : "";
   const preMeta = preTag ? [preTag, preSize].filter(Boolean).join(" · ") : "";
   const previewFallbackHref = `${prefix}/download/#preview-channel`;
   const abiFallbackHref = `${prefix}/download/#abi-selection`;
-  const previewHref = pre ? preApkUrl : previewFallbackHref;
+  const previewLink = pre ? preApkLink : { href: previewFallbackHref, rawHref: "" };
   const preFallbackSize = isEn ? "Channel" : "查看";
+
+  const defaultMirror = getDefaultDownloadMirror(lang);
+  const mirrorPillsHtml = getOrderedDownloadMirrors(lang)
+    .map((node) => {
+      const active = node.id === defaultMirror;
+      const label = isEn ? node.enLabel : node.zhLabel;
+      return `<button type="button" class="dl-mirror-pill${active ? " is-active" : ""}" data-dl-mirror="${node.id}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(label)}</button>`;
+    })
+    .join("");
 
   const pageTitle = isEn
     ? "PetitMeow — Cozy Open-Source Android Companion for Petit Planet"
@@ -229,7 +243,7 @@ export function renderHomePage({ lang, release, meta = null, assets = null }) {
 
           <div class="hero-actions">
             <div class="split-dl" data-split-dl>
-              <a class="split-dl__main" href="${escapeHtml(apkUrl)}" data-release-apk-link data-release-arch-link="arm64-v8a">
+              <a class="split-dl__main" href="${escapeHtml(apkLink.href)}"${apkLink.rawHref ? ` data-raw-href="${escapeHtml(apkLink.rawHref)}"` : ""} data-release-apk-link data-release-arch-link="arm64-v8a">
                 ${icon("download")}
                 <span class="split-dl__label">${isEn ? "Download Android APK" : "下载 Android APK"}</span>
                 <span class="split-dl__meta tnum" data-release-apk-size>${escapeHtml(apkSize || tag)}</span>
@@ -238,19 +252,23 @@ export function renderHomePage({ lang, release, meta = null, assets = null }) {
                 ${icon("chevron-down")}
               </button>
               <div class="split-dl__menu" id="hero-abi-menu" data-split-dl-menu role="menu" hidden>
-                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkUrl)}" data-release-arch-link="arm64-v8a">
+                <div class="dl-mirror-bar dl-mirror-bar--compact" data-dl-mirror-bar role="group" aria-label="${isEn ? "Download mirror" : "切换下载线路"}">
+                  <span class="dl-mirror-bar__label">${isEn ? "Route" : "下载线路"}</span>
+                  <div class="dl-mirror-bar__pills">${mirrorPillsHtml}</div>
+                </div>
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkLink.href)}"${apkLink.rawHref ? ` data-raw-href="${escapeHtml(apkLink.rawHref)}"` : ""} data-release-arch-link="arm64-v8a">
                   <span><strong>arm64-v8a</strong> <span class="pastel-tag pastel-tag--sky">${isEn ? "Phones" : "手机首选"}</span></span>
                   <span class="tnum split-dl__sz" data-release-arch-btn-meta="arm64-v8a">${escapeHtml(apkSize)}</span>
                 </a>
-                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkX86?.url || abiFallbackHref)}" data-release-arch-link="x86_64" data-fallback-href="${abiFallbackHref}">
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(x86Link.href)}"${x86Link.rawHref ? ` data-raw-href="${escapeHtml(x86Link.rawHref)}"` : ""} data-release-arch-link="x86_64" data-fallback-href="${abiFallbackHref}">
                   <span><strong>x86_64</strong> <span class="pastel-tag pastel-tag--butter">${isEn ? "Emulators" : "模拟器"}</span></span>
                   <span class="tnum split-dl__sz" data-release-arch-btn-meta="x86_64">${escapeHtml(x86Size)}</span>
                 </a>
-                <a class="split-dl__item" role="menuitem" href="${escapeHtml(apkUniversal?.url || abiFallbackHref)}" data-release-arch-link="universal" data-fallback-href="${abiFallbackHref}">
+                <a class="split-dl__item" role="menuitem" href="${escapeHtml(uniLink.href)}"${uniLink.rawHref ? ` data-raw-href="${escapeHtml(uniLink.rawHref)}"` : ""} data-release-arch-link="universal" data-fallback-href="${abiFallbackHref}">
                   <span><strong>universal</strong> <span class="pastel-tag pastel-tag--blush">${isEn ? "All-in-One" : "通用兼容"}</span></span>
                   <span class="tnum split-dl__sz" data-release-arch-btn-meta="universal">${escapeHtml(uniSize)}</span>
                 </a>
-                <a class="split-dl__item split-dl__pre" role="menuitem" href="${escapeHtml(previewHref)}" data-release-split-pre-link data-fallback-href="${previewFallbackHref}">
+                <a class="split-dl__item split-dl__pre" role="menuitem" href="${escapeHtml(previewLink.href)}"${previewLink.rawHref ? ` data-raw-href="${escapeHtml(previewLink.rawHref)}"` : ""} data-release-split-pre-link data-fallback-href="${previewFallbackHref}">
                   <span><strong>${isEn ? "Beta / Preview" : "预览 / 测试版通道"}</strong> <span class="pastel-tag pastel-tag--butter" data-release-split-pre-tag data-fallback-tag="Beta">${escapeHtml(preTag || "Beta")}</span></span>
                   <span class="tnum split-dl__sz" data-release-split-pre-size data-fallback-size="${preFallbackSize}">${escapeHtml(preSize || preFallbackSize)}</span>
                 </a>
@@ -292,7 +310,7 @@ export function renderHomePage({ lang, release, meta = null, assets = null }) {
           <div class="release-pre-note" data-release-pre-wrap${pre ? "" : " hidden"}>
             ${icon("flask")}
             <span>${isEn ? "Newer Beta:" : "测试通道最新："}</span>
-            <a class="text-link tnum" href="${escapeHtml(preApkUrl)}" data-release-pre-link>
+            <a class="text-link tnum" href="${escapeHtml(preApkLink.href)}"${preApkLink.rawHref ? ` data-raw-href="${escapeHtml(preApkLink.rawHref)}"` : ""} data-release-pre-link>
               <span data-release-pre-meta>${escapeHtml(preMeta)}</span>
               ${icon("download")}
             </a>

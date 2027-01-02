@@ -15,6 +15,71 @@ export const MIRRORCHYAN_EN_URL = "https://mirrorchyan.com/en/projects?rid=Petit
 export const QQ_COMMUNITY_GROUP = "152598498";
 export const QQ_DEV_GROUP = "1139544355";
 
+export const DOWNLOAD_ASSET_RE =
+  /^https:\/\/github\.com\/huanxin886\/PetitMeow\/releases\/download\/([A-Za-z0-9._+-]+)\/([A-Za-z0-9._-]+)$/;
+
+/**
+ * 官网多节点 GitHub 发布资产下载线路定义（中文站默认走老牌稳定国内加速，英文站默认 GitHub 直链）。
+ */
+export const DOWNLOAD_MIRRORS = [
+  { id: "gh-proxy", zhLabel: "国内加速", enLabel: "Mirror 1" },
+  { id: "ghproxy-net", zhLabel: "老牌备用", enLabel: "Mirror 2" },
+  { id: "worker", zhLabel: "官网中转", enLabel: "Relay" },
+  { id: "direct", zhLabel: "GitHub 直链", enLabel: "GitHub" },
+];
+
+export function getDefaultDownloadMirror(lang = "zh") {
+  return lang === "en" ? "direct" : "gh-proxy";
+}
+
+export function getOrderedDownloadMirrors(lang = "zh") {
+  if (lang === "en") {
+    const direct = DOWNLOAD_MIRRORS.find((m) => m.id === "direct");
+    const rest = DOWNLOAD_MIRRORS.filter((m) => m.id !== "direct");
+    return direct ? [direct, ...rest] : DOWNLOAD_MIRRORS;
+  }
+  return DOWNLOAD_MIRRORS;
+}
+
+/**
+ * 仅对严格匹配 PetitMeow GitHub Releases 资产下载链接的 URL 做线路包装；
+ * 普通网页链接（如 /releases、/releases/tag/... 或站内锚点）保持原样不动。
+ */
+export function wrapReleaseDownloadUrl(rawUrl, mirrorId = "gh-proxy") {
+  if (typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  const match = DOWNLOAD_ASSET_RE.exec(trimmed);
+  if (!match) return trimmed;
+  const [, tag, asset] = match;
+  if (tag.includes("..") || asset.includes("..")) return trimmed;
+
+  switch (mirrorId) {
+    case "gh-proxy":
+      return `https://gh-proxy.com/${trimmed}`;
+    case "ghproxy-net":
+      return `https://ghproxy.net/${trimmed}`;
+    case "worker":
+      return `/dl/${tag}/${asset}`;
+    case "direct":
+    default:
+      return trimmed;
+  }
+}
+
+/**
+ * 解析用于模板渲染的发布资产链接属性（返回实际 href 与可选原始 data-raw-href）。
+ */
+export function resolveDownloadLink(rawUrl, lang = "zh") {
+  const clean = typeof rawUrl === "string" ? rawUrl.trim() : "";
+  if (!DOWNLOAD_ASSET_RE.test(clean)) {
+    return { href: clean, rawHref: "" };
+  }
+  return {
+    href: wrapReleaseDownloadUrl(clean, getDefaultDownloadMirror(lang)),
+    rawHref: clean,
+  };
+}
+
 export const SIGNING_FINGERPRINT_COLON =
   "38:87:D9:63:02:D8:7B:F1:8D:48:71:39:CD:4B:4B:33:7B:51:86:01:41:D1:31:B1:65:AB:8F:AD:14:5D:46:67";
 export const SIGNING_FINGERPRINT_COMPACT =
@@ -53,6 +118,8 @@ export const DEFAULT_UPSTREAM_META = {
   mcpResourceCount: 6,
   tasks: [],
   groups: [],
+  globalOptions: [],
+  options: {},
   presets: [],
   models: [],
   contributors: {
@@ -64,6 +131,14 @@ export const DEFAULT_UPSTREAM_META = {
     },
     stats: { total: 0, petitmeow: 0, upstream: 0, both: 0 },
     list: [],
+  },
+  helpIndex: {
+    available: false,
+    schemaVersion: 0,
+    version: "",
+    counts: null,
+    errors: [],
+    observabilityErrorCount: 0,
   },
 };
 
@@ -212,17 +287,39 @@ export function getAppScreens(meta) {
 export function getDocCatalog(meta) {
   const m = resolveMeta(meta);
   const contribTotal = m.contributors?.stats?.total || 0;
+  const errCount = m.helpIndex?.available ? m.helpIndex.errors.length : 0;
   return [
     {
-      slug: "readme",
+      slug: "reference",
       group: "user",
-      zhFile: "README.md",
-      enFile: "README.en.md",
-      zhTitle: "项目总览 (README)",
-      enTitle: "Project Overview (README)",
-      zhDesc: `直接同步自上游主仓 README：功能全景、${m.taskCount} 项任务与 ${m.presetCount} 套预设总表、路线图与贡献者墙。`,
-      enDesc: `Synced directly from upstream README: feature overview, all ${m.taskCount} tasks & ${m.presetCount} presets, roadmap, and contributors.`,
-      icon: "file-text",
+      synthetic: true,
+      zhFile: "resource/interface.json",
+      enFile: "resource/interface.json",
+      zhTitle: "任务与参数速查",
+      enTitle: "Tasks & Options Reference",
+      zhDesc: `实时同步自上游 interface.json：按 8 大分组与成熟度筛选全部 ${m.taskCount} 项任务与 ${m.optionCount} 项参数，支持稳定锚点直达。`,
+      enDesc: `Synced from upstream interface.json: filter all ${m.taskCount} tasks and ${m.optionCount} options by group and maturity with stable deep links.`,
+      icon: "sliders",
+      isNew: true,
+    },
+    {
+      slug: "troubleshooting",
+      group: "user",
+      synthetic: true,
+      zhFile: "resource/resource/data/help_index.json",
+      enFile: "resource/resource/data/help_index.json",
+      zhTitle: "错误码排障中心",
+      enTitle: "Error Code Troubleshooting",
+      zhDesc:
+        errCount > 0
+          ? `收录 ${errCount} 条结构化错误码与离线排查步骤，支持按错误码搜索与 App 诊断页深链定位。`
+          : "高频故障症状排查卡与错误码深链落地页，同步上游结构化诊断字典。",
+      enDesc:
+        errCount > 0
+          ? `${errCount} structured error codes with offline fix steps, live filtering, and direct App diagnostic deep links.`
+          : "Offline troubleshooting guide and structured error-code deep-link landing page.",
+      icon: "alert-triangle",
+      isNew: true,
     },
     {
       slug: "manual",
@@ -278,7 +375,17 @@ export function getDocCatalog(meta) {
       zhDesc: "QQ 官方 Bot v2、Telegram、Discord、KOOK 与微信 ClawBot 双向远程指令与通知配置。",
       enDesc: "Two-way remote control & notifications via QQ Bot v2, Telegram, Discord, KOOK, and WeChat ClawBot.",
       icon: "message-circle",
-      isNew: true,
+    },
+    {
+      slug: "readme",
+      group: "user",
+      zhFile: "README.md",
+      enFile: "README.en.md",
+      zhTitle: "项目简介 (README)",
+      enTitle: "Project Overview (README)",
+      zhDesc: `同步自 GitHub 主仓 README：项目定位、${m.taskCount} 项任务与 ${m.presetCount} 套预设概览与贡献者墙。`,
+      enDesc: `Synced from GitHub README: project overview, ${m.taskCount} tasks, ${m.presetCount} presets, and contributors.`,
+      icon: "file-text",
     },
     {
       slug: "architecture",
@@ -806,9 +913,9 @@ export function getUiText(lang = "zh") {
       navDocs: "Docs",
       navChangelog: "Changelog",
       searchLabel: "Search docs",
-      searchPlaceholder: "Search tasks, backends, calibration, MCP, or troubleshooting…",
-      searchEmpty: "Type keywords to search documentation sections",
-      searchNoResult: "No matching entries found. Try another keyword.",
+      searchPlaceholder: "Search error codes, tasks, options, pinyin, or guides…",
+      searchEmpty: "Enter a keyword, task ID, or error code to search",
+      searchNoResult: "No matching entries found. Try another keyword or switch category.",
       searchHint: "ESC close · ↑↓ navigate · Enter open",
       switchLang: "中文",
       switchLangLabel: "切换到简体中文",
@@ -845,9 +952,9 @@ export function getUiText(lang = "zh") {
     navDocs: "使用文档",
     navChangelog: "更新日志",
     searchLabel: "搜索文档",
-    searchPlaceholder: "搜索任务、后端、校准、MCP 或错误排查…",
-    searchEmpty: "输入关键词开始检索中英文文档章节",
-    searchNoResult: "未找到匹配条目，换个关键词试试。",
+    searchPlaceholder: "搜索错误码、任务 ID、参数、拼音或指南…",
+    searchEmpty: "输入关键词、拼音、任务 ID 或错误码开始搜索",
+    searchNoResult: "没有匹配条目，请更换关键词或切换分类。",
     searchHint: "ESC 关闭 · ↑↓ 切换 · Enter 打开",
     switchLang: "EN",
     switchLangLabel: "Switch to English",

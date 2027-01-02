@@ -23,7 +23,10 @@ import {
   formatBytes,
   formatDate,
   formatModelSummary,
+  getDefaultDownloadMirror,
+  getOrderedDownloadMirrors,
   getUiText,
+  resolveDownloadLink,
   resolveMeta,
 } from "../data/site-data.mjs";
 import {
@@ -37,7 +40,7 @@ import { icon } from "../data/icons.mjs";
 import { escapeHtml } from "../../scripts/lib/markdown.mjs";
 import { renderArtFigure, renderFaqAccordion, renderPage } from "./layout.mjs";
 
-function renderHistoryAbiLinks(r) {
+function renderHistoryAbiLinks(r, lang) {
   const entries = [
     { label: "arm64-v8a", asset: r.apk },
     { label: "x86_64", asset: r.apkX86_64 },
@@ -48,7 +51,8 @@ function renderHistoryAbiLinks(r) {
   return `<div class="history-abi-links">${entries
     .map(({ label, asset }) => {
       const sz = asset.size ? ` (${formatBytes(asset.size)})` : "";
-      return `<a class="history-abi-pill tnum" href="${escapeHtml(asset.url)}" title="${escapeHtml(asset.name)}">${escapeHtml(label)}${escapeHtml(sz)}${icon("download")}</a>`;
+      const link = resolveDownloadLink(asset.url, lang);
+      return `<a class="history-abi-pill tnum" href="${escapeHtml(link.href)}"${link.rawHref ? ` data-raw-href="${escapeHtml(link.rawHref)}"` : ""} title="${escapeHtml(asset.name)}">${escapeHtml(label)}${escapeHtml(sz)}${icon("download")}</a>`;
     })
     .join("")}</div>`;
 }
@@ -72,7 +76,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
   const pubDate = formatDate(latest?.publishedAt);
   const fullModelsSummary = formatModelSummary(m, lang);
   const apkName = apk?.name || "PetitMeow-arm64-v8a.apk";
-  const apkUrl = apk?.url || RELEASES_URL;
+  const apkLink = resolveDownloadLink(apk?.url || RELEASES_URL, lang);
   const mirrorUrl = isEn ? MIRRORCHYAN_EN_URL : MIRRORCHYAN_ZH_URL;
   const apkSize = apk?.size ? formatBytes(apk.size) : "";
   const releasePageUrl = latest?.htmlUrl || RELEASES_URL;
@@ -81,6 +85,21 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
   const preX86 = pre?.apkX86_64;
   const preUniversal = pre?.apkUniversal;
   const preSize = preApk?.size ? formatBytes(preApk.size) : "";
+  const preApkLink = resolveDownloadLink(preApk?.url || RELEASES_URL, lang);
+  const preX86Link = resolveDownloadLink(preX86?.url || RELEASES_URL, lang);
+  const preUniLink = resolveDownloadLink(preUniversal?.url || RELEASES_URL, lang);
+  const resFullLink = resolveDownloadLink(resFull?.url || RELEASES_URL, lang);
+  const resLiteLink = resolveDownloadLink(resLite?.url || RELEASES_URL, lang);
+  const shaSumsLink = resolveDownloadLink(latest?.shaSumsUrl || RELEASES_URL, lang);
+
+  const defaultMirror = getDefaultDownloadMirror(lang);
+  const mirrorPillsHtml = getOrderedDownloadMirrors(lang)
+    .map((node) => {
+      const active = node.id === defaultMirror;
+      const label = isEn ? node.enLabel : node.zhLabel;
+      return `<button type="button" class="dl-mirror-pill${active ? " is-active" : ""}" data-dl-mirror="${node.id}" aria-pressed="${active ? "true" : "false"}">${escapeHtml(label)}</button>`;
+    })
+    .join("");
 
   const psCmd = `Get-FileHash .\\${apkName} -Algorithm SHA256`;
   const macCmd = `shasum -a 256 ${apkName}`;
@@ -104,6 +123,8 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
           : "当前版本快照暂未附带此架构包";
       const fileLabel = asset?.name || `PetitMeow-${card.key}.apk`;
       const btnCls = card.recommended ? "btn-primary abi-card__btn" : "btn-secondary abi-card__btn";
+
+      const assetLink = resolveDownloadLink(asset?.url || RELEASES_URL, lang);
 
       return `<article class="abi-card${card.recommended ? " abi-card--recommended" : ""}">
         <div class="abi-card__head">
@@ -137,7 +158,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
             <div class="abi-card__filename tnum" data-release-arch-name="${card.key}">${escapeHtml(fileLabel)}</div>
             <div class="abi-card__meta tnum" data-release-arch-meta="${card.key}">${escapeHtml(metaLine)}</div>
           </div>
-          <a class="${btnCls}" href="${escapeHtml(asset?.url || RELEASES_URL)}" data-release-arch-link="${card.key}"${card.key === "arm64-v8a" ? " data-release-apk-link" : ""}${asset ? "" : " hidden"}>
+          <a class="${btnCls}" href="${escapeHtml(assetLink.href)}"${assetLink.rawHref ? ` data-raw-href="${escapeHtml(assetLink.rawHref)}"` : ""} data-release-arch-link="${card.key}"${card.key === "arm64-v8a" ? " data-release-apk-link" : ""}${asset ? "" : " hidden"}>
             ${icon("download")}
             <span>${escapeHtml(card.ctaLabel)}</span>
             <span class="abi-card__btn-size tnum" data-release-arch-btn-meta="${card.key}">${escapeHtml(sizeStr)}</span>
@@ -234,7 +255,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
         <td class="col-key tnum"><a href="${escapeHtml(r.htmlUrl)}" target="_blank" rel="noopener noreferrer"><strong>${escapeHtml(r.tag)}</strong></a></td>
         <td>${escapeHtml(badge)}</td>
         <td class="tnum">${escapeHtml(formatDate(r.publishedAt))}</td>
-        <td>${renderHistoryAbiLinks(r)}</td>
+        <td>${renderHistoryAbiLinks(r, lang)}</td>
       </tr>`;
     })
     .join("");
@@ -254,7 +275,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
           <h1 class="page-title">${isEn ? "Download, ABI Selection & Verification" : "下载引导、架构选型与校验"}</h1>
           <p class="page-lead">${isEn ? `Official 64-bit Android APKs (arm64-v8a for phones, x86_64 for PC emulators, universal for dual-ABI compatibility) are permanently free and open source on GitHub Releases, with optional MirrorChyan CN CDN acceleration (Community QQ ${QQ_COMMUNITY_GROUP} · Dev QQ ${QQ_DEV_GROUP}, GitHub verification required; no paid groups).` : `PetitMeow 官方提供 arm64-v8a（安卓手机）、x86_64（电脑模拟器）与 universal（双架构通用）三版 64 位安装包，永久开源免费发布于 GitHub Releases，并支持官方认证的 Mirror酱国内高速镜像（交流群 ${QQ_COMMUNITY_GROUP} · 开发群 ${QQ_DEV_GROUP}，无任何付费群）。`}</p>
           <div class="hero-cta-row">
-            <a class="btn-primary" href="${escapeHtml(apkUrl)}" data-release-apk-link>
+            <a class="btn-primary" href="${escapeHtml(apkLink.href)}"${apkLink.rawHref ? ` data-raw-href="${escapeHtml(apkLink.rawHref)}"` : ""} data-release-apk-link>
               ${icon("download")}
               <span>${isEn ? "Phone APK (arm64-v8a)" : "下载手机版 (arm64-v8a)"}</span>
               <span class="btn-primary__meta tnum" data-release-apk-meta>${escapeHtml(tag)}${apkSize ? ` · ${escapeHtml(apkSize)}` : ""}</span>
@@ -291,6 +312,12 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
               ${icon("package")}
               <span>${isEn ? "<strong>Unsure of CPU / Multi-Device</strong> → <code>universal</code>" : "<strong>不确定设备芯片 / 一包多设备复用</strong> → <code>universal</code>"}</span>
             </div>
+          </div>
+
+          <div class="dl-mirror-bar" data-dl-mirror-bar role="group" aria-label="${isEn ? "Select download mirror route" : "切换 GitHub 资产下载线路"}">
+            <span class="dl-mirror-bar__label">${icon("globe")}<span>${isEn ? "Download Route:" : "下载线路切换："}</span></span>
+            <div class="dl-mirror-bar__pills">${mirrorPillsHtml}</div>
+            <span class="dl-mirror-bar__hint">${isEn ? "Applies to all APK, resource pack, and history links on this site." : "中文站默认启用国内加速，遇到波动可一键切老牌备用、官网中转或 GitHub 直链。"}</span>
           </div>
 
           <div class="abi-grid">${abiCardsHtml}</div>
@@ -344,12 +371,12 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
               <div class="dl-primary-row__meta tnum" data-release-pre-sub>${escapeHtml(pre ? [pre.tag, preSize, formatDate(pre.publishedAt)].filter(Boolean).join(" · ") : "")}</div>
               <div class="dl-variants" data-release-pre-variants${preX86 || preUniversal ? "" : " hidden"}>
                 <span class="dl-variants__label">${isEn ? "Preview other ABIs:" : "预览版其他架构："}</span>
-                <a class="text-link tnum" href="${escapeHtml(preX86?.url || RELEASES_URL)}" data-release-pre-x86_64-link${preX86 ? "" : " hidden"}><span data-release-pre-x86_64-label>${escapeHtml(preX86 ? `x86_64 (${formatBytes(preX86.size)})` : "")}</span>${icon("download")}</a>
-                <a class="text-link tnum" href="${escapeHtml(preUniversal?.url || RELEASES_URL)}" data-release-pre-universal-link${preUniversal ? "" : " hidden"}><span data-release-pre-universal-label>${escapeHtml(preUniversal ? `universal (${formatBytes(preUniversal.size)})` : "")}</span>${icon("download")}</a>
+                <a class="text-link tnum" href="${escapeHtml(preX86Link.href)}"${preX86Link.rawHref ? ` data-raw-href="${escapeHtml(preX86Link.rawHref)}"` : ""} data-release-pre-x86_64-link${preX86 ? "" : " hidden"}><span data-release-pre-x86_64-label>${escapeHtml(preX86 ? `x86_64 (${formatBytes(preX86.size)})` : "")}</span>${icon("download")}</a>
+                <a class="text-link tnum" href="${escapeHtml(preUniLink.href)}"${preUniLink.rawHref ? ` data-raw-href="${escapeHtml(preUniLink.rawHref)}"` : ""} data-release-pre-universal-link${preUniversal ? "" : " hidden"}><span data-release-pre-universal-label>${escapeHtml(preUniversal ? `universal (${formatBytes(preUniversal.size)})` : "")}</span>${icon("download")}</a>
               </div>
             </div>
             <div class="dl-primary-row__actions">
-              <a class="btn-secondary" href="${escapeHtml(preApk?.url || RELEASES_URL)}" data-release-pre-link>${icon("flask")}<span>${isEn ? "Preview arm64-v8a" : "下载预览版 arm64"}</span></a>
+              <a class="btn-secondary" href="${escapeHtml(preApkLink.href)}"${preApkLink.rawHref ? ` data-raw-href="${escapeHtml(preApkLink.rawHref)}"` : ""} data-release-pre-link>${icon("flask")}<span>${isEn ? "Preview arm64-v8a" : "下载预览版 arm64"}</span></a>
               <a class="text-link" href="${escapeHtml(pre?.htmlUrl || RELEASES_URL)}" target="_blank" rel="noopener noreferrer" data-release-pre-page>${isEn ? "Release Notes" : "查看详情"}${icon("arrow-up-right")}</a>
             </div>
           </div>
@@ -512,7 +539,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
                   <td>${escapeHtml(isEn ? `Full 720P/1080P pipelines, templates, redeem codes + ${fullModelsSummary}` : `完整 720P / 1080P 规则、模板、兑换码 + ${fullModelsSummary}`)}</td>
                   <td>${isEn ? "Offline full hot-update including ONNX fishing/coastal/inland neural detection models." : "需要离线热更新完整 ONNX 视觉检测模型与全部模板时选用。"}</td>
                   <td class="tnum">
-                    <a class="text-link" href="${escapeHtml(resFull?.url || RELEASES_URL)}" data-release-resfull-link${resFull ? "" : " hidden"}><span data-release-resfull-label>${escapeHtml(resFull ? `${resFull.name}${resFull.size ? ` (${formatBytes(resFull.size)})` : ""}` : "")}</span>${icon("download")}</a>
+                    <a class="text-link" href="${escapeHtml(resFullLink.href)}"${resFullLink.rawHref ? ` data-raw-href="${escapeHtml(resFullLink.rawHref)}"` : ""} data-release-resfull-link${resFull ? "" : " hidden"}><span data-release-resfull-label>${escapeHtml(resFull ? `${resFull.name}${resFull.size ? ` (${formatBytes(resFull.size)})` : ""}` : "")}</span>${icon("download")}</a>
                     <a class="text-link" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer" data-release-resfull-fallback${resFull ? " hidden" : ""}>GitHub Releases${icon("arrow-up-right")}</a>
                   </td>
                 </tr>
@@ -521,7 +548,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
                   <td>${isEn ? "Full pipelines, templates, anchors & PP-OCRv6 dict (excludes .onnx vision models; auto-falls back to classical pure vision)" : "完整规则、模板、锚点与词典（不含 .onnx 视觉模型，缺模型自动纯视觉回退）"}</td>
                   <td>${isEn ? "Tiny download (~1–2 MB) when only updating JSON task rules, redeem codes, or templates." : "仅热更新任务配置、兑换码或模板、追求最小下载体积（约 1–2 MB）时选用。"}</td>
                   <td class="tnum">
-                    <a class="text-link" href="${escapeHtml(resLite?.url || RELEASES_URL)}" data-release-reslite-link${resLite ? "" : " hidden"}><span data-release-reslite-label>${escapeHtml(resLite ? `${resLite.name}${resLite.size ? ` (${formatBytes(resLite.size)})` : ""}` : "")}</span>${icon("download")}</a>
+                    <a class="text-link" href="${escapeHtml(resLiteLink.href)}"${resLiteLink.rawHref ? ` data-raw-href="${escapeHtml(resLiteLink.rawHref)}"` : ""} data-release-reslite-link${resLite ? "" : " hidden"}><span data-release-reslite-label>${escapeHtml(resLite ? `${resLite.name}${resLite.size ? ` (${formatBytes(resLite.size)})` : ""}` : "")}</span>${icon("download")}</a>
                     <a class="text-link" href="${RELEASES_URL}" target="_blank" rel="noopener noreferrer" data-release-reslite-fallback${resLite ? " hidden" : ""}>GitHub Releases${icon("arrow-up-right")}</a>
                   </td>
                 </tr>
@@ -569,7 +596,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
 
           <div class="companion-row">
             <a class="btn-secondary" href="${SHIZUKU_URL}" target="_blank" rel="noopener noreferrer">${icon("layers")}<span>${isEn ? "Official Shizuku Website (shizuku.rikka.app)" : "前往 Shizuku 官网（shizuku.rikka.app）"}</span>${icon("arrow-up-right")}</a>
-            <a class="btn-secondary" href="${escapeHtml(latest?.shaSumsUrl || RELEASES_URL)}" data-release-shasums-link${latest?.shaSumsUrl ? "" : " hidden"}>${icon("shield-check")}<span>SHA256SUMS.txt</span></a>
+            <a class="btn-secondary" href="${escapeHtml(shaSumsLink.href)}"${shaSumsLink.rawHref ? ` data-raw-href="${escapeHtml(shaSumsLink.rawHref)}"` : ""} data-release-shasums-link${latest?.shaSumsUrl ? "" : " hidden"}>${icon("shield-check")}<span>SHA256SUMS.txt</span></a>
             <a class="btn-secondary" href="${prefix}/guide/">${icon("compass")}<span>${isEn ? "Next: 3-Min Setup Guide" : "下一步：3 分钟使用引导"}</span></a>
             <a class="btn-secondary" href="${prefix}/docs/setup-backends/">${icon("book")}<span>${isEn ? "Backends Documentation" : "后端与虚拟屏文档"}</span></a>
           </div>

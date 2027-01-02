@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync } from "node:zlib";
 import {
   cleanBuildOutputDir,
   getWorkerBundleDir,
@@ -26,6 +27,12 @@ import { loadAndParseConfig } from "@cloudflare/config";
 import { ART_ASSETS, REPO_SLUG, SCREEN_ASSETS, SITE_ORIGIN, getDocCatalog } from "../src/data/site-data.mjs";
 import { injectPageIconSprite, loadIconSymbols } from "../src/data/icons.mjs";
 import { compileMarkdown, escapeHtml, renderContributorsArticle } from "./lib/markdown.mjs";
+import {
+  buildDownloadSearchEntries,
+  buildGuideSearchEntries,
+  buildReferenceSearchEntries,
+  buildTroubleshootingSearchEntries,
+} from "./lib/search-index.mjs";
 import { computeReleasesFingerprint, loadReleaseSnapshot } from "./lib/releases.mjs";
 import {
   computeDocsFingerprint,
@@ -41,6 +48,12 @@ import {
   renderDocsIndexPage,
   renderNotFoundPage,
 } from "../src/templates/docs.mjs";
+import { compileChangelogArticle, renderChangelogPage } from "../src/templates/changelog.mjs";
+import {
+  FALLBACK_SYMPTOM_CARDS,
+  renderReferencePage,
+  renderTroubleshootingPage,
+} from "../src/templates/reference.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -645,18 +658,31 @@ async function assembleHashedBundles(symbolMap, fontFacesCss = "") {
   const readStyle = (name) => readFile(path.join(ROOT, "src", "styles", name), "utf8");
   const readJs = (name) => readFile(path.join(ROOT, "src", "js", name), "utf8");
 
-  const [tokensCss, chromeCss, heroCss, homeGuideCss, downloadCss, docsCss, coreJs, stageJs, releaseJs] =
-    await Promise.all([
-      readStyle("fonts-and-tokens.css"),
-      readStyle("chrome.css"),
-      readStyle("hero-and-preview.css"),
-      readStyle("home-and-guides.css"),
-      readStyle("download.css"),
-      readStyle("docs.css"),
-      readJs("core-ui.js"),
-      readJs("stage-and-data.js"),
-      readJs("release-sync.js"),
-    ]);
+  const [
+    tokensCss,
+    chromeCss,
+    heroCss,
+    homeGuideCss,
+    downloadCss,
+    docsCss,
+    referenceCss,
+    coreJs,
+    stageJs,
+    releaseJs,
+    referenceJs,
+  ] = await Promise.all([
+    readStyle("fonts-and-tokens.css"),
+    readStyle("chrome.css"),
+    readStyle("hero-and-preview.css"),
+    readStyle("home-and-guides.css"),
+    readStyle("download.css"),
+    readStyle("docs.css"),
+    readStyle("reference.css"),
+    readJs("core-ui.js"),
+    readJs("stage-and-data.js"),
+    readJs("release-sync.js"),
+    readJs("reference.js"),
+  ]);
 
   const emitCss = async (slug, raw) => {
     const min = minifyCss(raw);
@@ -666,17 +692,23 @@ async function assembleHashedBundles(symbolMap, fontFacesCss = "") {
     return `/assets/${name}`;
   };
 
+  const emitJs = async (slug, raw) => {
+    const min = minifyJsConservative(raw);
+    const h = shortHash(min);
+    const name = `${slug}.${h}.js`;
+    await writeFile(path.join(outAssets, name), min, "utf8");
+    return `/assets/${name}`;
+  };
+
   const baseCss = await emitCss("base", `${fontFacesCss}\n${tokensCss}\n${chromeCss}`);
   const homeCss = await emitCss("home", heroCss);
   const downloadBundleCss = await emitCss("download", downloadCss);
   const guideCss = await emitCss("guide", homeGuideCss);
   const docsBundleCss = await emitCss("docs", docsCss);
+  const referenceBundleCss = await emitCss("reference", referenceCss);
 
-  const appRaw = `${coreJs}\n\n${stageJs}\n\n${releaseJs}`;
-  const appMin = minifyJsConservative(appRaw);
-  const appHash = shortHash(appMin);
-  const appFile = `app.${appHash}.js`;
-  await writeFile(path.join(outAssets, appFile), appMin, "utf8");
+  const appJs = await emitJs("app", `${coreJs}\n\n${stageJs}\n\n${releaseJs}`);
+  const referenceBundleJs = await emitJs("reference", referenceJs);
 
   // 输出单一外置描边 SVG Sprite
   const sprite = symbolMap.sprite;
@@ -689,8 +721,12 @@ async function assembleHashedBundles(symbolMap, fontFacesCss = "") {
       download: downloadBundleCss,
       guide: guideCss,
       docs: docsBundleCss,
+      reference: referenceBundleCss,
     },
-    appJs: `/assets/${appFile}`,
+    appJs,
+    pageJs: {
+      reference: referenceBundleJs,
+    },
     iconSprite: sprite.publicUrl,
   };
 }
@@ -802,7 +838,161 @@ async function build() {
   const sitemapUrls = [];
   const searchIndex = { zh: [], en: [] };
 
-  // 1. 首页、下载引导页、交互式使用引导页、文档总览页（双语）
+  // 1. 先预编译全部双语上游文档、更新日志、速查与排障索引，确保在渲染 HTML 前计算出哈希搜索索引路径
+  const docsByGroup = new Map();
+  for (const doc of docCatalog) {
+    if (!docsByGroup.has(doc.group)) docsByGroup.set(doc.group, []);
+    docsByGroup.get(doc.group).push(doc);
+  }
+
+  const compiledDocs = { zh: [], en: [] };
+  for (const lang of ["zh", "en"]) {
+    const prefix = lang === "en" ? "/en" : "";
+
+    // 写入 /download/、/guide/、/docs/reference/ 与 /docs/troubleshooting/ 的全量结构化搜索条目
+    searchIndex[lang].push(
+      ...buildDownloadSearchEntries(lang, meta),
+      ...buildGuideSearchEntries(lang, meta),
+      ...buildReferenceSearchEntries(lang, meta),
+      ...buildTroubleshootingSearchEntries(lang, meta, FALLBACK_SYMPTOM_CARDS),
+    );
+
+    for (let i = 0; i < docCatalog.length; i++) {
+      const doc = docCatalog[i];
+      const pageUrl = `${prefix}/docs/${doc.slug}/`;
+      const pageTitle = lang === "en" ? doc.enTitle : doc.zhTitle;
+      const groupDocs = docsByGroup.get(doc.group) || [];
+      const groupIdx = groupDocs.indexOf(doc);
+      const prevDoc = groupIdx > 0 ? groupDocs[groupIdx - 1] : null;
+      const nextDoc = groupIdx >= 0 && groupIdx < groupDocs.length - 1 ? groupDocs[groupIdx + 1] : null;
+
+      if (doc.slug === "reference" || doc.slug === "troubleshooting") {
+        compiledDocs[lang].push({
+          doc,
+          pageUrl,
+          prevDoc,
+          nextDoc,
+          kind: doc.slug,
+        });
+        continue;
+      }
+
+      if (doc.slug === "contributors") {
+        const compiled = renderContributorsArticle({
+          contributors: meta.contributors,
+          lang,
+          pageUrl,
+          pageTitle,
+        });
+        searchIndex[lang].push(...compiled.searchEntries);
+        compiledDocs[lang].push({
+          doc,
+          pageUrl,
+          prevDoc,
+          nextDoc,
+          kind: "article",
+          compiled,
+          resolvedSourceRel: lang === "en" ? doc.enFile : doc.zhFile,
+        });
+        continue;
+      }
+
+      let resolvedSourceRel = lang === "en" ? doc.enFile : doc.zhFile;
+      let sourceAbs = path.join(upstreamDir, resolvedSourceRel);
+      let usedFallbackLang = false;
+      if (!(await exists(sourceAbs))) {
+        const altRel = lang === "en" ? doc.zhFile : doc.enFile;
+        const altAbs = path.join(upstreamDir, altRel);
+        if (await exists(altAbs)) {
+          resolvedSourceRel = altRel;
+          sourceAbs = altAbs;
+          usedFallbackLang = true;
+          console.warn(
+            `[build] Missing ${lang} translation for ${doc.slug}, falling back to ${altRel}`,
+          );
+        } else {
+          throw new Error(`Missing upstream document for ${doc.slug}: ${sourceAbs}`);
+        }
+      }
+      const rawMd = await readFile(sourceAbs, "utf8");
+
+      if (doc.slug === "changelog") {
+        let compiled = compileChangelogArticle(rawMd, {
+          sourceRelPath: resolvedSourceRel,
+          lang,
+          pageUrl,
+          pageTitle,
+        });
+        if (usedFallbackLang) {
+          const fallbackNotice =
+            lang === "en"
+              ? `<aside class="callout callout--note"><div class="callout__title"><span>Translation Pending</span></div><div class="callout__body"><p>An English translation for this changelog is not yet available upstream; displaying the source Chinese changelog.</p></div></aside>\n`
+              : `<aside class="callout callout--note"><div class="callout__title"><span>语言回退提示</span></div><div class="callout__body"><p>上游暂缺本文简体中文版本，当前回退展示可用源文档。</p></div></aside>\n`;
+          compiled = { ...compiled, html: fallbackNotice + compiled.html };
+        }
+        searchIndex[lang].push(...compiled.searchEntries);
+        compiledDocs[lang].push({
+          doc,
+          pageUrl,
+          prevDoc,
+          nextDoc,
+          kind: "changelog",
+          compiled,
+          resolvedSourceRel,
+        });
+        continue;
+      }
+
+      let compiled = compileMarkdown(rawMd, {
+        sourceRelPath: resolvedSourceRel,
+        lang,
+        pageUrl,
+        pageTitle,
+        contributors: meta.contributors,
+        searchKind: "doc",
+        searchGroup: doc.group,
+      });
+      if (usedFallbackLang) {
+        const fallbackNotice =
+          lang === "en"
+            ? `<aside class="callout callout--note"><div class="callout__title"><span>Translation Pending</span></div><div class="callout__body"><p>An English translation for this document is not yet available upstream; displaying the source Chinese document.</p></div></aside>\n`
+            : `<aside class="callout callout--note"><div class="callout__title"><span>语言回退提示</span></div><div class="callout__body"><p>上游暂缺本文简体中文版本，当前回退展示可用源文档。</p></div></aside>\n`;
+        compiled = { ...compiled, html: fallbackNotice + compiled.html };
+      }
+      searchIndex[lang].push(...compiled.searchEntries);
+      compiledDocs[lang].push({
+        doc,
+        pageUrl,
+        prevDoc,
+        nextDoc,
+        kind: "article",
+        compiled,
+        resolvedSourceRel,
+      });
+    }
+  }
+
+  // 2. 输出内容哈希版全文搜索索引到 /assets/search-{zh,en}.<8hex>.json（绕开 Worker 享 1 年 immutable 缓存）
+  const outAssets = path.join(DIST, "assets");
+  await mkdir(outAssets, { recursive: true });
+  const searchZhRaw = JSON.stringify(searchIndex.zh);
+  const searchEnRaw = JSON.stringify(searchIndex.en);
+  const searchZhName = `search-zh.${shortHash(searchZhRaw)}.json`;
+  const searchEnName = `search-en.${shortHash(searchEnRaw)}.json`;
+  await Promise.all([
+    writeFile(path.join(outAssets, searchZhName), searchZhRaw, "utf8"),
+    writeFile(path.join(outAssets, searchEnName), searchEnRaw, "utf8"),
+  ]);
+  const searchZhBrBytes = brotliCompressSync(Buffer.from(searchZhRaw, "utf8")).length;
+  const searchEnBrBytes = brotliCompressSync(Buffer.from(searchEnRaw, "utf8")).length;
+
+  assets.searchIndex = {
+    zh: `/assets/${searchZhName}`,
+    en: `/assets/${searchEnName}`,
+  };
+
+  // 3. 写出全部中英双语页面（此时所有 HTML 均注入精确哈希版 window.__PM_ASSETS__.searchIndex）
+  let docCount = 0;
   for (const lang of ["zh", "en"]) {
     const prefix = lang === "en" ? "/en" : "";
 
@@ -842,115 +1032,61 @@ async function build() {
     );
     sitemapUrls.push(docsIndexRoute);
 
-    searchIndex[lang].push(
-      {
-        title:
-          lang === "en"
-            ? "Download, ABI Selection (arm64-v8a / x86_64 / universal) & Verification"
-            : "下载引导、三架构选型（arm64-v8a / x86_64 / universal）与校验",
-        pageTitle: lang === "en" ? "Download" : "下载引导",
-        url: downloadRoute,
-        excerpt:
-          lang === "en"
-            ? "arm64-v8a phone APK, x86_64 emulator APK, universal dual-ABI APK, 32-bit unsupported, MirrorChyan CDN, hardware tiers, pi.zip / pi-nomodels.zip offline resource packs, Shizuku, SHA256SUMS, INSTALL_FAILED_NO_MATCHING_ABIS."
-            : "arm64-v8a 手机版、x86_64 模拟器版、universal 通用版三架构选型对比、不支持 32 位说明、Mirror酱高速镜像、四档硬件门槛、离线资源包 pi.zip / pi-nomodels.zip、Shizuku、SHA256SUMS 与 INSTALL_FAILED_NO_MATCHING_ABIS 排障。",
-      },
-      {
-        title:
-          lang === "en"
-            ? "3-Minute Interactive Setup Guide & Checklist"
-            : "3 分钟交互式使用引导与核对清单",
-        pageTitle: lang === "en" ? "Guide" : "使用引导",
-        url: guideRoute,
-        excerpt:
-          lang === "en"
-            ? `Shizuku wireless debugging, Root, Accessibility + MediaProjection wizard, UI Indent 0.0 checklist, ${meta.presetCount} presets & FAQ.`
-            : `Shizuku 无线调试 / Root / 无障碍三后端向导、UI缩进 0.0 首次启动核对清单、${meta.presetCount} 套预设与常见问题。`,
-      },
-    );
-  }
-
-  // 2. 编译全部双语上游文档（上下篇翻页严格限定在同 doc.group 受众组内，避免跨组跳页）
-  const docsByGroup = new Map();
-  for (const doc of docCatalog) {
-    if (!docsByGroup.has(doc.group)) docsByGroup.set(doc.group, []);
-    docsByGroup.get(doc.group).push(doc);
-  }
-  let docCount = 0;
-  for (const lang of ["zh", "en"]) {
-    const prefix = lang === "en" ? "/en" : "";
-    for (let i = 0; i < docCatalog.length; i++) {
-      const doc = docCatalog[i];
-      const pageUrl = `${prefix}/docs/${doc.slug}/`;
-      const pageTitle = lang === "en" ? doc.enTitle : doc.zhTitle;
-
-      let compiled;
-      let resolvedSourceRel = lang === "en" ? doc.enFile : doc.zhFile;
-
-      if (doc.slug === "contributors") {
-        compiled = renderContributorsArticle({
-          contributors: meta.contributors,
+    for (const item of compiledDocs[lang]) {
+      let pageHtml = "";
+      if (item.kind === "reference") {
+        pageHtml = renderReferencePage({
           lang,
-          pageUrl,
-          pageTitle,
+          doc: item.doc,
+          meta,
+          release,
+          prevDoc: item.prevDoc,
+          nextDoc: item.nextDoc,
+          assets,
+        });
+      } else if (item.kind === "troubleshooting") {
+        pageHtml = renderTroubleshootingPage({
+          lang,
+          doc: item.doc,
+          meta,
+          release,
+          prevDoc: item.prevDoc,
+          nextDoc: item.nextDoc,
+          assets,
+        });
+      } else if (item.kind === "changelog") {
+        pageHtml = renderChangelogPage({
+          lang,
+          doc: item.doc,
+          compiled: item.compiled,
+          prevDoc: item.prevDoc,
+          nextDoc: item.nextDoc,
+          release,
+          meta,
+          sourceFileOverride: item.resolvedSourceRel,
+          assets,
         });
       } else {
-        let sourceAbs = path.join(upstreamDir, resolvedSourceRel);
-        let usedFallbackLang = false;
-        if (!(await exists(sourceAbs))) {
-          const altRel = lang === "en" ? doc.zhFile : doc.enFile;
-          const altAbs = path.join(upstreamDir, altRel);
-          if (await exists(altAbs)) {
-            resolvedSourceRel = altRel;
-            sourceAbs = altAbs;
-            usedFallbackLang = true;
-            console.warn(
-              `[build] Missing ${lang} translation for ${doc.slug}, falling back to ${altRel}`,
-            );
-          } else {
-            throw new Error(`Missing upstream document for ${doc.slug}: ${sourceAbs}`);
-          }
-        }
-        const rawMd = await readFile(sourceAbs, "utf8");
-        compiled = compileMarkdown(rawMd, {
-          sourceRelPath: resolvedSourceRel,
+        pageHtml = renderDocArticlePage({
           lang,
-          pageUrl,
-          pageTitle,
-          contributors: meta.contributors,
+          doc: item.doc,
+          articleHtml: item.compiled.html,
+          toc: item.compiled.toc,
+          prevDoc: item.prevDoc,
+          nextDoc: item.nextDoc,
+          release,
+          meta,
+          sourceFileOverride: item.resolvedSourceRel,
+          assets,
         });
-        if (usedFallbackLang) {
-          const fallbackNotice =
-            lang === "en"
-              ? `<aside class="callout callout--note"><div class="callout__title"><span>Translation Pending</span></div><div class="callout__body"><p>An English translation for this document is not yet available upstream; displaying the source Chinese document.</p></div></aside>\n`
-              : `<aside class="callout callout--note"><div class="callout__title"><span>语言回退提示</span></div><div class="callout__body"><p>上游暂缺本文简体中文版本，当前回退展示可用源文档。</p></div></aside>\n`;
-          compiled = { ...compiled, html: fallbackNotice + compiled.html };
-        }
       }
-
-      const groupDocs = docsByGroup.get(doc.group) || [];
-      const groupIdx = groupDocs.indexOf(doc);
-      const pageHtml = renderDocArticlePage({
-        lang,
-        doc,
-        articleHtml: compiled.html,
-        toc: compiled.toc,
-        prevDoc: groupIdx > 0 ? groupDocs[groupIdx - 1] : null,
-        nextDoc: groupIdx >= 0 && groupIdx < groupDocs.length - 1 ? groupDocs[groupIdx + 1] : null,
-        release,
-        meta,
-        sourceFileOverride: resolvedSourceRel,
-        assets,
-      });
-
-      await writeHtmlPage(pageUrl, pageHtml, symbolMap, assets.iconSprite);
-      sitemapUrls.push(pageUrl);
-      searchIndex[lang].push(...compiled.searchEntries);
+      await writeHtmlPage(item.pageUrl, pageHtml, symbolMap, assets.iconSprite);
+      sitemapUrls.push(item.pageUrl);
       docCount++;
     }
   }
 
-  // 3. 404、搜索索引、robots.txt、sitemap.xml 与静态强缓存安全头
+  // 4. 404、robots.txt、sitemap.xml 与静态强缓存安全头
   await writeFile(
     path.join(DIST, "404.html"),
     injectPageIconSprite(
@@ -960,8 +1096,6 @@ async function build() {
     ),
     "utf8",
   );
-  await writeFile(path.join(DIST, "search-zh.json"), JSON.stringify(searchIndex.zh), "utf8");
-  await writeFile(path.join(DIST, "search-en.json"), JSON.stringify(searchIndex.en), "utf8");
 
   await writeFile(
     path.join(DIST, "robots.txt"),
@@ -999,6 +1133,9 @@ async function build() {
       "/assets/*.js",
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
+      "/assets/*.json",
+      "  Cache-Control: public, max-age=31536000, immutable",
+      "",
       "/assets/icons.*.svg",
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
@@ -1018,13 +1155,15 @@ async function build() {
     "utf8",
   );
 
-  // 4. 产出 Cloudflare Workers Static Assets Build Output Specification (.cloudflare/output/v1)
+  // 5. 产出 Cloudflare Workers Static Assets Build Output Specification (.cloudflare/output/v1)
   await emitCloudflareBuildOutput();
 
   console.log(
-    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} | fonts=${fontResult.fontCount} | sprite=${assets.iconSprite} | ogCover=${assets.ogCover || "pending"} | release=${release.latest?.tag || "fallback"} (${release.source})`,
+    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} errors=${meta.helpIndex?.errors?.length || 0} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} | fonts=${fontResult.fontCount} | sprite=${assets.iconSprite} | ogCover=${assets.ogCover || "pending"} | release=${release.latest?.tag || "fallback"} (${release.source})`,
   );
-  console.log(`[build] Search index: zh=${searchIndex.zh.length}, en=${searchIndex.en.length}`);
+  console.log(
+    `[build] Search index: zh=${searchIndex.zh.length} (${searchZhName}, ${Buffer.byteLength(searchZhRaw)} B raw / ${searchZhBrBytes} B br), en=${searchIndex.en.length} (${searchEnName}, ${Buffer.byteLength(searchEnRaw)} B raw / ${searchEnBrBytes} B br)`,
+  );
   console.log(`[build] Emitted dist/ and .cloudflare/output/v1/`);
 }
 
