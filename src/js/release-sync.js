@@ -47,7 +47,7 @@
   const SAFE_ASSET_RE = /^[A-Za-z0-9._-]{1,120}$/;
   const SHA256_RE = /^[a-f0-9]{64}$/i;
   const MIRROR_STORAGE_KEY = "pm_dl_mirror";
-  const VALID_MIRRORS = new Set(["gh-proxy", "ghproxy-net", "worker", "direct"]);
+  const VALID_MIRRORS = new Set(["gh-proxy", "direct"]);
 
   let activeMirror = isEn ? "direct" : "gh-proxy";
   let activeVerifyArch = "arm64-v8a";
@@ -70,8 +70,6 @@
     const [, tag, asset] = match;
     if (tag.includes("..") || asset.includes("..")) return trimmed;
     if (mirrorId === "gh-proxy") return `https://gh-proxy.com/${trimmed}`;
-    if (mirrorId === "ghproxy-net") return `https://ghproxy.net/${trimmed}`;
-    if (mirrorId === "worker") return `/dl/${tag}/${asset}`;
     return trimmed;
   }
 

@@ -41,7 +41,6 @@ import {
   getFeatureGroups,
   wrapReleaseDownloadUrl,
 } from "../src/data/site-data.mjs";
-import workerModule, { parseReleaseDownloadProxyPath } from "../src/worker.mjs";
 import {
   TRACKED_UPSTREAM_PATHS,
   computeDocsFingerprint,
@@ -937,24 +936,15 @@ describe("P1: independent changelog, full-text search, reference/troubleshooting
     }
   });
 
-  it("wraps CN release asset links via gh-proxy.com, preserves data-raw-href, and validates /dl/ proxy strictly", async () => {
+  it("wraps CN release asset links via gh-proxy.com and exposes only gh-proxy + direct switcher pills", async () => {
     const rawApk = "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk";
     assert.equal(wrapReleaseDownloadUrl(rawApk, "gh-proxy"), `https://gh-proxy.com/${rawApk}`);
-    assert.equal(wrapReleaseDownloadUrl(rawApk, "ghproxy-net"), `https://ghproxy.net/${rawApk}`);
-    assert.equal(wrapReleaseDownloadUrl(rawApk, "worker"), "/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk");
     assert.equal(wrapReleaseDownloadUrl(rawApk, "direct"), rawApk);
+    assert.equal(wrapReleaseDownloadUrl(rawApk, "unknown"), rawApk);
     assert.equal(
       wrapReleaseDownloadUrl("https://github.com/huanxin886/PetitMeow/releases", "gh-proxy"),
       "https://github.com/huanxin886/PetitMeow/releases",
     );
-
-    const parsedValid = parseReleaseDownloadProxyPath("/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk");
-    assert.equal(parsedValid?.upstreamUrl, rawApk);
-    assert.equal(parseReleaseDownloadProxyPath("/dl/./repo.apk"), null);
-    assert.equal(parseReleaseDownloadProxyPath("/dl/v0.4.13/."), null);
-    assert.equal(parseReleaseDownloadProxyPath("/dl/../other/repo.apk"), null);
-    assert.equal(parseReleaseDownloadProxyPath("/dl/v0.4.13/sub/file.apk"), null);
-    assert.equal(parseReleaseDownloadProxyPath("/dl/v0.4.13/%2e%2e.apk"), null);
 
     const sampleRelease = {
       stars: 50,
@@ -970,83 +960,12 @@ describe("P1: independent changelog, full-text search, reference/troubleshooting
     const enHome = renderHomePage({ lang: "en", release: sampleRelease });
     assert.ok(zhHome.includes(`href="https://gh-proxy.com/${rawApk}"`));
     assert.ok(zhHome.includes(`data-raw-href="${rawApk}"`));
+    assert.ok(zhHome.includes('data-dl-mirror="gh-proxy"'));
+    assert.ok(zhHome.includes('data-dl-mirror="direct"'));
+    assert.equal(zhHome.includes('data-dl-mirror="ghproxy-net"'), false);
+    assert.equal(zhHome.includes('data-dl-mirror="worker"'), false);
     assert.ok(enHome.includes(`href="${rawApk}"`));
     assert.ok(enHome.includes(`data-raw-href="${rawApk}"`));
-
-    // 验证 Worker /dl/ 路由：非法路径返回 400、416 透传 Content-Range 且取消未读流、Range 校验与超时返回 504
-    const mockEnv = { ASSETS: { async fetch() { return new Response("ok"); } } };
-    const mockCtx = { waitUntil() {} };
-    for (const badUrl of [
-      "https://petitmeow.cn/dl/v0.4.13/%2e%2e/secret",
-      "https://petitmeow.cn/dl/v0.4.13/sub/file.apk",
-      "https://petitmeow.cn/dl/only-tag",
-    ]) {
-      const badRes = await workerModule.fetch(new Request(badUrl), mockEnv, mockCtx);
-      assert.equal(badRes.status, 400, `Expected 400 for ${badUrl}`);
-    }
-
-    const origFetch = globalThis.fetch;
-    try {
-      let seenRange = null;
-      let canceled416 = false;
-      globalThis.fetch = async (_url, init) => {
-        seenRange = init?.headers?.get?.("Range") ?? null;
-        return {
-          ok: false,
-          status: 416,
-          headers: new Headers({ "Content-Range": "bytes */95000000" }),
-          body: {
-            async cancel() {
-              canceled416 = true;
-            },
-          },
-        };
-      };
-      const res416 = await workerModule.fetch(
-        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk", {
-          headers: { Range: "bytes=999999999-" },
-        }),
-        mockEnv,
-        mockCtx,
-      );
-      assert.equal(res416.status, 416, "416 Range Not Satisfiable must pass through");
-      assert.equal(res416.headers.get("content-range"), "bytes */95000000");
-      assert.equal(res416.headers.get("cache-control"), "no-store");
-      assert.equal(seenRange, "bytes=999999999-");
-      assert.equal(canceled416, true, "416 error branch must cancel unread upstream body");
-
-      // 非法 Range 头不得透传到上游
-      let seenInvalidRange = "unset";
-      globalThis.fetch = async (_url, init) => {
-        seenInvalidRange = init?.headers?.get?.("Range") ?? null;
-        return new Response("ok-stream", { status: 200 });
-      };
-      const resBadRange = await workerModule.fetch(
-        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk", {
-          headers: { Range: "items=0-5; evil=1" },
-        }),
-        mockEnv,
-        mockCtx,
-      );
-      assert.equal(resBadRange.status, 200);
-      assert.equal(seenInvalidRange, null, "Malformed Range header must not be forwarded upstream");
-
-      // 响应头阶段 AbortError 超时必须返回 504 + no-store
-      globalThis.fetch = async () => {
-        const err = new Error("aborted");
-        err.name = "AbortError";
-        throw err;
-      };
-      const res504 = await workerModule.fetch(
-        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk"),
-        mockEnv,
-        mockCtx,
-      );
-      assert.equal(res504.status, 504);
-      assert.equal(res504.headers.get("cache-control"), "no-store");
-    } finally {
-      globalThis.fetch = origFetch;
-    }
   });
 
   it("ranks exact ID search hits strictly above partial substring ID matches in real core-ui.js", async () => {

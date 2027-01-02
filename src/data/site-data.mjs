@@ -19,12 +19,10 @@ export const DOWNLOAD_ASSET_RE =
   /^https:\/\/github\.com\/huanxin886\/PetitMeow\/releases\/download\/([A-Za-z0-9._+-]+)\/([A-Za-z0-9._-]+)$/;
 
 /**
- * 官网多节点 GitHub 发布资产下载线路定义（中文站默认走老牌稳定国内加速，英文站默认 GitHub 直链）。
+ * 官网 GitHub 发布资产下载线路定义（中文站默认走老牌稳定国内加速，英文站默认 GitHub 直链）。
  */
 export const DOWNLOAD_MIRRORS = [
-  { id: "gh-proxy", zhLabel: "国内加速", enLabel: "Mirror 1" },
-  { id: "ghproxy-net", zhLabel: "老牌备用", enLabel: "Mirror 2" },
-  { id: "worker", zhLabel: "官网中转", enLabel: "Relay" },
+  { id: "gh-proxy", zhLabel: "国内加速", enLabel: "CN Mirror" },
   { id: "direct", zhLabel: "GitHub 直链", enLabel: "GitHub" },
 ];
 
@@ -56,10 +54,6 @@ export function wrapReleaseDownloadUrl(rawUrl, mirrorId = "gh-proxy") {
   switch (mirrorId) {
     case "gh-proxy":
       return `https://gh-proxy.com/${trimmed}`;
-    case "ghproxy-net":
-      return `https://ghproxy.net/${trimmed}`;
-    case "worker":
-      return `/dl/${tag}/${asset}`;
     case "direct":
     default:
       return trimmed;

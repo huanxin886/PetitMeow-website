@@ -317,7 +317,7 @@ export function renderDownloadPage({ lang, release, meta = null, assets = null }
           <div class="dl-mirror-bar" data-dl-mirror-bar role="group" aria-label="${isEn ? "Select download mirror route" : "切换 GitHub 资产下载线路"}">
             <span class="dl-mirror-bar__label">${icon("globe")}<span>${isEn ? "Download Route:" : "下载线路切换："}</span></span>
             <div class="dl-mirror-bar__pills">${mirrorPillsHtml}</div>
-            <span class="dl-mirror-bar__hint">${isEn ? "Applies to all APK, resource pack, and history links on this site." : "中文站默认启用国内加速，遇到波动可一键切老牌备用、官网中转或 GitHub 直链。"}</span>
+            <span class="dl-mirror-bar__hint">${isEn ? "Applies to all APK, resource pack, and history links on this site." : "中文站默认启用国内加速，遇到波动可一键切回 GitHub 直链。"}</span>
           </div>
 
           <div class="abi-grid">${abiCardsHtml}</div>

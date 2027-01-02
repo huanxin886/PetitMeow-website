@@ -1328,9 +1328,11 @@ async function run() {
         html.includes('data-raw-href="https://github.com/huanxin886/PetitMeow/releases/download/'),
         `${zhRel} must preserve data-raw-href original GitHub URL`,
       );
-      for (const mirrorId of ["gh-proxy", "ghproxy-net", "worker", "direct"]) {
+      for (const mirrorId of ["gh-proxy", "direct"]) {
         assert.ok(html.includes(`data-dl-mirror="${mirrorId}"`), `${zhRel} missing mirror switcher pill ${mirrorId}`);
       }
+      assert.equal(html.includes('data-dl-mirror="ghproxy-net"'), false, `${zhRel} must not include removed ghproxy-net pill`);
+      assert.equal(html.includes('data-dl-mirror="worker"'), false, `${zhRel} must not include removed worker pill`);
     }
     for (const enRel of [path.join("en", "index.html"), path.join("en", "download", "index.html")]) {
       const html = await readFile(path.join(DIST, enRel), "utf8");
@@ -1859,60 +1861,6 @@ async function run() {
       assert.equal(partialBody.source, "worker-partial-live");
       assert.equal(partialBody.stars, 88);
       assert.equal(partialBody.latest.tag, "v0.2.3");
-
-      // /dl/:tag/:asset 流式反代安全路由单测（合法资产精确映射 + 路径穿越/越权严格拒绝）
-      let seenDlUpstream = "";
-      let seenDlRedirect = "";
-      globalThis.fetch = async (url, init) => {
-        seenDlUpstream = String(url);
-        seenDlRedirect = init?.redirect || "";
-        return new Response("mock-apk-stream", {
-          status: 200,
-          headers: {
-            "Content-Type": "application/vnd.android.package-archive",
-            "Content-Length": "15",
-          },
-        });
-      };
-      const dlOkRes = await workerModule.fetch(
-        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk"),
-        mockEnv,
-        mockCtx,
-      );
-      assert.equal(dlOkRes.status, 200);
-      assert.equal(
-        seenDlUpstream,
-        "https://github.com/huanxin886/PetitMeow/releases/download/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk",
-      );
-      assert.equal(seenDlRedirect, "follow");
-      assert.equal(
-        dlOkRes.headers.get("content-disposition"),
-        'attachment; filename="PetitMeow-0.4.13-arm64-v8a.apk"',
-      );
-      assert.equal(await dlOkRes.text(), "mock-apk-stream");
-
-      for (const badPath of [
-        "/dl/onlyone",
-        "/dl/v0.4.13/a/b.apk",
-        "/dl/..%2Fevil/a.apk",
-        "/dl/v0.4.13/..%2Fsecret.apk",
-        "/dl/v0.4.13/a..b.apk",
-        "/dl/bad$tag/a.apk",
-      ]) {
-        const badRes = await workerModule.fetch(
-          new Request(`https://petitmeow.cn${badPath}`),
-          mockEnv,
-          mockCtx,
-        );
-        assert.equal(badRes.status, 400, `/dl/ bad path "${badPath}" must return 400`);
-      }
-
-      const dlPostRes = await workerModule.fetch(
-        new Request("https://petitmeow.cn/dl/v0.4.13/PetitMeow-0.4.13-arm64-v8a.apk", { method: "POST" }),
-        mockEnv,
-        mockCtx,
-      );
-      assert.equal(dlPostRes.status, 405, "POST /dl/ must return 405");
 
       // 退避期 / 全上游 403 限流降级测试：回退静态快照时必须强制 no-store、剥离 ETag 且不写缓存
       globalThis.fetch = async () => new Response("rate limited", { status: 403 });
