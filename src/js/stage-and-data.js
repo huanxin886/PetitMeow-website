@@ -931,6 +931,26 @@
     updateActiveHeading();
   }
 
+  function initMobileDocsNav() {
+    const openBtn = document.querySelector("[data-mobile-docs-nav-open]");
+    const bodyEl = document.querySelector("[data-mobile-docs-nav-body]");
+    const sidebar = document.querySelector(".docs-sidebar");
+    if (!openBtn || !bodyEl || !sidebar) return;
+
+    openBtn.addEventListener("click", () => {
+      if (bodyEl.childElementCount === 0) {
+        const frag = document.createDocumentFragment();
+        Array.from(sidebar.children).forEach((child) => {
+          frag.appendChild(child.cloneNode(true));
+        });
+        bodyEl.appendChild(frag);
+      }
+      requestAnimationFrame(() => {
+        bodyEl.querySelector(".docs-nav-link.is-current")?.scrollIntoView({ block: "nearest" });
+      });
+    });
+  }
+
   initRealPhoneStage();
   initTikaWidget();
   initScrollChrome();
@@ -939,5 +959,6 @@
   initChecklist();
   initFaq();
   initCopyHandlers();
+  initMobileDocsNav();
   initTocScrollSpy();
 })();

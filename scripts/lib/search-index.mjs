@@ -429,13 +429,16 @@ export function buildReferenceSearchEntries(lang, meta) {
   const optionsMap = m.options || {};
   const entries = [];
 
-  // 1. 全部任务逐条入库（精确 ID + 中文名 + 描述 + 分组）
+  // 1. 全部任务逐条入库（精确 ID + 对应语种名 + 描述 + 分组）
   for (const task of Array.isArray(m.tasks) ? m.tasks : []) {
     const primaryGroup = task.group?.[0] || "other";
     const groupLabel = groupTitles[primaryGroup] || primaryGroup;
-    const title = isEn ? `${task.name} · ${task.label}` : `${task.label} (${task.name})`;
+    const taskLabel = isEn && task.enLabel ? task.enLabel : task.label;
+    const taskDesc = isEn && task.enDescription ? task.enDescription : task.description;
+    const altLabel = isEn ? task.label : task.enLabel || "";
+    const title = isEn ? `${task.name} · ${taskLabel}` : `${taskLabel} (${task.name})`;
     const body = [
-      task.description,
+      taskDesc,
       `${isEn ? "Group" : "分组"}: ${groupLabel}`,
       `${isEn ? "Maturity" : "成熟度"}: ${task.maturity || "stable"}`,
       task.option?.length ? `${isEn ? "Options" : "参数"}: ${task.option.join(", ")}` : "",
@@ -452,7 +455,7 @@ export function buildReferenceSearchEntries(lang, meta) {
         kind: "task",
         group: primaryGroup,
         body,
-        extraKeywords: `${task.name} ${primaryGroup} ${task.maturity || "stable"}`,
+        extraKeywords: `${task.name} ${primaryGroup} ${task.maturity || "stable"} ${altLabel}`.trim(),
         lang,
       }),
     );
@@ -473,7 +476,7 @@ export function buildReferenceSearchEntries(lang, meta) {
   }
   for (const task of Array.isArray(m.tasks) ? m.tasks : []) {
     const gId = task.group?.[0] || "other";
-    const ownerLabel = isEn ? task.name : `${task.label} (${task.name})`;
+    const ownerLabel = isEn ? task.enLabel || task.name : `${task.label} (${task.name})`;
     for (const optName of task.option || []) {
       bindOwner(optName, ownerLabel, gId);
     }
@@ -481,15 +484,25 @@ export function buildReferenceSearchEntries(lang, meta) {
 
   for (const optName of Object.keys(optionsMap)) {
     const opt = optionsMap[optName];
+    const optLabel = isEn && opt.enLabel ? opt.enLabel : opt.label;
+    const optDesc = isEn && opt.enDescription ? opt.enDescription : opt.description;
+    const altOptLabel = isEn ? opt.label : opt.enLabel || "";
     const owner = optionOwnerMap.get(optName) || { ownerLabel: "", groupId: "option" };
     const caseSummary = (opt.cases || [])
-      .map((c) => (c.description ? `${c.label} (${c.name}): ${c.description}` : `${c.label} (${c.name})`))
+      .map((c) => {
+        const cLabel = isEn && c.enLabel ? c.enLabel : c.label;
+        const cDesc = isEn && c.enDescription ? c.enDescription : c.description;
+        return cDesc ? `${cLabel} (${c.name}): ${cDesc}` : `${cLabel} (${c.name})`;
+      })
       .join(" / ");
     const inputSummary = (opt.inputs || [])
-      .map((inp) => `${inp.label} (${inp.name}=${inp.defaultValue})`)
+      .map((inp) => {
+        const iLabel = isEn && inp.enLabel ? inp.enLabel : inp.label;
+        return `${iLabel} (${inp.name}=${inp.defaultValue})`;
+      })
       .join(" / ");
     const body = [
-      opt.description,
+      optDesc,
       owner.ownerLabel ? `${isEn ? "Task" : "所属"}: ${owner.ownerLabel}` : "",
       opt.defaultCase ? `${isEn ? "Default" : "默认"}: ${opt.defaultCase}` : "",
       caseSummary,
@@ -501,13 +514,13 @@ export function buildReferenceSearchEntries(lang, meta) {
     entries.push(
       createSearchEntry({
         id: optName,
-        title: isEn ? `${optName} · ${opt.label}` : `${opt.label} (${optName})`,
+        title: isEn ? `${optName} · ${optLabel}` : `${optLabel} (${optName})`,
         pageTitle,
         url: `${baseUrl}#opt-${optName}`,
         kind: "option",
         group: owner.groupId,
         body,
-        extraKeywords: `${optName} ${opt.type}`,
+        extraKeywords: `${optName} ${opt.type} ${altOptLabel}`.trim(),
         lang,
       }),
     );

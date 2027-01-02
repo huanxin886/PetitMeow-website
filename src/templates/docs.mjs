@@ -144,12 +144,31 @@ export function renderDocPager(lang, prevDoc, nextDoc, t) {
 }
 
 export function renderMobileTocDrawer(toc, t) {
-  if (!Array.isArray(toc) || toc.length === 0) return "";
-  return `<div class="mobile-toc-bar">
-      <button type="button" class="mobile-toc-trigger" data-mobile-toc-open aria-expanded="false" aria-controls="mobile-toc-sheet">
+  const hasToc = Array.isArray(toc) && toc.length > 0;
+  return `<div class="mobile-toc-bar${hasToc ? "" : " mobile-toc-bar--nav-only"}" data-mobile-doc-bar>
+      <button type="button" class="mobile-toc-trigger mobile-toc-trigger--nav" data-mobile-docs-nav-open aria-expanded="false" aria-controls="mobile-docs-nav-sheet">
+        ${icon("book")}<span>${escapeHtml(t.docsNavOpen)}</span>
+      </button>${
+        hasToc
+          ? `
+      <button type="button" class="mobile-toc-trigger mobile-toc-trigger--toc" data-mobile-toc-open aria-expanded="false" aria-controls="mobile-toc-sheet">
         ${icon("list")}<span>${escapeHtml(t.tocOpen)}</span>
-      </button>
+      </button>`
+          : ""
+      }
     </div>
+    <div class="mobile-toc-sheet" id="mobile-docs-nav-sheet" data-mobile-docs-nav hidden>
+      <div class="mobile-toc-sheet__backdrop" data-mobile-docs-nav-close></div>
+      <div class="mobile-toc-sheet__panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.docsNavTitle)}">
+        <div class="mobile-toc-sheet__head">
+          <span>${escapeHtml(t.docsNavTitle)}</span>
+          <button type="button" class="icon-btn" data-mobile-docs-nav-close aria-label="${escapeHtml(t.closeModalLabel)}">${icon("xmark")}</button>
+        </div>
+        <nav class="mobile-docs-nav-body" data-mobile-docs-nav-body aria-label="${escapeHtml(t.docsNavTitle)}"></nav>
+      </div>
+    </div>${
+      hasToc
+        ? `
     <div class="mobile-toc-sheet" id="mobile-toc-sheet" data-mobile-toc hidden>
       <div class="mobile-toc-sheet__backdrop" data-mobile-toc-close></div>
       <div class="mobile-toc-sheet__panel" role="dialog" aria-modal="true" aria-label="${escapeHtml(t.tocTitle)}">
@@ -159,7 +178,9 @@ export function renderMobileTocDrawer(toc, t) {
         </div>
         <ul class="toc-list" data-mobile-toc-list></ul>
       </div>
-    </div>`;
+    </div>`
+        : ""
+    }`;
 }
 
 /**

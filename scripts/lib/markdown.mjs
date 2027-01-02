@@ -17,6 +17,7 @@ import { DOC_CATALOG, REPO_SLUG, REPO_URL, SITE_ORIGIN } from "../../src/data/si
 import { icon } from "../../src/data/icons.mjs";
 import { sanitizeContributorEntry } from "./upstream-meta.mjs";
 import { createSearchEntry } from "./search-index.mjs";
+import { renderMermaidSvg } from "./mermaid-svg.mjs";
 
 const RAW_REPO_BASE = `https://raw.githubusercontent.com/${REPO_SLUG}/main`;
 
@@ -45,6 +46,80 @@ export function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// 轻量零依赖代码词法着色器（<100 行，严格单遍扫描防回溯，逐片转义防 XSS，100% 保持纯文本与复制按钮一致）
+const HIGHLIGHT_LANG_ALIAS = {
+  bash: "sh", sh: "sh", shell: "sh", zsh: "sh",
+  powershell: "pwsh", pwsh: "pwsh", ps1: "pwsh",
+  json: "json", jsonc: "json",
+  yaml: "yaml", yml: "yaml",
+  kotlin: "kt", kt: "kt",
+  cpp: "cpp", "c++": "cpp", cc: "cpp", cxx: "cpp", hpp: "cpp", h: "cpp", c: "cpp",
+  js: "js", javascript: "js", mjs: "js", cjs: "js", ts: "js", typescript: "js", mts: "js",
+  python: "py", py: "py",
+};
+
+const HIGHLIGHT_KEYWORDS = {
+  sh: new Set(["if", "then", "else", "elif", "fi", "for", "in", "do", "done", "while", "until", "case", "esac", "function", "return", "exit", "export", "local", "readonly", "set", "unset", "echo", "printf", "cd", "mkdir", "rm", "cp", "mv", "chmod", "curl", "git", "adb", "gh", "npm", "npx", "node", "python", "true", "false"]),
+  pwsh: new Set(["if", "elseif", "else", "switch", "for", "foreach", "while", "do", "until", "function", "param", "return", "try", "catch", "finally", "throw", "break", "continue", "exit", "in", "true", "false", "null"]),
+  json: new Set(["true", "false", "null"]),
+  yaml: new Set(["true", "false", "null", "yes", "no", "on", "off"]),
+  kt: new Set(["package", "import", "class", "interface", "object", "data", "sealed", "enum", "fun", "val", "var", "override", "private", "public", "protected", "internal", "open", "abstract", "suspend", "inline", "return", "if", "else", "when", "for", "while", "do", "try", "catch", "finally", "throw", "is", "as", "in", "by", "companion", "lateinit", "const", "true", "false", "null", "this", "super"]),
+  cpp: new Set(["include", "define", "ifdef", "ifndef", "endif", "pragma", "namespace", "using", "class", "struct", "enum", "union", "template", "typename", "public", "private", "protected", "virtual", "override", "final", "const", "constexpr", "static", "extern", "inline", "auto", "void", "bool", "char", "short", "int", "long", "float", "double", "unsigned", "signed", "size_t", "uint8_t", "uint32_t", "int32_t", "int64_t", "return", "if", "else", "switch", "case", "default", "for", "while", "do", "break", "continue", "try", "catch", "throw", "new", "delete", "nullptr", "true", "false", "this", "sizeof", "noexcept", "explicit", "typedef"]),
+  js: new Set(["import", "export", "from", "default", "as", "const", "let", "var", "function", "async", "await", "return", "if", "else", "switch", "case", "for", "of", "in", "while", "do", "break", "continue", "try", "catch", "finally", "throw", "new", "class", "extends", "implements", "interface", "type", "enum", "public", "private", "protected", "readonly", "typeof", "instanceof", "void", "delete", "yield", "this", "super", "true", "false", "null", "undefined"]),
+  py: new Set(["import", "from", "as", "def", "class", "return", "yield", "if", "elif", "else", "for", "in", "while", "break", "continue", "pass", "try", "except", "finally", "raise", "with", "lambda", "and", "or", "not", "is", "global", "nonlocal", "async", "await", "assert", "del", "True", "False", "None", "self"]),
+};
+
+const HASH_COMMENT_LANGS = new Set(["sh", "pwsh", "yaml", "py"]);
+const SLASH_COMMENT_LANGS = new Set(["kt", "cpp", "js", "json"]);
+
+export function highlightCode(rawCode, rawLang) {
+  const code = String(rawCode ?? "");
+  const lang = HIGHLIGHT_LANG_ALIAS[String(rawLang ?? "").trim().toLowerCase()];
+  if (!lang || !code) return escapeHtml(code);
+
+  const kwSet = HIGHLIGHT_KEYWORDS[lang];
+  const isHash = HASH_COMMENT_LANGS.has(lang);
+  const isSlash = SLASH_COMMENT_LANGS.has(lang);
+  const tokenRe =
+    /(<#[\s\S]*?#>|\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\b(0x[0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)\b|(\$[A-Za-z_][\w:]*|\b[A-Za-z_][\w-]*)/g;
+
+  let out = "";
+  let cursor = 0;
+  for (const m of code.matchAll(tokenRe)) {
+    const idx = m.index ?? 0;
+    if (idx > cursor) out += escapeHtml(code.slice(cursor, idx));
+    const text = m[0];
+    const [, cmt, str, num, ident] = m;
+    let cls = "";
+
+    if (cmt) {
+      if ((cmt.startsWith("#") && isHash) || (cmt.startsWith("<#") && lang === "pwsh") || ((cmt.startsWith("//") || cmt.startsWith("/*")) && isSlash)) {
+        cls = "tok-cmt";
+      } else if (cmt.startsWith("#") && lang === "cpp" && /^#\s*(?:include|define|ifdef|ifndef|endif|pragma)\b/.test(cmt)) {
+        cls = "tok-kw";
+      }
+    } else if (str) {
+      const tail = code.slice(idx + text.length);
+      cls = lang === "json" && text.startsWith('"') && /^\s*:/.test(tail) ? "tok-kw" : "tok-str";
+    } else if (num) {
+      cls = "tok-num";
+    } else if (ident) {
+      const tail = code.slice(idx + text.length);
+      const key = lang === "pwsh" ? ident.toLowerCase() : ident;
+      if (ident.startsWith("$") && (lang === "pwsh" || lang === "sh")) cls = "tok-kw";
+      else if (lang === "yaml" && /^\s*:/.test(tail) && (idx === 0 || code[idx - 1] === "\n" || /^[ \t-]+$/.test(code.slice(code.lastIndexOf("\n", idx - 1) + 1, idx)))) cls = "tok-kw";
+      else if (kwSet.has(key)) cls = "tok-kw";
+      else if (lang === "pwsh" && /^[A-Z][a-z]+-[A-Za-z0-9]+$/.test(ident)) cls = "tok-fn";
+      else if (/^\s*\(/.test(tail) && !ident.includes("-")) cls = "tok-fn";
+    }
+
+    out += cls ? `<span class="${cls}">${escapeHtml(text)}</span>` : escapeHtml(text);
+    cursor = idx + text.length;
+  }
+  if (cursor < code.length) out += escapeHtml(code.slice(cursor));
+  return out;
 }
 
 function safeFromCodePoint(num, original) {
@@ -102,11 +177,26 @@ function createSlugger() {
   };
 }
 
+function resolveLocalAvatarUrl(login, fallbackUrl, avatarMap) {
+  if (!avatarMap) return fallbackUrl;
+  const loginKey = String(login ?? "").trim().toLowerCase();
+  if (loginKey && avatarMap.byLogin?.has(loginKey)) {
+    return avatarMap.byLogin.get(loginKey);
+  }
+  if (fallbackUrl && avatarMap.byUrl?.has(fallbackUrl)) {
+    return avatarMap.byUrl.get(fallbackUrl);
+  }
+  return fallbackUrl;
+}
+
 /**
  * 安全渲染贡献者圆形头像墙 HTML（供 /docs/readme/ 与 /docs/contributors/ 复用）。
- * 每个字段均强制校验 GitHub HTTPS 白名单与 escapeHtml，遵循 4px 网格与亮/暗双主题。
+ * 每个字段均强制校验 GitHub HTTPS 白名单与 escapeHtml；传入 avatarMap 时替换为本地强缓存静态头像路径。
  */
-export function renderContributorsWallHtml(contributorsData, { lang = "zh", showDetailLink = true } = {}) {
+export function renderContributorsWallHtml(
+  contributorsData,
+  { lang = "zh", showDetailLink = true, avatarMap = null } = {},
+) {
   const isEn = lang === "en";
   const prefix = isEn ? "/en" : "";
   const safeList = (Array.isArray(contributorsData?.list) ? contributorsData.list : [])
@@ -130,8 +220,9 @@ export function renderContributorsWallHtml(contributorsData, { lang = "zh", show
         ? `${c.login} (${c.totalCommits} commit${c.totalCommits === 1 ? "" : "s"})`
         : `${c.login}（${c.totalCommits} 次提交）`;
       const isCore = c.sources.includes("petitmeow");
+      const imgSrc = resolveLocalAvatarUrl(c.login, c.avatarUrl, avatarMap);
       return `<a class="contributor-card${isCore ? " contributor-card--core" : ""}" href="${escapeHtml(c.htmlUrl)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(commitsTitle)}">
-        <img class="contributor-card__avatar" src="${escapeHtml(c.avatarUrl)}" alt="${escapeHtml(c.login)}" width="56" height="56" loading="lazy" decoding="async">
+        <img class="contributor-card__avatar" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.login)}" width="56" height="56" loading="lazy" decoding="async">
         <span class="contributor-card__name">${escapeHtml(c.login)}</span>
       </a>`;
     })
@@ -162,6 +253,7 @@ export function renderContributorsArticle({
   lang = "zh",
   pageUrl = "/docs/contributors/",
   pageTitle = "",
+  avatarMap = null,
 } = {}) {
   const isEn = lang === "en";
   const slugify = createSlugger();
@@ -219,8 +311,9 @@ export function renderContributorsArticle({
         const splitCols = includeSplit
           ? `<td class="tnum">${c.petitmeowCommits}</td><td class="tnum">${c.upstreamCommits}</td>`
           : `<td class="tnum">${c.upstreamCommits}</td>`;
+        const imgSrc = resolveLocalAvatarUrl(c.login, c.avatarUrl, avatarMap);
         return `<tr>
-          <td><div class="contributor-cell"><img class="contributor-cell__avatar" src="${escapeHtml(c.avatarUrl)}" alt="${escapeHtml(c.login)}" width="28" height="28" loading="lazy" decoding="async"><a href="${escapeHtml(c.htmlUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.login)}</a></div></td>
+          <td><div class="contributor-cell"><img class="contributor-cell__avatar" src="${escapeHtml(imgSrc)}" alt="${escapeHtml(c.login)}" width="28" height="28" loading="lazy" decoding="async"><a href="${escapeHtml(c.htmlUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(c.login)}</a></div></td>
           ${splitCols}
           <td class="tnum">${c.totalCommits}</td>
           ${includeSplit ? `<td>${escapeHtml(sourceLabel)}</td>` : ""}
@@ -246,7 +339,7 @@ export function renderContributorsArticle({
     statsHtml,
     metaNote,
     heading(wallTitle),
-    renderContributorsWallHtml(contributors, { lang, showDetailLink: false }),
+    renderContributorsWallHtml(contributors, { lang, showDetailLink: false, avatarMap }),
     petitmeowList.length > 0 ? heading(coreTitle) + coreTable : "",
     upstreamOnlyList.length > 0 ? heading(upstreamTitle) + upstreamTable : "",
   ].join("\n");
@@ -452,7 +545,7 @@ function preprocessUpstreamMarkdown(rawMarkdown, { returnMeta = false } = {}) {
         }
       }
 
-      // 识别 Star History <a ...><picture>...</picture></a> 块并转为标准 Markdown 图片链接
+      // 识别 Star History <a ...><picture>...</picture></a> 块并转为零外链原生 HTML 卡片占位
       if (/^<a\s+href=["']https:\/\/www\.star-history\.com\/#huanxin886\/PetitMeow[^"']*["']\s*>$/i.test(trimmed)) {
         let endIdx = -1;
         let hasStarSvg = false;
@@ -466,9 +559,7 @@ function preprocessUpstreamMarkdown(rawMarkdown, { returnMeta = false } = {}) {
           }
         }
         if (hasStarSvg && endIdx > i) {
-          out.push(
-            "[![Star History](https://api.star-history.com/svg?repos=huanxin886/PetitMeow&type=Date)](https://www.star-history.com/#huanxin886/PetitMeow&Date)",
-          );
+          out.push("", `PMSTARHISTORY${nonce}TOKEN`, "");
           i = endIdx;
           continue;
         }
@@ -656,6 +747,114 @@ function isExternalUrl(safeHref) {
   }
 }
 
+function decodeShieldsPart(raw) {
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    decoded = raw;
+  }
+  return decoded.replace(/--/g, "-").replace(/__/g, "\u0000").replace(/_/g, " ").replace(/\u0000/g, "_").trim();
+}
+
+/**
+ * 将 img.shields.io 外部徽章图解析为零外链原生 HTML/CSS 数据胶囊，动态反映当前版本与实时 Star。
+ */
+function renderNativeShieldsBadge(safeSrc, altText, { lang = "zh", release = null, meta = null } = {}) {
+  const isEn = lang === "en";
+  let parsed;
+  try {
+    parsed = new URL(safeSrc);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (host === "api.star-history.com") {
+    const starsNum = typeof release?.stars === "number" && Number.isFinite(release.stars) ? String(release.stars) : "—";
+    return `<span class="readme-badge readme-badge--butter"><span class="readme-badge__label">Star History</span><span class="readme-badge__val tnum" data-gh-stars-prefix="★ ">★ ${escapeHtml(starsNum)}</span></span>`;
+  }
+  if (host !== "img.shields.io") return null;
+
+  const p = parsed.pathname;
+  const latestTag =
+    release?.latest?.tag ||
+    (meta?.version ? (meta.version.startsWith("v") ? meta.version : `v${meta.version}`) : "Latest");
+  const starsNum =
+    typeof release?.stars === "number" && Number.isFinite(release.stars) ? String(release.stars) : "—";
+
+  let label = "";
+  let value = "";
+  let tone = "sky";
+  let valueAttr = "";
+
+  if (p.startsWith("/github/v/release/")) {
+    label = isEn ? "Release" : "版本";
+    value = latestTag;
+    tone = "sky";
+  } else if (p.startsWith("/github/stars/")) {
+    label = "Stars";
+    value = `★ ${starsNum}`;
+    tone = "butter";
+    valueAttr = ' data-gh-stars-prefix="★ "';
+  } else if (p.startsWith("/github/actions/workflow/status/")) {
+    label = "CI";
+    value = "GitHub Actions";
+    tone = "sky";
+  } else if (p.startsWith("/github/downloads/")) {
+    label = isEn ? "Downloads" : "下载";
+    value = "GitHub Releases";
+    tone = "sky";
+  } else if (p.startsWith("/badge/")) {
+    const spec = p.slice("/badge/".length).replace(/\.svg$/i, "");
+    // 按 Shields.io 规范切分单连字符（保留 `--` 作为字面连字符）
+    const parts = spec.split(/(?<!-)-(?!-)/);
+    if (parts.length >= 3) {
+      label = decodeShieldsPart(parts[0]);
+      value = decodeShieldsPart(parts.slice(1, -1).join("-"));
+    } else if (parts.length === 2) {
+      label = decodeShieldsPart(parts[0]);
+      value = decodeShieldsPart(parts[1]);
+    }
+    const lowLabel = label.toLowerCase();
+    if (lowLabel.includes("mirror")) {
+      tone = "butter";
+    } else if (lowLabel === "license") {
+      label = isEn ? "License" : "许可";
+      tone = "muted";
+    } else if (lowLabel === "platform") {
+      label = isEn ? "Platform" : "平台";
+      tone = "sky";
+    }
+  }
+
+  if (!label && !value) {
+    label = altText || "Info";
+    value = "GitHub";
+    tone = "muted";
+  }
+
+  return `<span class="readme-badge readme-badge--${tone}"><span class="readme-badge__label">${escapeHtml(label)}</span><span class="readme-badge__val tnum"${valueAttr}>${escapeHtml(value)}</span></span>`;
+}
+
+function renderStarHistoryCard({ lang = "zh", release = null } = {}) {
+  const isEn = lang === "en";
+  const starsNum =
+    typeof release?.stars === "number" && Number.isFinite(release.stars) ? String(release.stars) : "—";
+  const title = isEn ? "GitHub Star History" : "GitHub Star 增长趋势";
+  const desc = isEn
+    ? `Open the interactive star timeline for ${REPO_SLUG} on Star History.`
+    : `在 Star History 查看 ${REPO_SLUG} 完整历史增长曲线。`;
+  return `<a class="readme-star-card" href="https://www.star-history.com/#huanxin886/PetitMeow&amp;Date" target="_blank" rel="noopener noreferrer">
+    <span class="pastel-icon pastel-icon--butter">${icon("sparkles")}</span>
+    <span class="readme-star-card__copy">
+      <strong class="readme-star-card__title">${escapeHtml(title)} <span class="pastel-tag pastel-tag--butter tnum" data-gh-stars-prefix="★ ">★ ${escapeHtml(starsNum)}</span></strong>
+      <span class="readme-star-card__desc">${escapeHtml(desc)}</span>
+    </span>
+    ${icon("arrow-up-right", "readme-star-card__ext")}
+  </a>\n`;
+}
+
 export function compileMarkdown(
   rawMarkdown,
   {
@@ -664,6 +863,9 @@ export function compileMarkdown(
     pageUrl = "/docs/manual/",
     pageTitle = "",
     contributors = null,
+    avatarMap = null,
+    release = null,
+    meta = null,
     searchKind = "doc",
     searchGroup = "",
     emitHeadingIds = true,
@@ -675,6 +877,7 @@ export function compileMarkdown(
   const slugify = createSlugger();
   const toc = [];
   const searchSections = [];
+  let mermaidSeq = 0;
   let currentSection = {
     title: pageTitle || "",
     anchor: "",
@@ -722,7 +925,9 @@ export function compileMarkdown(
       const rawPlain = stripToPlainText(html);
       const isPlaceholder =
         rawPlain.includes(nonce) &&
-        (/^PMDETAILS(OPEN|CLOSE)/.test(rawPlain) || rawPlain === `PMCONTRIBWALL${nonce}TOKEN`);
+        (/^PMDETAILS(OPEN|CLOSE)/.test(rawPlain) ||
+          rawPlain === `PMCONTRIBWALL${nonce}TOKEN` ||
+          rawPlain === `PMSTARHISTORY${nonce}TOKEN`);
       const plain = rawPlain.replace(/^\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/i, "").trim();
       if (plain && !isPlaceholder) currentSection.textParts.push(plain);
       return `<p>${html}</p>\n`;
@@ -753,12 +958,23 @@ export function compileMarkdown(
 
     code(token) {
       const langRaw = (token.lang || "").trim().split(/\s+/)[0] || "text";
+      if (langRaw.toLowerCase() === "mermaid") {
+        mermaidSeq++;
+        const rendered = renderMermaidSvg(token.text, {
+          diagramId: `mmd-${mermaidSeq}`,
+          ariaLabel: lang === "en" ? "Architecture and workflow diagram" : "系统架构与流程拓扑图",
+        });
+        if (rendered) {
+          if (rendered.plainText) currentSection.textParts.push(rendered.plainText);
+          return rendered.svgHtml;
+        }
+      }
       const langLabel = escapeHtml(langRaw);
-      const escapedCode = escapeHtml(token.text);
+      const highlightedCode = highlightCode(token.text, langRaw);
       // 完整索引围栏代码块内容，确保 gradlew / get_task_status / JSON 键名等 100% 可搜
       const codePlain = String(token.text ?? "").replace(/\s+/g, " ").trim();
       if (codePlain) currentSection.textParts.push(codePlain);
-      return `<div class="code-block"><div class="code-block__head"><span class="code-block__lang">${langLabel}</span><button type="button" class="code-copy" data-copy-code aria-label="${escapeHtml(copyLabel)}">${icon("copy")}<span class="copy-label">${escapeHtml(copyLabel)}</span></button></div><pre><code class="language-${langLabel}">${escapedCode}</code></pre></div>\n`;
+      return `<div class="code-block"><div class="code-block__head"><span class="code-block__lang">${langLabel}</span><button type="button" class="code-copy" data-copy-code aria-label="${escapeHtml(copyLabel)}">${icon("copy")}<span class="copy-label">${escapeHtml(copyLabel)}</span></button></div><pre><code class="language-${langLabel}">${highlightedCode}</code></pre></div>\n`;
     },
 
     blockquote(token) {
@@ -807,23 +1023,27 @@ export function compileMarkdown(
       const text = this.parser.parseInline(token.tokens);
       const extAttrs = isExternalUrl(safeHref) ? ' target="_blank" rel="noopener noreferrer"' : "";
       const titleAttr = token.title ? ` title="${escapeHtml(token.title)}"` : "";
-      return `<a href="${escapeHtml(safeHref)}"${titleAttr}${extAttrs}>${text}</a>`;
+      const clsAttr = text.trim().startsWith('<span class="readme-badge ') ? ' class="readme-badge-link"' : "";
+      return `<a${clsAttr} href="${escapeHtml(safeHref)}"${titleAttr}${extAttrs}>${text}</a>`;
     },
 
     image(token) {
       const safeSrc = rewriteDocHref(token.href, sourceRelPath, lang, { isImage: true });
+      const badgeHtml = renderNativeShieldsBadge(safeSrc, token.text || "", { lang, release, meta });
+      if (badgeHtml) return badgeHtml;
       const alt = escapeHtml(token.text || "");
       if (safeSrc === "/assets/icon.png") {
         return `<img src="/assets/icon.png" alt="${alt}" width="96" height="96" decoding="async">`;
       }
-      return `<img src="${escapeHtml(safeSrc)}" alt="${alt}" loading="lazy" decoding="async">`;
+      const localizedSrc = resolveLocalAvatarUrl(token.text || "", safeSrc, avatarMap);
+      return `<img src="${escapeHtml(localizedSrc)}" alt="${alt}" loading="lazy" decoding="async">`;
     },
   };
 
   marked.use({ renderer });
   let html = marked.parse(cleaned);
 
-  // 按当次调用的随机 Nonce 令牌安全恢复 <details>（summary 强制 escapeHtml）与贡献者头像墙；
+  // 按当次调用的随机 Nonce 令牌安全恢复 <details>（summary 强制 escapeHtml）、贡献者头像墙与 Star History 卡片；
   // 使用函数回调彻底阻断替换字符串中的 $& / $` / $' 宏注入破坏 DOM
   for (const blk of detailsBlocks) {
     const openToken = `<p>PMDETAILSOPEN${nonce}N${blk.idx}TOKEN</p>`;
@@ -838,8 +1058,14 @@ export function compileMarkdown(
 
   const contribToken = `<p>PMCONTRIBWALL${nonce}TOKEN</p>`;
   if (html.includes(contribToken)) {
-    const wallHtml = renderContributorsWallHtml(contributors, { lang, showDetailLink: true });
+    const wallHtml = renderContributorsWallHtml(contributors, { lang, showDetailLink: true, avatarMap });
     html = html.replaceAll(contribToken, () => wallHtml);
+  }
+
+  const starHistoryToken = `<p>PMSTARHISTORY${nonce}TOKEN</p>`;
+  if (html.includes(starHistoryToken)) {
+    const starCardHtml = renderStarHistoryCard({ lang, release });
+    html = html.replaceAll(starHistoryToken, () => starCardHtml);
   }
 
   if (currentSection.textParts.length > 0) {

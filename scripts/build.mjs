@@ -26,6 +26,7 @@ import {
 import { loadAndParseConfig } from "@cloudflare/config";
 import { ART_ASSETS, REPO_SLUG, SCREEN_ASSETS, SITE_ORIGIN, getDocCatalog } from "../src/data/site-data.mjs";
 import { injectPageIconSprite, loadIconSymbols } from "../src/data/icons.mjs";
+import { localizeContributorAvatars } from "./lib/avatars.mjs";
 import { compileMarkdown, escapeHtml, renderContributorsArticle } from "./lib/markdown.mjs";
 import {
   buildDownloadSearchEntries,
@@ -799,7 +800,13 @@ async function build() {
     copyStaticMedia(),
   ]);
 
-  const bundles = await assembleHashedBundles(symbolMap, fontResult.fontFacesCss);
+  const [bundles, avatarMap] = await Promise.all([
+    assembleHashedBundles(symbolMap, fontResult.fontFacesCss),
+    localizeContributorAvatars(meta.contributors, {
+      projectRoot: ROOT,
+      distDir: DIST,
+    }),
+  ]);
   const assets = {
     ...bundles,
     art: mediaUrls.art,
@@ -883,6 +890,7 @@ async function build() {
           lang,
           pageUrl,
           pageTitle,
+          avatarMap,
         });
         searchIndex[lang].push(...compiled.searchEntries);
         compiledDocs[lang].push({
@@ -949,6 +957,9 @@ async function build() {
         pageUrl,
         pageTitle,
         contributors: meta.contributors,
+        avatarMap,
+        release,
+        meta,
         searchKind: "doc",
         searchGroup: doc.group,
       });
@@ -1148,6 +1159,9 @@ async function build() {
       "/assets/screens/*",
       "  Cache-Control: public, max-age=31536000, immutable",
       "",
+      "/assets/avatars/*",
+      "  Cache-Control: public, max-age=31536000, immutable",
+      "",
       "/assets/icon-64.webp",
       "  Cache-Control: public, max-age=86400, must-revalidate",
       "",
@@ -1159,7 +1173,7 @@ async function build() {
   await emitCloudflareBuildOutput();
 
   console.log(
-    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} errors=${meta.helpIndex?.errors?.length || 0} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} | fonts=${fontResult.fontCount} | sprite=${assets.iconSprite} | ogCover=${assets.ogCover || "pending"} | release=${release.latest?.tag || "fallback"} (${release.source})`,
+    `[build] Built ${sitemapUrls.length} pages (${docCount} doc articles) + 404.html | tasks=${meta.taskCount} presets=${meta.presetCount} options=${meta.optionCount} errors=${meta.helpIndex?.errors?.length || 0} mcp=${meta.mcpToolCount}/${meta.mcpResourceCount} contributors=${meta.contributors?.stats?.total || 0} (avatars: ${avatarMap.stats.webpCount} webp, ${avatarMap.stats.svgFallbackCount} svg, ${(avatarMap.stats.totalBytes / 1024).toFixed(1)} KiB) | fonts=${fontResult.fontCount} | sprite=${assets.iconSprite} | ogCover=${assets.ogCover || "pending"} | release=${release.latest?.tag || "fallback"} (${release.source})`,
   );
   console.log(
     `[build] Search index: zh=${searchIndex.zh.length} (${searchZhName}, ${Buffer.byteLength(searchZhRaw)} B raw / ${searchZhBrBytes} B br), en=${searchIndex.en.length} (${searchEnName}, ${Buffer.byteLength(searchEnRaw)} B raw / ${searchEnBrBytes} B br)`,

@@ -19,9 +19,13 @@ import {
 } from "../scripts/check-upstream-sync.mjs";
 import {
   compileMarkdown,
+  decodeHtmlEntities,
+  highlightCode,
   renderContributorsArticle,
   renderContributorsWallHtml,
 } from "../scripts/lib/markdown.mjs";
+import { renderMermaidSvg } from "../scripts/lib/mermaid-svg.mjs";
+import { generateInitialsAvatarSvg, localizeContributorAvatars } from "../scripts/lib/avatars.mjs";
 import {
   computeReleasesFingerprint,
   fetchPaginatedReleases,
@@ -1123,5 +1127,284 @@ describe("P1: independent changelog, full-text search, reference/troubleshooting
 
     const resRadiant = rankSearchItems(sampleEntries, "Fishing_RadiantScreenshot", "all");
     assert.equal(resRadiant[0]?.item.id, "Fishing_RadiantScreenshot", "Exact ID Fishing_RadiantScreenshot must rank #1");
+  });
+});
+
+describe("P2: static Mermaid SVG, lexical code highlighter, native README badges & self-hosted avatars", () => {
+  it("renders flowchart TD/LR with subgraphs, edge labels, dashed arrows, subgraph targets & XSS escaping, and falls back gracefully on unsupported types", () => {
+    const diagramTd = [
+      "flowchart TD",
+      '    subgraph SSOT["Compile-Time Source"]',
+      '        A["config/src (a -> b)"] -->|"build_script.py"| B["interface.json"]',
+      "    end",
+      '    Core[":core"] -.->|"opt-in <script>alert(1)</script>"| Tele["telemetry"]',
+      "    B --> Core",
+      "    Agent --> SSOT",
+    ].join("\n");
+
+    const rendered = renderMermaidSvg(diagramTd, { diagramId: "test-1", ariaLabel: "Flow" });
+    assert.ok(rendered, "valid flowchart TD must render SVG");
+    assert.ok(rendered.svgHtml.includes('<svg class="mermaid-svg"'));
+    assert.ok(rendered.svgHtml.includes("Compile-Time Source"));
+    assert.ok(rendered.svgHtml.includes("config/src (a -&gt; b)"));
+    assert.ok(rendered.svgHtml.includes("mermaid-svg__edge--dashed"));
+    assert.equal(rendered.svgHtml.includes("<script>"), false, "Mermaid labels must escape XML/HTML");
+    assert.ok(rendered.plainText.includes("Compile-Time Source"));
+    assert.ok(rendered.plainText.includes("interface.json"));
+
+    const diagramLr = [
+      "flowchart LR",
+      '    PR["pull_request -> main"] --> Gate["pr-check.yml"] --> Check["build"]',
+      '    HF["Manual"] --> Hotfix["hotfix.yml"]',
+    ].join("\n");
+    const renderedLr = renderMermaidSvg(diagramLr, { diagramId: "test-2" });
+    assert.ok(renderedLr && renderedLr.svgHtml.includes("pr-check.yml"));
+    assert.ok(renderedLr.svgHtml.includes("hotfix.yml"));
+
+    // 未知图表类型必须返回 null，交由 compileMarkdown 安全回退为代码块
+    assert.equal(renderMermaidSvg("sequenceDiagram\n  Alice->>Bob: Hi"), null);
+
+    const { html: fallbackHtml } = compileMarkdown("```mermaid\nsequenceDiagram\n  Alice->>Bob: Hi\n```", {
+      lang: "en",
+      pageUrl: "/en/docs/test/",
+    });
+    assert.ok(fallbackHtml.includes('class="language-mermaid"'));
+    assert.equal(fallbackHtml.includes("<svg class=\"mermaid-svg\""), false);
+  });
+
+  it("highlights target languages with .tok-* classes, escapes HTML safely, and preserves exact plain text for copy button", () => {
+    const samples = [
+      ["bash", '# run tests\nexport MODE="fast"\nif [ $MODE = "fast" ]; then\n  echo "ok" && npm test\nfi'],
+      ["powershell", '$env:PETITMEOW_SOURCE_DIR = "D:\\Work"\nGet-FileHash .\\app.apk -Algorithm SHA256 # check 256'],
+      ["json", '{"version": "0.4.13", "count": 63, "enabled": true}'],
+      ["yaml", "name: Deploy\non:\n  push:\n    branches: [main]\n  retries: 3 # max"],
+      ["kotlin", '/* header */\nfun loadConfig(count: Int = 42): Boolean {\n  val tag = "<script>x</script>"\n  return count > 0\n}'],
+      ["cpp", '#include <vector>\n// fast match\nint match(int n) { return n + 0x10; }'],
+      ["ts", 'const fn = async (x: number) => {\n  return compute(x, "hi");\n};'],
+      ["python", 'def greet(name):\n    # hello\n    return f"hi {name}" if name else None'],
+    ];
+
+    for (const [lang, raw] of samples) {
+      const highlighted = highlightCode(raw, lang);
+      assert.ok(highlighted.includes('class="tok-kw"'), `${lang} should emit .tok-kw`);
+      assert.equal(highlighted.includes("<script>"), false, `${lang} must escape raw HTML`);
+      const roundTripped = decodeHtmlEntities(highlighted.replace(/<[^>]+>/g, ""));
+      assert.equal(roundTripped, raw, `${lang} highlighted HTML textContent must equal raw code verbatim`);
+    }
+  });
+
+  it("replaces shields.io badges & Star History with zero-external-image HTML capsules and preserves target hrefs", () => {
+    const md = [
+      "[![版本](https://img.shields.io/github/v/release/huanxin886/PetitMeow?include_prereleases&label=release&color=2f7d57)](https://github.com/huanxin886/PetitMeow/releases)",
+      "[![Mirror酱高速下载](https://img.shields.io/badge/Mirror%E9%85%B1-%E9%AB%98%E9%80%9F%E4%B8%8B%E8%BD%BD-3b82f6)](https://mirrorchyan.com/zh/projects?rid=PetitMeow)",
+      "[![Stars](https://img.shields.io/github/stars/huanxin886/PetitMeow?color=d6a24a)](https://github.com/huanxin886/PetitMeow/stargazers)",
+      "[![许可](https://img.shields.io/badge/license-AGPL--3.0--only-54665e)](LICENSE)",
+      "",
+      '<a href="https://www.star-history.com/#huanxin886/PetitMeow&Date">',
+      " <picture>",
+      '   <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=huanxin886/PetitMeow&type=Date" />',
+      " </picture>",
+      "</a>",
+    ].join("\n");
+
+    const { html } = compileMarkdown(md, {
+      sourceRelPath: "README.md",
+      lang: "zh",
+      pageUrl: "/docs/readme/",
+      release: { stars: 128, latest: { tag: "v0.4.13" } },
+      meta: { version: "0.4.13" },
+    });
+
+    assert.equal(/<img\b[^>]*src=["']https?:\/\//i.test(html), false, "README badges & Star History must emit 0 external <img>");
+    assert.ok(html.includes('class="readme-badge-link"'));
+    assert.ok(html.includes("v0.4.13"));
+    assert.ok(html.includes("Mirror酱"));
+    assert.ok(html.includes("AGPL-3.0-only"));
+    assert.ok(html.includes("★ 128"));
+    assert.ok(html.includes('class="readme-star-card"'));
+    assert.ok(html.includes('href="https://www.star-history.com/#huanxin886/PetitMeow&amp;Date"'));
+  });
+
+  it("localizes contributor avatars to hashed WebP with cache reuse and deterministic offline SVG fallback", async () => {
+    const svg = generateInitialsAvatarSvg("huanxin886");
+    assert.ok(svg.startsWith("<svg ") && svg.includes(">HU<"));
+
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "pm-avatars-test-"));
+    try {
+      const distDir = path.join(tmp, "dist");
+      const cacheDir = path.join(tmp, "cache");
+      const contributors = {
+        list: [
+          {
+            login: "huanxin886",
+            avatarUrl: "https://avatars.githubusercontent.com/u/318361438?v=4&s=128",
+          },
+          {
+            login: "MirrorChyanDesu",
+            avatarUrl: "https://avatars.githubusercontent.com/u/12345?v=4&s=128",
+          },
+        ],
+      };
+
+      // 1. 离线模式：100% 确定性生成本地 SVG 首字母头像
+      const offRes = await localizeContributorAvatars(contributors, {
+        projectRoot: tmp,
+        distDir,
+        cacheDir,
+        offline: true,
+      });
+      assert.equal(offRes.stats.total, 2);
+      assert.equal(offRes.stats.svgFallbackCount, 2);
+      assert.equal(offRes.stats.webpCount, 0);
+      const localSvgUrl = offRes.byLogin.get("huanxin886");
+      assert.match(localSvgUrl, /^\/assets\/avatars\/huanxin886\.[a-f0-9]{8}\.svg$/);
+      assert.equal(await exists(path.join(distDir, localSvgUrl.replace(/^\/+/, ""))), true);
+
+      // 2. 在线模式（Mock 返回合法 1x1 PNG + 1 条 404 容错）：1 条转 WebP 入缓存，1 条回退 SVG，二次构建命中缓存
+      const tinyPng = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "base64",
+      );
+      let fetchCalls = 0;
+      const mockFetch = async (url) => {
+        fetchCalls++;
+        if (String(url).includes("318361438")) {
+          return new Response(tinyPng, { status: 200, headers: { "Content-Type": "image/png" } });
+        }
+        return new Response("not found", { status: 404 });
+      };
+
+      const onRes1 = await localizeContributorAvatars(contributors, {
+        projectRoot: tmp,
+        distDir,
+        cacheDir,
+        offline: false,
+        fetchImpl: mockFetch,
+      });
+      assert.equal(onRes1.stats.webpCount, 1);
+      assert.equal(onRes1.stats.svgFallbackCount, 1);
+      assert.match(onRes1.byLogin.get("huanxin886"), /^\/assets\/avatars\/huanxin886\.[a-f0-9]{8}\.webp$/);
+      assert.match(onRes1.byLogin.get("mirrorchyandesu"), /^\/assets\/avatars\/mirrorchyandesu\.[a-f0-9]{8}\.svg$/);
+
+      const callsBeforeReuse = fetchCalls;
+      const onRes2 = await localizeContributorAvatars(
+        { list: [contributors.list[0]] },
+        { projectRoot: tmp, distDir, cacheDir, offline: false, fetchImpl: mockFetch },
+      );
+      assert.equal(onRes2.stats.cacheHits, 1, "second build must reuse cached WebP avatar");
+      assert.equal(fetchCalls, callsBeforeReuse, "cached avatar must not trigger network fetch");
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("materializes PI V2 interface.json languages ($key) & cases[].description bilingually with zero $key leakage", async () => {
+    const tmp = await mkdtemp(path.join(os.tmpdir(), "pm-pi-i18n-"));
+    try {
+      await mkdir(path.join(tmp, "docs", "zh", "user"), { recursive: true });
+      await mkdir(path.join(tmp, "resource", "locales"), { recursive: true });
+      await writeFile(path.join(tmp, "docs", "zh", "user", "manual.md"), "# Manual\n", "utf8");
+      await writeFile(
+        path.join(tmp, "resource", "manifest.json"),
+        JSON.stringify({ version: "0.4.14", mcp: { tools: 68, resources: 6 }, models: [] }),
+        "utf8",
+      );
+      await writeFile(
+        path.join(tmp, "resource", "locales", "zh-cn.json"),
+        JSON.stringify({
+          "group.periodic.label": "自动钓鱼",
+          "group.periodic.description": "五场景自动钓鱼任务组",
+          "task.PetitFixedFishing.label": "定点自动钓鱼",
+          "task.PetitFixedFishing.description": "面向水面自动抛竿与收线。",
+          "option.CastStrategy.label": "抛竿策略",
+          "option.CastStrategy.description": "按时段切换抛竿参数。",
+          "option.CastStrategy.case.adaptive.label": "全时段自适应",
+          "option.CastStrategy.case.adaptive.description": "自动根据画面亮度切换昼夜策略。",
+          "preset.FixedFishing.label": "定点钓鱼预设",
+          "preset.FixedFishing.description": "一键开启定点自动钓鱼。",
+        }),
+        "utf8",
+      );
+      await writeFile(
+        path.join(tmp, "resource", "locales", "en.json"),
+        JSON.stringify({
+          "group.periodic.label": "Auto Fishing",
+          "group.periodic.description": "Five-scenario automatic fishing group",
+          "task.PetitFixedFishing.label": "Fixed-Spot Fishing",
+          "task.PetitFixedFishing.description": "Automatically casts and reels facing water.",
+          "option.CastStrategy.label": "Cast Strategy",
+          "option.CastStrategy.description": "Switches cast parameters by time of day.",
+          "option.CastStrategy.case.adaptive.label": "All-Day Adaptive",
+          "option.CastStrategy.case.adaptive.description": "Automatically switches day/night mode by luminance.",
+          "preset.FixedFishing.label": "Fixed Fishing Preset",
+          "preset.FixedFishing.description": "One-tap fixed-spot auto fishing.",
+        }),
+        "utf8",
+      );
+      await writeFile(
+        path.join(tmp, "resource", "interface.json"),
+        JSON.stringify({
+          version: "0.4.14",
+          languages: {
+            "zh-CN": "./locales/zh-cn.json",
+            en: "./locales/en.json",
+          },
+          group: [{ name: "periodic", label: "$group.periodic.label", description: "$group.periodic.description" }],
+          task: [
+            {
+              name: "PetitFixedFishing",
+              label: "$task.PetitFixedFishing.label",
+              group: ["periodic"],
+              maturity: "stable",
+              description: "$task.PetitFixedFishing.description",
+              option: ["CastStrategy"],
+            },
+          ],
+          option: {
+            CastStrategy: {
+              type: "select",
+              label: "$option.CastStrategy.label",
+              description: "$option.CastStrategy.description",
+              default_case: "adaptive",
+              cases: [
+                {
+                  name: "adaptive",
+                  label: "$option.CastStrategy.case.adaptive.label",
+                  description: "$option.CastStrategy.case.adaptive.description",
+                },
+              ],
+            },
+          },
+          preset: [
+            {
+              name: "FixedFishing",
+              label: "$preset.FixedFishing.label",
+              description: "$preset.FixedFishing.description",
+              task: [{ name: "PetitFixedFishing" }],
+            },
+          ],
+        }),
+        "utf8",
+      );
+
+      const meta = await loadUpstreamMeta(tmp);
+      assert.equal(meta.tasks[0].label, "定点自动钓鱼");
+      assert.equal(meta.tasks[0].enLabel, "Fixed-Spot Fishing");
+      assert.equal(meta.options.CastStrategy.cases[0].label, "全时段自适应");
+      assert.equal(meta.options.CastStrategy.cases[0].enDescription, "Automatically switches day/night mode by luminance.");
+
+      const doc = { slug: "reference", group: "user", zhTitle: "任务与参数速查", enTitle: "Reference", zhDesc: "d", enDesc: "d" };
+      const zhRefHtml = renderReferencePage({ lang: "zh", doc, meta });
+      const enRefHtml = renderReferencePage({ lang: "en", doc, meta });
+      assert.equal(/\$(?:task|option|group|preset)\./.test(zhRefHtml), false, "ZH reference leaked raw $key");
+      assert.equal(/\$(?:task|option|group|preset)\./.test(enRefHtml), false, "EN reference leaked raw $key");
+      assert.ok(zhRefHtml.includes("定点自动钓鱼"));
+      assert.ok(zhRefHtml.includes("自动根据画面亮度切换昼夜策略。"));
+      assert.ok(enRefHtml.includes("Fixed-Spot Fishing"));
+      assert.ok(enRefHtml.includes("All-Day Adaptive"));
+      assert.ok(enRefHtml.includes("Automatically switches day/night mode by luminance."));
+    } finally {
+      await rm(tmp, { recursive: true, force: true });
+    }
   });
 });

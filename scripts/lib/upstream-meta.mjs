@@ -31,6 +31,7 @@ export const TRACKED_UPSTREAM_PATHS = [
   "docs",
   "app/src/main/assets/contributors.json",
   "resource/interface.json",
+  "resource/locales",
   "resource/manifest.json",
   "resource/resource/data/help_index.json",
 ];
@@ -520,6 +521,73 @@ function normalizeHelpIndex(raw) {
 }
 
 /**
+ * 加载 PI V2 `interface.json` 声明的多语 locale 词典（如 `"zh-CN": "./locales/zh-cn.json"`, `"en": "./locales/en.json"`）。
+ * 旧版上游无 `languages` 字段时返回空映射，平滑原样回退；严格校验路径不越出 `resource/` 目录。
+ */
+async function loadInterfaceLocales(upstreamDir, iface) {
+  const langs = iface?.languages;
+  if (!langs || typeof langs !== "object" || Array.isArray(langs)) {
+    return { available: false, zh: null, en: null };
+  }
+
+  const resourceDir = path.resolve(upstreamDir, "resource");
+  const loadLangPath = async (rel) => {
+    if (typeof rel !== "string" || !rel.trim()) return null;
+    const normalized = rel.trim().replace(/\\/g, "/");
+    const abs = path.resolve(resourceDir, normalized);
+    const relCheck = path.relative(resourceDir, abs);
+    if (!relCheck || relCheck.startsWith("..") || path.isAbsolute(relCheck)) {
+      return null;
+    }
+    const parsed = await readJsonSafe(abs);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const dict = Object.create(null);
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === "string") dict[k] = v;
+    }
+    return dict;
+  };
+
+  let zhPath = null;
+  let enPath = null;
+  let firstPath = null;
+  for (const [langCode, relPath] of Object.entries(langs)) {
+    if (typeof relPath !== "string" || !relPath.trim()) continue;
+    if (!firstPath) firstPath = relPath;
+    const low = langCode.toLowerCase();
+    if (!zhPath && (low === "zh-cn" || low === "zh_cn" || low === "zh")) zhPath = relPath;
+    if (!enPath && (low === "en" || low === "en-us" || low === "en_us")) enPath = relPath;
+  }
+
+  const [zhDict, enDict] = await Promise.all([
+    loadLangPath(zhPath || firstPath),
+    enPath ? loadLangPath(enPath) : Promise.resolve(null),
+  ]);
+
+  return {
+    available: Boolean(zhDict || enDict),
+    zh: zhDict,
+    en: enDict,
+  };
+}
+
+function resolveLocaleText(rawVal, primaryDict, fallbackDict = null) {
+  if (typeof rawVal !== "string") return "";
+  const trimmed = rawVal.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("$") && trimmed.length > 1) {
+    const key = trimmed.slice(1);
+    if (primaryDict && Object.prototype.hasOwnProperty.call(primaryDict, key)) {
+      return primaryDict[key].trim();
+    }
+    if (fallbackDict && Object.prototype.hasOwnProperty.call(fallbackDict, key)) {
+      return fallbackDict[key].trim();
+    }
+  }
+  return trimmed;
+}
+
+/**
  * 从上游仓库目录实时加载并派生全站结构化元数据。
  */
 export async function loadUpstreamMeta(upstreamDir) {
@@ -529,6 +597,20 @@ export async function loadUpstreamMeta(upstreamDir) {
     loadContributors(upstreamDir),
     readJsonSafe(path.join(upstreamDir, "resource", "resource", "data", "help_index.json")),
   ]);
+
+  const locales = await loadInterfaceLocales(upstreamDir, iface);
+  const trZh = (raw, fallback = "") => resolveLocaleText(raw, locales.zh, locales.en) || fallback;
+  const trEn = (raw) => {
+    if (!locales.en || typeof raw !== "string") return "";
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("$") && trimmed.length > 1) {
+      const key = trimmed.slice(1);
+      if (Object.prototype.hasOwnProperty.call(locales.en, key)) {
+        return locales.en[key].trim();
+      }
+    }
+    return "";
+  };
 
   const helpIndex = normalizeHelpIndex(rawHelpIndex);
   const { mcpToolCount, mcpResourceCount, mcpSource } = await extractMcpCounts(
@@ -542,14 +624,16 @@ export async function loadUpstreamMeta(upstreamDir) {
         .map((t) => ({
           name: t.name,
           entry: typeof t.entry === "string" ? t.entry : t.name,
-          label: typeof t.label === "string" ? t.label : t.name,
+          label: trZh(t.label, t.name),
+          enLabel: trEn(t.label),
           group: Array.isArray(t.group) ? t.group : typeof t.group === "string" ? [t.group] : [],
           maturity:
             t.maturity === "new" || t.maturity === "experimental" || t.maturity === "stable"
               ? t.maturity
               : "stable",
           defaultCheck: Boolean(t.default_check),
-          description: typeof t.description === "string" ? t.description : "",
+          description: trZh(t.description, ""),
+          enDescription: trEn(t.description),
           option: Array.isArray(t.option)
             ? t.option.filter((o) => typeof o === "string" && o.trim())
             : [],
@@ -561,8 +645,10 @@ export async function loadUpstreamMeta(upstreamDir) {
         .filter((g) => g && typeof g.name === "string")
         .map((g) => ({
           name: g.name,
-          label: typeof g.label === "string" ? g.label : g.name,
-          description: typeof g.description === "string" ? g.description : "",
+          label: trZh(g.label, g.name),
+          enLabel: trEn(g.label),
+          description: trZh(g.description, ""),
+          enDescription: trEn(g.description),
         }))
     : [];
 
@@ -580,16 +666,20 @@ export async function loadUpstreamMeta(upstreamDir) {
       options[optName] = {
         name: optName,
         type: typeof rawOpt.type === "string" && rawOpt.type.trim() ? rawOpt.type.trim() : "select",
-        label: typeof rawOpt.label === "string" && rawOpt.label.trim() ? rawOpt.label.trim() : optName,
-        description: typeof rawOpt.description === "string" ? rawOpt.description.trim() : "",
+        label: trZh(rawOpt.label, optName),
+        enLabel: trEn(rawOpt.label),
+        description: trZh(rawOpt.description, ""),
+        enDescription: trEn(rawOpt.description),
         defaultCase: typeof rawOpt.default_case === "string" ? rawOpt.default_case : "",
         cases: Array.isArray(rawOpt.cases)
           ? rawOpt.cases
               .filter((c) => c && typeof c === "object" && typeof c.name === "string")
               .map((c) => ({
                 name: c.name,
-                label: typeof c.label === "string" && c.label.trim() ? c.label.trim() : c.name,
-                description: typeof c.description === "string" ? c.description.trim() : "",
+                label: trZh(c.label, c.name),
+                enLabel: trEn(c.label),
+                description: trZh(c.description, ""),
+                enDescription: trEn(c.description),
                 option: Array.isArray(c.option)
                   ? c.option.filter((sub) => typeof sub === "string" && sub.trim())
                   : [],
@@ -600,11 +690,13 @@ export async function loadUpstreamMeta(upstreamDir) {
               .filter((inp) => inp && typeof inp === "object" && typeof inp.name === "string")
               .map((inp) => ({
                 name: inp.name,
-                label: typeof inp.label === "string" && inp.label.trim() ? inp.label.trim() : inp.name,
+                label: trZh(inp.label, inp.name),
+                enLabel: trEn(inp.label),
                 defaultValue:
                   inp.default !== undefined && inp.default !== null ? String(inp.default) : "",
                 pipelineType: typeof inp.pipeline_type === "string" ? inp.pipeline_type : "string",
-                description: typeof inp.description === "string" ? inp.description.trim() : "",
+                description: trZh(inp.description, ""),
+                enDescription: trEn(inp.description),
               }))
           : [],
       };
@@ -616,8 +708,10 @@ export async function loadUpstreamMeta(upstreamDir) {
         .filter((p) => p && typeof p.name === "string")
         .map((p) => ({
           name: p.name,
-          label: typeof p.label === "string" ? p.label : p.name,
-          description: typeof p.description === "string" ? p.description : "",
+          label: trZh(p.label, p.name),
+          enLabel: trEn(p.label),
+          description: trZh(p.description, ""),
+          enDescription: trEn(p.description),
           tasks: Array.isArray(p.task)
             ? p.task.map((t) => (typeof t?.name === "string" ? t.name : "")).filter(Boolean)
             : [],

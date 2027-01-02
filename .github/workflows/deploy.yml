@@ -61,6 +61,7 @@ jobs:
             docs
             app/src/main/assets/contributors.json
             resource/interface.json
+            resource/locales
             resource/manifest.json
             resource/resource/data/help_index.json
 
@@ -107,6 +108,7 @@ jobs:
             docs
             app/src/main/assets/contributors.json
             resource/interface.json
+            resource/locales
             resource/manifest.json
             resource/resource/data/help_index.json
 

@@ -579,16 +579,17 @@ export function getFeatureGroups(meta, lang = "zh") {
     .map((g, idx) => {
       const count = countByGroup[g.name] || 0;
       const rawLabel = g.label || g.name;
-      const title = isEn && CJK_RE.test(rawLabel) ? humanizeId(g.name) : rawLabel;
+      const title = isEn ? g.enLabel || (CJK_RE.test(rawLabel) ? humanizeId(g.name) : rawLabel) : rawLabel;
+      const desc = isEn
+        ? g.enDescription || `Upstream synced task group "${title}" (${count} tasks).`
+        : g.description || `实时同步自上游主仓的「${title}」分组（共 ${count} 项任务）。`;
       return {
         id: g.name,
         icon: "layers",
         tint: tints[idx % tints.length],
         count,
         title,
-        desc: isEn
-          ? `Upstream synced task group "${title}" (${count} tasks).`
-          : `实时同步自上游主仓的「${title}」分组（共 ${count} 项任务）。`,
+        desc,
       };
     });
 
@@ -689,14 +690,14 @@ export function buildPresets(meta) {
         : "Synced from upstream interface.json defaults";
     const zhParams = resolvePresetParam(extra.zhParams, m) || defaultZhParams;
     const enParams = resolvePresetParam(extra.enParams, m) || defaultEnParams;
-    const safeEnDesc = p.description && !CJK_RE.test(p.description) ? p.description : "";
+    const safeEnDesc = p.enDescription || (p.description && !CJK_RE.test(p.description) ? p.description : "");
 
     return {
       id: p.name,
       zhName: p.label || p.name,
-      enName: extra.enName || humanizeId(p.name),
+      enName: p.enLabel || extra.enName || humanizeId(p.name),
       zhSummary: p.description || zhParams,
-      enSummary: extra.enSummary || safeEnDesc || defaultEnParams,
+      enSummary: safeEnDesc || extra.enSummary || defaultEnParams,
       zhParams,
       enParams,
     };
@@ -926,8 +927,10 @@ export function getUiText(lang = "zh") {
       closeModalLabel: "Close",
       skipToContent: "Skip to content",
       copy: "Copy",
+      docsNavTitle: "Documentation",
+      docsNavOpen: "Docs",
       tocTitle: "On this page",
-      tocOpen: "Contents",
+      tocOpen: "Outline",
       prevDoc: "Previous",
       nextDoc: "Next",
       backToTop: "Back to top",
@@ -965,8 +968,10 @@ export function getUiText(lang = "zh") {
     closeModalLabel: "关闭",
     skipToContent: "跳至主要内容",
     copy: "复制",
-    tocTitle: "本页目录",
-    tocOpen: "目录",
+    docsNavTitle: "文档目录",
+    docsNavOpen: "文档目录",
+    tocTitle: "本页大纲",
+    tocOpen: "本页大纲",
     prevDoc: "上一篇",
     nextDoc: "下一篇",
     backToTop: "返回顶部",

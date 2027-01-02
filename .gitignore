@@ -2,6 +2,7 @@ node_modules/
 dist/
 .cloudflare/
 .upstream/
+src/assets/avatars-cache/
 .env
 .env.*
 .DS_Store

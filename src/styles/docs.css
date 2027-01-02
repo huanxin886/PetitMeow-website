@@ -572,7 +572,7 @@
   margin-bottom: 0;
 }
 
-/* ---- Prose Embedded Images & README Badges ---- */
+/* ---- Prose Embedded Images, Native README Badges & Star History Card ---- */
 .prose img {
   max-width: 100%;
   height: auto;
@@ -590,13 +590,160 @@
   margin: 4px 4px 4px 0;
   border-radius: 4px;
 }
-/* 锁定上游 README 外部徽章与 Star History 图固有尺寸比例，消除阅读页 CLS */
-.prose a > img[src*="img.shields.io"] {
-  height: 20px;
-  width: auto;
+.prose .readme-badge-link {
+  display: inline-flex;
+  vertical-align: middle;
+  margin: 4px 8px 4px 0;
+  text-decoration: none;
 }
-.prose img[src*="api.star-history.com"] {
-  aspect-ratio: 3 / 2;
+.readme-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.readme-badge__label {
+  padding: 4px 8px;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.readme-badge__val {
+  padding: 4px 12px 4px 8px;
+  font-weight: 600;
+}
+.readme-badge--sky .readme-badge__val {
+  background: var(--pastel-sky);
+  color: var(--pastel-sky-ink);
+}
+.readme-badge--butter .readme-badge__val {
+  background: var(--pastel-butter);
+  color: var(--pastel-butter-ink);
+}
+.readme-badge--muted .readme-badge__val {
+  background: var(--bg-hover);
+  color: var(--text-body);
+}
+.prose .readme-star-card {
+  margin: 20px 0;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-decoration: none;
+  color: var(--text);
+  transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+.readme-star-card__copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.readme-star-card__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.readme-star-card__title .pastel-tag {
+  margin-left: 0;
+}
+.readme-star-card__desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.readme-star-card__ext {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
+}
+
+/* ---- Build-Time Static Mermaid SVG Diagrams (Light & Dark Auto-Switch) ---- */
+.mermaid-diagram {
+  margin: 24px 0;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.mermaid-diagram__scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.mermaid-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  font-family: var(--font-sans);
+}
+.mermaid-svg__subgraph-box {
+  fill: var(--bg);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.mermaid-svg__subgraph-title {
+  fill: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+.mermaid-svg__node {
+  color: var(--text);
+}
+.mermaid-svg__node-box {
+  fill: var(--bg-elev);
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.mermaid-svg__node--entry .mermaid-svg__node-box {
+  fill: var(--pastel-sky);
+  stroke: var(--accent);
+}
+.mermaid-svg__node-label {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+.mermaid-svg__edge {
+  stroke: var(--text-muted);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.mermaid-svg__edge--dashed {
+  stroke-dasharray: 6 4;
+}
+.mermaid-svg__edge--thick {
+  stroke: var(--accent);
+  stroke-width: 2.2;
+}
+.mermaid-svg__arrow {
+  fill: var(--accent);
+}
+.mermaid-svg__edge-bg {
+  fill: var(--bg-elev);
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.mermaid-svg__edge-label {
+  fill: var(--text-body);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 /* ---- Contributors Avatar Wall & Stats (仅文档页使用，4px 网格) ---- */
@@ -780,8 +927,16 @@
 }
 .toc-link.is-active::before { opacity: 1; }
 
-/* ---- Mobile Docs Bottom TOC Drawer ---- */
-.mobile-toc-bar { display: none; }
+/* ---- Mobile Docs Bottom Dual Drawer (文档目录 + 本页大纲) ---- */
+.mobile-toc-bar,
+.mobile-toc-bar--nav-only { display: none; }
+.mobile-toc-trigger--nav { display: none; }
+.mobile-toc-trigger--toc { display: inline-flex; }
+.mobile-docs-nav-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
 .mobile-toc-sheet { position: fixed; inset: 0; z-index: 155; }
 .mobile-toc-sheet__backdrop { position: absolute; inset: 0; background: var(--overlay-scrim); }
 .mobile-toc-sheet__panel {
@@ -847,6 +1002,9 @@
   .heading-anchor:hover { opacity: 1; background: var(--bg-subtle); color: var(--accent); }
   .prose a:hover { color: var(--accent-hover); }
   .prose .text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .readme-badge-link:hover .readme-badge { border-color: var(--accent); }
+  .prose .readme-star-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .prose .readme-star-card:hover .readme-star-card__ext { color: var(--accent); transform: translate(2px, -2px); }
   .doc-pager__link:hover { border-color: var(--accent); }
   .toc-link:hover { color: var(--text); }
   .contributor-card:hover,
@@ -858,7 +1016,16 @@
 @media (max-width: 1080px) {
   .docs-shell { grid-template-columns: 208px minmax(0, 1fr); }
   .docs-toc { display: none; }
-  .mobile-toc-bar { display: block; position: fixed; left: 24px; bottom: 24px; z-index: 80; }
+  .mobile-toc-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: fixed;
+    left: 24px;
+    bottom: 24px;
+    z-index: 80;
+  }
+  .mobile-toc-bar--nav-only { display: none; }
   .mobile-toc-trigger {
     height: 44px;
     padding: 0 16px;
@@ -873,8 +1040,10 @@
     gap: 8px;
     font-size: 14px;
     font-weight: 600;
+    white-space: nowrap;
     box-shadow: var(--shadow-pop);
   }
+  .mobile-toc-trigger--nav { display: none; }
 }
 
 @media (max-width: 960px) {
@@ -912,7 +1081,22 @@
   .docs-title { font-size: 28px; }
   .cl-version { padding: 16px; }
   .doc-pager { grid-template-columns: 1fr; }
-  .mobile-toc-bar { left: 16px; bottom: 20px; }
+  .mobile-toc-bar,
+  .mobile-toc-bar--nav-only {
+    display: flex;
+    left: 16px;
+    bottom: 20px;
+    max-width: calc(100vw - 88px);
+  }
+  .mobile-toc-trigger {
+    padding: 0 12px;
+  }
+  .mobile-toc-trigger--nav {
+    display: inline-flex;
+  }
+  .mermaid-svg {
+    max-width: none;
+  }
   .contributors-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .contributors-grid { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 12px; }
 }

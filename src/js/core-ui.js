@@ -1051,6 +1051,7 @@
   initThemeToggle();
   initSplitDownload();
   initDrawerPair("nav-drawer", "[data-drawer-open]", "[data-drawer-close]", "[data-drawer]", ".mobile-drawer__panel");
+  initDrawerPair("docs-nav-sheet", "[data-mobile-docs-nav-open]", "[data-mobile-docs-nav-close]", "[data-mobile-docs-nav]", ".mobile-toc-sheet__panel");
   initDrawerPair("toc-sheet", "[data-mobile-toc-open]", "[data-mobile-toc-close]", "[data-mobile-toc]", ".mobile-toc-sheet__panel");
   initHashDetailsOpener();
   initSearchModal();

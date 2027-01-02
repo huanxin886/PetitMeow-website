@@ -54,6 +54,13 @@
   --pastel-blush: #FDEEF3;
   --pastel-blush-ink: #A02E59;
 
+  /* 代码词法着色语义变量（基于 --bg-subtle #F5F0E4，全部 >= 5.6:1 超越 WCAG AA） */
+  --tok-kw: #7D2F5E;
+  --tok-str: #2E6028;
+  --tok-num: #924D00;
+  --tok-cmt: #63594F;
+  --tok-fn: #1F567D;
+
   --glass-strong: rgba(253, 251, 245, 0.90);
   --phone-bezel: #342E28;
   --overlay-scrim: rgba(21, 24, 20, 0.50);
@@ -132,6 +139,13 @@
   --pastel-butter-ink: #F6CF72;
   --pastel-blush: rgba(244, 152, 184, 0.16);
   --pastel-blush-ink: #F8B4CD;
+
+  /* 代码词法着色语义变量（基于 --bg-subtle #1B2019，全部 >= 5.8:1 超越 WCAG AA） */
+  --tok-kw: #F2A2C0;
+  --tok-str: #9AD488;
+  --tok-num: #F5CA69;
+  --tok-cmt: #9B9A8E;
+  --tok-fn: #88C9E8;
 
   --glass-strong: rgba(21, 24, 20, 0.88);
   --phone-bezel: #323B2F;
@@ -581,6 +595,11 @@ code, pre, kbd { font-family: var(--font-mono); }
   line-height: 1.65;
   color: var(--text);
 }
+.tok-kw { color: var(--tok-kw); font-weight: 600; }
+.tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); }
+.tok-cmt { color: var(--tok-cmt); font-style: italic; }
+.tok-fn { color: var(--tok-fn); }
 
 /* ---- Buttons & Links (GPU-Friendly Transitions, No box-shadow Animation) ---- */
 .btn-primary,

@@ -653,6 +653,7 @@ async function run() {
       "/assets/og-cover.*.png",
       "/assets/art/*",
       "/assets/screens/*",
+      "/assets/avatars/*",
     ]) {
       const routeHeaders = rules.get(immRoute) || [];
       assert.ok(
@@ -1136,6 +1137,11 @@ async function run() {
       ["--pastel-sky-ink", "--pastel-sky"],
       ["--pastel-butter-ink", "--pastel-butter"],
       ["--pastel-blush-ink", "--pastel-blush"],
+      ["--tok-kw", "--bg-subtle"],
+      ["--tok-str", "--bg-subtle"],
+      ["--tok-num", "--bg-subtle"],
+      ["--tok-cmt", "--bg-subtle"],
+      ["--tok-fn", "--bg-subtle"],
     ]) {
       assertPair("C1 Light", fg, lightVars[fg], bg, lightVars[bg]);
     }
@@ -1155,6 +1161,11 @@ async function run() {
       ["--text-muted", "--bg-elev"],
       ["--accent", "--bg"],
       ["--accent-on", "--accent"],
+      ["--tok-kw", "--bg-subtle"],
+      ["--tok-str", "--bg-subtle"],
+      ["--tok-num", "--bg-subtle"],
+      ["--tok-cmt", "--bg-subtle"],
+      ["--tok-fn", "--bg-subtle"],
     ]) {
       assertPair("C1 Dark", fg, darkVars[fg], bg, darkVars[bg]);
     }
@@ -1275,6 +1286,11 @@ async function run() {
 
       const refHtml = await readFile(path.join(DIST, refRel), "utf8");
       const refIds = new Set([...refHtml.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+      assert.equal(
+        /\$(?:task|option|group|preset|meta)\.[A-Za-z0-9_.-]+/.test(refHtml),
+        false,
+        `${refRel} leaked unresolved PI V2 $key locale reference`,
+      );
       for (const task of upstreamMeta.tasks) {
         assert.ok(refIds.has(`task-${task.name}`), `${refRel} missing #task-${task.name}`);
         assert.ok(searchIds.has(task.name), `${langKey} search index missing task "${task.name}"`);
@@ -1326,6 +1342,123 @@ async function run() {
         html.includes('data-raw-href="https://github.com/huanxin886/PetitMeow/releases/download/'),
         `${enRel} must preserve data-raw-href on EN download links`,
       );
+    }
+  });
+
+  // 12b. P2 永久 Shift-Left 门禁：全站 0 外链 <img>、静态双主题 Mermaid SVG、代码词法高亮与移动端双抽屉
+  await checkAsync("P2 Gate: Zero external <img src='http(s)://...'> across all dist HTML & local avatars intact", async () => {
+    const extImgViolations = [];
+    const localAvatarUrls = new Set();
+
+    for (const [absFile, { content }] of pageMap.entries()) {
+      const rel = path.relative(DIST, absFile).replace(/\\/g, "/");
+      for (const m of content.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["'][^>]*>/gi)) {
+        extImgViolations.push(`${rel} -> ${m[1]}`);
+      }
+      for (const m of content.matchAll(/<img\b[^>]*\bsrc=["'](\/assets\/avatars\/[^"']+)["'][^>]*>/gi)) {
+        localAvatarUrls.add(m[1]);
+      }
+    }
+
+    assert.deepEqual(
+      extImgViolations,
+      [],
+      `Forbidden external <img> found in dist HTML (${extImgViolations.length}):\n${extImgViolations.slice(0, 10).join("\n")}`,
+    );
+
+    const upstreamDir = await resolveUpstreamSourceDir(ROOT);
+    const upstreamMeta = await loadUpstreamMeta(upstreamDir);
+    if (upstreamMeta.contributors.stats.total > 0) {
+      assert.ok(
+        localAvatarUrls.size >= upstreamMeta.contributors.stats.total,
+        `Expected >= ${upstreamMeta.contributors.stats.total} localized avatar assets, got ${localAvatarUrls.size}`,
+      );
+      for (const url of localAvatarUrls) {
+        assert.match(url, /^\/assets\/avatars\/[a-z0-9_-]+\.[a-f0-9]{8}\.(?:webp|svg)$/);
+        assert.equal(
+          await fileExistsNonEmpty(resolveDistTarget(url)),
+          true,
+          `Missing localized avatar asset: ${url}`,
+        );
+      }
+    }
+
+    for (const rel of [path.join("docs", "readme", "index.html"), path.join("en", "docs", "readme", "index.html")]) {
+      const html = await readFile(path.join(DIST, rel), "utf8");
+      assert.ok(html.includes('class="readme-badge '), `${rel} missing native HTML readme-badge capsules`);
+      assert.ok(html.includes('class="readme-star-card"'), `${rel} missing zero-external-image readme-star-card`);
+      assert.equal(html.includes("img.shields.io"), false, `${rel} must not contain img.shields.io URL`);
+      assert.equal(html.includes("api.star-history.com"), false, `${rel} must not contain api.star-history.com URL`);
+    }
+  });
+
+  await checkAsync("P2 Gate: Build-time static Mermaid SVG & lexical code highlighting active", async () => {
+    const upstreamDir = await resolveUpstreamSourceDir(ROOT);
+
+    for (const [prefix, langDir] of [
+      ["", "zh"],
+      ["en", "en"],
+    ]) {
+      const archRel = prefix ? path.join(prefix, "docs", "architecture", "index.html") : path.join("docs", "architecture", "index.html");
+      const archHtml = await readFile(path.join(DIST, archRel), "utf8");
+      assert.ok(archHtml.includes('<svg class="mermaid-svg"'), `${archRel} missing rendered .mermaid-svg`);
+      assert.equal(archHtml.includes("language-mermaid"), false, `${archRel} leaked unrendered language-mermaid block`);
+
+      const ciSrcPath = path.join(upstreamDir, "docs", langDir, "dev", "ci-workflows.md");
+      let ciHasMermaid = false;
+      try {
+        const ciSrc = await readFile(ciSrcPath, "utf8");
+        ciHasMermaid = /```mermaid/i.test(ciSrc);
+      } catch {
+        ciHasMermaid = false;
+      }
+      if (ciHasMermaid) {
+        const ciRel = prefix ? path.join(prefix, "docs", "ci-workflows", "index.html") : path.join("docs", "ci-workflows", "index.html");
+        const ciHtml = await readFile(path.join(DIST, ciRel), "utf8");
+        assert.ok(ciHtml.includes('<svg class="mermaid-svg"'), `${ciRel} missing rendered .mermaid-svg`);
+        assert.equal(ciHtml.includes("language-mermaid"), false, `${ciRel} leaked unrendered language-mermaid block`);
+      }
+    }
+
+    // 校验全站文档代码块词法着色生效（.tok-kw / .tok-str / .tok-cmt）
+    let kwHits = 0;
+    let strHits = 0;
+    let cmtHits = 0;
+    for (const [absFile, { content }] of pageMap.entries()) {
+      if (!absFile.includes(`${path.sep}docs${path.sep}`)) continue;
+      if (content.includes('class="tok-kw"')) kwHits++;
+      if (content.includes('class="tok-str"')) strHits++;
+      if (content.includes('class="tok-cmt"')) cmtHits++;
+    }
+    assert.ok(kwHits >= 4, `Expected >= 4 doc pages with .tok-kw lexical highlight, got ${kwHits}`);
+    assert.ok(strHits >= 4, `Expected >= 4 doc pages with .tok-str lexical highlight, got ${strHits}`);
+    assert.ok(cmtHits >= 2, `Expected >= 2 doc pages with .tok-cmt lexical highlight, got ${cmtHits}`);
+  });
+
+  await checkAsync("P2 Gate: Mobile dual-drawer triggers (docs nav + page outline) & zero duplicate SSR DOM on all doc pages", async () => {
+    for (const prefix of ["", "en"]) {
+      const base = prefix ? path.join(DIST, prefix, "docs") : path.join(DIST, "docs");
+      for (const doc of DOC_CATALOG) {
+        const rel = `${prefix ? `${prefix}/` : ""}docs/${doc.slug}/index.html`;
+        const html = await readFile(path.join(base, doc.slug, "index.html"), "utf8");
+        assert.ok(html.includes("data-mobile-docs-nav-open"), `${rel} missing mobile docs nav drawer trigger`);
+        assert.ok(html.includes('id="mobile-docs-nav-sheet"'), `${rel} missing #mobile-docs-nav-sheet`);
+        assert.match(
+          html,
+          /<nav class="mobile-docs-nav-body" data-mobile-docs-nav-body[^>]*><\/nav>/,
+          `${rel} mobile docs nav body must stay empty in SSR for lazy cloning`,
+        );
+
+        const desktopToc = html.match(/<ul class="toc-list" data-toc-list>([\s\S]*?)<\/ul>/);
+        if (desktopToc && desktopToc[1].trim().length > 0) {
+          assert.ok(html.includes("data-mobile-toc-open"), `${rel} missing mobile page outline drawer trigger`);
+          assert.ok(html.includes('id="mobile-toc-sheet"'), `${rel} missing #mobile-toc-sheet`);
+          assert.ok(
+            html.includes('<ul class="toc-list" data-mobile-toc-list></ul>'),
+            `${rel} mobile TOC list must stay empty in SSR for lazy cloning`,
+          );
+        }
+      }
     }
   });
 
@@ -1437,6 +1570,7 @@ async function run() {
       "CONTRIBUTORS.md",
       "app/src/main/assets/contributors.json",
       "resource/interface.json",
+      "resource/locales",
       "resource/manifest.json",
       "resource/resource/data/help_index.json",
     ]) {

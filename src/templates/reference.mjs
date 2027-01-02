@@ -224,7 +224,7 @@ export const FALLBACK_SYMPTOM_CARDS = [
   },
 ];
 
-function collectTaskOptionTree(directOptions, optionsMap) {
+function collectTaskOptionTree(directOptions, optionsMap, isEn = false) {
   const result = [];
   const visited = new Set();
 
@@ -234,9 +234,11 @@ function collectTaskOptionTree(directOptions, optionsMap) {
     if (!opt) return;
     visited.add(optName);
     result.push({ opt, depth, parentCaseLabel });
+    const optTitle = isEn && opt.enLabel ? opt.enLabel : opt.label;
     for (const c of opt.cases || []) {
+      const caseTitle = isEn && c.enLabel ? c.enLabel : c.label;
       for (const sub of c.option || []) {
-        walk(sub, depth + 1, `${opt.label} = ${c.label}`);
+        walk(sub, depth + 1, `${optTitle} = ${caseTitle}`);
       }
     }
   };
@@ -253,6 +255,8 @@ function renderOptionBlock(entry, { isEn, renderedOptionIds, anchorCopyLabel }) 
   const isPrimary = !renderedOptionIds.has(optId);
   if (isPrimary) renderedOptionIds.add(optId);
 
+  const optLabel = isEn && opt.enLabel ? opt.enLabel : opt.label;
+  const optDesc = isEn && opt.enDescription ? opt.enDescription : opt.description;
   const typeMeta = OPTION_TYPE_LABELS[opt.type] || { zh: opt.type, en: opt.type };
   const typeLabel = isEn ? typeMeta.en : typeMeta.zh;
   const nestedClass = depth > 0 ? " ref-opt--nested" : "";
@@ -261,7 +265,7 @@ function renderOptionBlock(entry, { isEn, renderedOptionIds, anchorCopyLabel }) 
     return `<div class="ref-opt${nestedClass}">
       <div class="ref-opt__head">
         <div class="ref-opt__name-wrap">
-          <span class="ref-opt__label">${escapeHtml(opt.label)}</span>
+          <span class="ref-opt__label">${escapeHtml(optLabel)}</span>
           <a class="ref-opt__ref-link tnum" href="#${escapeHtml(optId)}">${escapeHtml(opt.name)}</a>
         </div>
         <span class="pastel-tag pastel-tag--muted">${escapeHtml(typeLabel)}</span>
@@ -275,9 +279,11 @@ function renderOptionBlock(entry, { isEn, renderedOptionIds, anchorCopyLabel }) 
           .map((c) => {
             const isDef = opt.defaultCase && c.name === opt.defaultCase;
             const defTag = isDef ? (isEn ? " (default)" : "（默认）") : "";
+            const cLabel = isEn && c.enLabel ? c.enLabel : c.label;
+            const cDesc = isEn && c.enDescription ? c.enDescription : c.description;
             return `<div class="ref-opt__case${isDef ? " ref-opt__case--default" : ""}">
-              <span class="ref-opt__case-name"><strong>${escapeHtml(c.label)}</strong> <code class="ref-code">${escapeHtml(c.name)}</code>${escapeHtml(defTag)}</span>
-              ${c.description ? `<span class="ref-opt__case-desc">${escapeHtml(c.description)}</span>` : ""}
+              <span class="ref-opt__case-name"><strong>${escapeHtml(cLabel)}</strong> <code class="ref-code">${escapeHtml(c.name)}</code>${escapeHtml(defTag)}</span>
+              ${cDesc ? `<span class="ref-opt__case-desc">${escapeHtml(cDesc)}</span>` : ""}
             </div>`;
           })
           .join("")}</div>`
@@ -286,12 +292,14 @@ function renderOptionBlock(entry, { isEn, renderedOptionIds, anchorCopyLabel }) 
   const inputsHtml =
     opt.inputs?.length > 0
       ? `<div class="ref-opt__inputs">${opt.inputs
-          .map(
-            (inp) => `<div class="ref-opt__input-row">
-              <span><strong>${escapeHtml(inp.label)}</strong> (<code class="ref-code">${escapeHtml(inp.name)}</code> · ${escapeHtml(inp.pipelineType)})</span>
+          .map((inp) => {
+            const inpLabel = isEn && inp.enLabel ? inp.enLabel : inp.label;
+            const inpDesc = isEn && inp.enDescription ? inp.enDescription : inp.description;
+            return `<div class="ref-opt__input-row">
+              <span><strong>${escapeHtml(inpLabel)}</strong> (<code class="ref-code">${escapeHtml(inp.name)}</code> · ${escapeHtml(inp.pipelineType)})${inpDesc ? ` — ${escapeHtml(inpDesc)}` : ""}</span>
               ${inp.defaultValue !== "" ? `<span class="tnum">${isEn ? "Default:" : "默认值："}${escapeHtml(inp.defaultValue)}</span>` : ""}
-            </div>`,
-          )
+            </div>`;
+          })
           .join("")}</div>`
       : "";
 
@@ -302,7 +310,7 @@ function renderOptionBlock(entry, { isEn, renderedOptionIds, anchorCopyLabel }) 
   return `<div class="ref-opt${nestedClass}" id="${escapeHtml(optId)}" data-ref-option="${escapeHtml(opt.name)}">
     <div class="ref-opt__head">
       <div class="ref-opt__name-wrap">
-        <span class="ref-opt__label">${escapeHtml(opt.label)}</span>
+        <span class="ref-opt__label">${escapeHtml(optLabel)}</span>
         <code class="ref-id">${escapeHtml(opt.name)}</code>
         ${condNote}
       </div>
@@ -311,7 +319,7 @@ function renderOptionBlock(entry, { isEn, renderedOptionIds, anchorCopyLabel }) 
         <button type="button" class="heading-anchor" data-copy-anchor="#${escapeHtml(optId)}" aria-label="${escapeHtml(anchorCopyLabel)}" title="${escapeHtml(anchorCopyLabel)}">${icon("hashtag")}</button>
       </div>
     </div>
-    ${opt.description ? `<p class="ref-opt__desc">${escapeHtml(opt.description)}</p>` : ""}
+    ${optDesc ? `<p class="ref-opt__desc">${escapeHtml(optDesc)}</p>` : ""}
     ${casesHtml}
     ${inputsHtml}
   </div>`;
@@ -350,9 +358,10 @@ export function renderReferencePage({
   // 统计每个任务被哪些预设引用
   const taskToPresets = new Map();
   for (const preset of Array.isArray(m.presets) ? m.presets : []) {
+    const presetDisplay = isEn && preset.enLabel ? preset.enLabel : preset.label || preset.name;
     for (const taskName of preset.tasks || []) {
       if (!taskToPresets.has(taskName)) taskToPresets.set(taskName, []);
-      taskToPresets.get(taskName).push(preset.label || preset.name);
+      taskToPresets.get(taskName).push(presetDisplay);
     }
   }
 
@@ -363,8 +372,8 @@ export function renderReferencePage({
       const groupTasks = tasks.filter((tk) => tk.group?.includes(g.name));
       return {
         id: g.name,
-        title: isEn && fg ? fg.enTitle : g.label || g.name,
-        desc: isEn && fg ? fg.enDesc : g.description || fg?.zhDesc || "",
+        title: isEn ? g.enLabel || fg?.enTitle || g.label || g.name : g.label || g.name,
+        desc: isEn ? g.enDescription || fg?.enDesc || g.description || "" : g.description || fg?.zhDesc || "",
         tasks: groupTasks,
       };
     },
@@ -386,7 +395,7 @@ export function renderReferencePage({
   const toc = [];
 
   // 1. 全局选项区块
-  const globalTree = collectTaskOptionTree(globalOptNames, optionsMap);
+  const globalTree = collectTaskOptionTree(globalOptNames, optionsMap, isEn);
   let globalHtml = "";
   if (globalTree.length > 0) {
     toc.push({ depth: 2, id: "group-global", text: isEn ? "Global Options" : "全局选项" });
@@ -430,8 +439,10 @@ export function renderReferencePage({
       const cardsHtml = grp.tasks
         .map((task) => {
           const mat = MATURITY_META[task.maturity] || MATURITY_META.stable;
-          const optTree = collectTaskOptionTree(task.option, optionsMap);
+          const optTree = collectTaskOptionTree(task.option, optionsMap, isEn);
           const taskId = `task-${task.name}`;
+          const taskLabel = isEn && task.enLabel ? task.enLabel : task.label;
+          const taskDesc = isEn && task.enDescription ? task.enDescription : task.description;
           const presetsUsing = taskToPresets.get(task.name) || [];
 
           const optsHtml =
@@ -458,7 +469,7 @@ export function renderReferencePage({
             <summary class="ref-card__summary">
               <div class="ref-card__main">
                 <div class="ref-card__title-row">
-                  <span class="ref-card__title">${escapeHtml(task.label)}</span>
+                  <span class="ref-card__title">${escapeHtml(taskLabel)}</span>
                   <code class="ref-id">${escapeHtml(task.name)}</code>
                 </div>
                 <div class="ref-card__badges">
@@ -469,7 +480,7 @@ export function renderReferencePage({
               ${icon("chevron-down", "ref-card__chev")}
             </summary>
             <div class="ref-card__body">
-              ${task.description ? `<p class="ref-card__desc">${escapeHtml(task.description)}</p>` : ""}
+              ${taskDesc ? `<p class="ref-card__desc">${escapeHtml(taskDesc)}</p>` : ""}
               ${presetsHtml}
               <div class="ref-card__actions">
                 <button type="button" class="ref-copy-link" data-copy-anchor="#${escapeHtml(taskId)}">${icon("copy")}<span class="copy-label">${isEn ? "Copy task link" : "复制任务直达链接"}</span></button>
